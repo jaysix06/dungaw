@@ -31,6 +31,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Drawn by tools/make-icon.ps1. The window shows it from the output folder. -->
+    <Content Include="Assets\Plain.ico" CopyToOutputDirectory="PreserveNewest" />
+    <None Remove="Assets\Plain.png" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Plain.Core\Plain.Core.csproj" />
   </ItemGroup>
 

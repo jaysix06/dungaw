@@ -65,6 +65,8 @@ public sealed partial class MainWindow : Window
         AppWindow.TitleBar.ButtonBackgroundColor = Colors.Transparent;
         AppWindow.TitleBar.ButtonInactiveBackgroundColor = Colors.Transparent;
         SetTitleBar(TitleStrip);
+        var icon = Path.Combine(AppContext.BaseDirectory, "Assets", "Plain.ico");
+        if (File.Exists(icon)) AppWindow.SetIcon(icon);
         Root.ActualThemeChanged += (_, _) => UpdateCaptionColors();
 
         if (_state.Settings.Window is { } w && w.Width > 200 && w.Height > 200 && IsOnScreen(w))
@@ -145,6 +147,9 @@ public sealed partial class MainWindow : Window
         TabsView.ItemsSource = top ? null : _tabs.Normal;
         PinnedView.ItemsSource = top ? null : _tabs.Pinned;
         SyncSelection();
+        // The field moved: show the start of the address again, unless you're typing in it.
+        if (FindChild<TextBox>(AddressBox) is { } inner && !ReferenceEquals(FocusedElement(), inner))
+            DispatcherQueue.TryEnqueue(() => inner.Select(0, 0));
     }
 
     // Parent isn't reliable before the window has loaded, so the two places each

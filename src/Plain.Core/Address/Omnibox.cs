@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Net;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace Plain.Address;
@@ -50,6 +52,11 @@ public static partial class Omnibox
     /// The URL text stands for when it's an address, else null.
     public static string? AsAddress(string text)
     {
+        // A full web address with spaces in it is one the field showed decoded
+        // (or one pasted that way): it's still that address.
+        if (text.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+            || text.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            return text.Replace(" ", "%20");
         if (text.Any(char.IsWhiteSpace)) return null;
 
         foreach (var scheme in PassThroughSchemes)
@@ -101,7 +108,59 @@ public static partial class Omnibox
             || (b[0] == 172 && b[1] is >= 16 and <= 31));
     }
 
-    /// What the field shows for a page's address: the URL as is, minus a bare trailing slash.
-    public static string Display(string url) =>
-        url.EndsWith('/') && url.Count(c => c == '/') == 3 ? url[..^1] : url;
+    /// What the field shows for a page's address: readable (spaces and accented
+    /// letters decoded, a bare trailing slash dropped), but with every escape that
+    /// changes what the address means — &amp;, =, /, ?, #, % and the like — left alone.
+    public static string Display(string url)
+    {
+        if (url.EndsWith('/') && url.Count(c => c == '/') == 3) url = url[..^1];
+        if (!url.Contains('%')) return url;
+
+        var sb = new StringBuilder(url.Length);
+        int i = 0;
+        while (i < url.Length)
+        {
+            if (url[i] != '%' || !IsEscape(url, i)) { sb.Append(url[i++]); continue; }
+            // A run of escapes may be one UTF-8 character, or several.
+            int start = i;
+            var bytes = new List<byte>();
+            while (i < url.Length && url[i] == '%' && IsEscape(url, i))
+            {
+                bytes.Add(Convert.ToByte(url.Substring(i + 1, 2), 16));
+                i += 3;
+            }
+            sb.Append(ReadableOrOriginal(bytes, url[start..i]));
+        }
+        return sb.ToString();
+    }
+
+    static bool IsEscape(string s, int i) =>
+        i + 2 < s.Length && char.IsAsciiHexDigit(s[i + 1]) && char.IsAsciiHexDigit(s[i + 2]);
+
+    const string KeepEscaped = "%/?#&=+;:@$,[]!'()*\"<>\\^`{|}";
+
+    /// Decodes bytes where each resulting character is safe to show; any
+    /// character that isn't keeps its original escape.
+    static string ReadableOrOriginal(List<byte> bytes, string original)
+    {
+        string text;
+        try { text = new UTF8Encoding(false, true).GetString(bytes.ToArray()); }
+        catch (DecoderFallbackException) { return original; }
+
+        var sb = new StringBuilder();
+        int byteIndex = 0;
+        foreach (var rune in text.EnumerateRunes())
+        {
+            int length = rune.Utf8SequenceLength;
+            bool show = rune.Value == ' '
+                || (!(rune.IsAscii && KeepEscaped.Contains((char)rune.Value))
+                    && Rune.GetUnicodeCategory(rune) is not (UnicodeCategory.Control or UnicodeCategory.Format
+                        or UnicodeCategory.SpaceSeparator or UnicodeCategory.LineSeparator
+                        or UnicodeCategory.ParagraphSeparator or UnicodeCategory.PrivateUse
+                        or UnicodeCategory.OtherNotAssigned or UnicodeCategory.Surrogate));
+            sb.Append(show ? rune.ToString() : original.Substring(byteIndex * 3, length * 3));
+            byteIndex += length;
+        }
+        return sb.ToString();
+    }
 }

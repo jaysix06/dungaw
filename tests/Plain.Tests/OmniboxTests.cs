@@ -41,6 +41,26 @@ public class OmniboxTests
     [Fact]
     public void Search_words_are_escaped() =>
         Assert.Equal("https://duckduckgo.com/?q=a%26b%20c", Omnibox.Resolve("a&b c", Ddg));
+
+    [Theory]
+    [InlineData("https://example.com/", "https://example.com")]
+    [InlineData("https://example.com/a/", "https://example.com/a/")]
+    [InlineData("https://duckduckgo.com/?q=windows%20webview2", "https://duckduckgo.com/?q=windows webview2")]
+    [InlineData("https://duckduckgo.com/?q=a%26b%20c", "https://duckduckgo.com/?q=a%26b c")]
+    [InlineData("https://fr.wikipedia.org/wiki/%C3%89t%C3%A9", "https://fr.wikipedia.org/wiki/Été")]
+    [InlineData("https://x.example/%2F%3F%23%25", "https://x.example/%2F%3F%23%25")]
+    [InlineData("https://x.example/%E2%80%AEevil", "https://x.example/%E2%80%AEevil")]
+    [InlineData("https://x.example/%ZZ%4", "https://x.example/%ZZ%4")]
+    [InlineData("https://x.example/%FF", "https://x.example/%FF")]
+    public void Display_is_readable_but_keeps_meaningful_escapes(string url, string shown) =>
+        Assert.Equal(shown, Omnibox.Display(url));
+
+    [Fact]
+    public void A_shown_address_submits_back_to_the_same_page()
+    {
+        var url = "https://duckduckgo.com/?q=a%26b%20c";
+        Assert.Equal(url, Omnibox.Resolve(Omnibox.Display(url), Ddg));
+    }
 }
 
 public class HistoryTests

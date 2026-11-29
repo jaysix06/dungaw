@@ -302,7 +302,25 @@ public sealed class Pages
     /// Clears what the engine keeps for browsing: cache, cookies, site data.
     public async Task ClearBrowsingDataAsync()
     {
-        foreach (var profile in _profiles.Where(p => !p.IsInPrivateModeEnabled))
-            await profile.ClearBrowsingDataAsync();
+        var profile = _profiles.FirstOrDefault(p => !p.IsInPrivateModeEnabled);
+        if (profile is not null) { await profile.ClearBrowsingDataAsync(); return; }
+
+        // No page has opened yet this time, but last time's cookies are still on
+        // disk: open the profile with a page view nobody sees, clear it, close it.
+        var environment = await EnvironmentAsync();
+        var view = new WebView2 { Visibility = Visibility.Collapsed };
+        _host.Children.Add(view);
+        try
+        {
+            var options = environment.CreateCoreWebView2ControllerOptions();
+            options.ProfileName = "default";
+            await view.EnsureCoreWebView2Async(environment, options);
+            await view.CoreWebView2.Profile.ClearBrowsingDataAsync();
+        }
+        finally
+        {
+            _host.Children.Remove(view);
+            view.Close();
+        }
     }
 }

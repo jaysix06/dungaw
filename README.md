@@ -12,7 +12,7 @@ Pages are drawn by **WebView2**, the Microsoft Edge engine that's already part o
 
 ## What it does
 
-- **One field.** Type an address to go there, or words to search. Suggestions come from your own history only, and nothing you type is sent anywhere until you press Enter.
+- **One field.** Type an address to go there, or words to search. Suggestions come from your own history only, and nothing you type is sent anywhere until you press Enter. Addresses are shown readably (`?q=café crème`, not `%20` escapes), except for escapes that change what the address means.
 - **Tabs that stay out of the way.**
   - Pinned tabs shrink to their icon at the top.
   - Tabs from last time come back at launch but load nothing until you click them.
@@ -69,6 +69,8 @@ dotnet build src/Plain
 dotnet run --project src/Plain
 dotnet test tests/Plain.Tests
 ```
+
+The icon is drawn by `tools/make-icon.ps1`. Run it again after changing the drawing.
 
 The build is unpackaged and self-contained. The folder it produces runs as is, with no installer and no separate runtime.
 
