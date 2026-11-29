@@ -3,30 +3,34 @@ using Dungaw.Store;
 
 namespace Dungaw;
 
-/// The app's three files — settings, history, open tabs — loaded at launch and
-/// written a moment after they change, so a burst of changes is one write.
+/// The app's files — settings, history, open tabs, hidden elements — loaded at
+/// launch and written a moment after they change, so a burst of changes is one write.
 public sealed class AppState
 {
     static readonly string SettingsPath = AppInfo.PathFor("settings.json");
     static readonly string HistoryPath = AppInfo.PathFor("history.json");
     static readonly string SessionPath = AppInfo.PathFor("session.json");
+    static readonly string HiddenPath = AppInfo.PathFor("hidden.json");
 
     public Settings Settings { get; }
     public History History { get; }
     public SessionState Session { get; }
+    public HiddenElements Hidden { get; }
 
     /// Supplies the current tabs when the session is written.
     public Func<SessionState>? CaptureSession { get; set; }
 
     readonly DispatcherQueueTimer _timer;
-    bool _settingsDirty, _historyDirty, _sessionDirty;
+    bool _settingsDirty, _historyDirty, _sessionDirty, _hiddenDirty;
 
     public AppState(DispatcherQueue queue)
     {
         Settings = JsonStore.Load<Settings>(SettingsPath);
         History = History.FromVisits(JsonStore.Load<List<Visit>>(HistoryPath));
         Session = JsonStore.Load<SessionState>(SessionPath);
+        Hidden = new HiddenElements(JsonStore.Load<Dictionary<string, List<HiddenEntry>>>(HiddenPath));
         History.Changed += () => MarkDirty(ref _historyDirty);
+        Hidden.Changed += () => MarkDirty(ref _hiddenDirty);
 
         _timer = queue.CreateTimer();
         _timer.Interval = TimeSpan.FromSeconds(1.5);
@@ -52,6 +56,7 @@ public sealed class AppState
         {
             if (_settingsDirty) { JsonStore.Save(SettingsPath, Settings); _settingsDirty = false; }
             if (_historyDirty) { JsonStore.Save(HistoryPath, History.Visits.ToList()); _historyDirty = false; }
+            if (_hiddenDirty) { JsonStore.Save(HiddenPath, Hidden.Snapshot()); _hiddenDirty = false; }
             if (_sessionDirty && CaptureSession is not null)
             {
                 JsonStore.Save(SessionPath, CaptureSession());

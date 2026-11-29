@@ -16,6 +16,13 @@ public sealed class SessionState
 
 public enum Theme { System, Light, Dark }
 
+public sealed class ReaderPrefs
+{
+    public string Font { get; set; } = "serif";
+    public int Size { get; set; } = 19;
+    public string Width { get; set; } = "medium";
+}
+
 public sealed class WindowPlacement
 {
     public int X { get; set; }
@@ -35,6 +42,12 @@ public sealed class Settings
     public WindowPlacement? Window { get; set; }
     /// When the updater last asked for a newer version (it asks once a day).
     public DateTime? LastUpdateCheck { get; set; }
+
+    /// Reading mode: "serif" or "sans", text size in pixels, "narrow" | "medium" | "wide".
+    public ReaderPrefs Reader { get; set; } = new();
+
+    /// Shortcuts changed in Settings › Shortcuts: command id to its keys. Absent = defaults.
+    public Dictionary<string, List<string>> Shortcuts { get; set; } = [];
 
     public bool BlockerOn { get; set; } = true;
     /// Ids from FilterLists.Known that are on; null means each list's default.

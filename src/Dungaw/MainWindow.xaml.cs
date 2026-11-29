@@ -200,6 +200,8 @@ public sealed partial class MainWindow : Window
         _pages.OpenPopupTab = (opener, select) =>
             _tabs.Add(new Tab("", "", false, opener.IsPrivate, opener.ProfileName), after: opener, select: select);
         _pages.FullScreenChanged += SetFullScreen;
+        _pages.HidePicked += OnHidePicked;
+        _pages.ReaderPrefsChanged += prefs => { _state.Settings.Reader = prefs; _state.SettingsChanged(); };
     }
 
     void RestoreSession(IReadOnlyList<string> startUrls)
@@ -542,36 +544,29 @@ public sealed partial class MainWindow : Window
 
     // ================================================================ shortcuts
 
+    /// The window's shortcuts, from the command table (and any changed in Settings).
+    /// Pages get the same table through their bridge script (Pages.BridgeScript).
     void SetUpShortcuts()
     {
-        void Add(VirtualKey key, VirtualKeyModifiers mods, string id)
+        Root.KeyboardAccelerators.Clear();
+        foreach (var (command, keys) in Commands.CommandTable.Bindings(_state.Settings.Shortcuts))
         {
-            var accelerator = new KeyboardAccelerator { Key = key, Modifiers = mods };
-            accelerator.Invoked += (_, e) => { e.Handled = true; Run(id); };
+            var mods = VirtualKeyModifiers.None;
+            if (keys.Ctrl) mods |= VirtualKeyModifiers.Control;
+            if (keys.Shift) mods |= VirtualKeyModifiers.Shift;
+            if (keys.Alt) mods |= VirtualKeyModifiers.Menu;
+            var accelerator = new KeyboardAccelerator { Key = (VirtualKey)keys.VirtualKey, Modifiers = mods };
+            var id = command.Id;
+            bool typingKeys = command.TypingKeys;
+            accelerator.Invoked += (_, e) =>
+            {
+                // Ctrl+Shift+V in a text field pastes plain text there; leave it be.
+                if (typingKeys && FocusedElement() is TextBox) return;
+                e.Handled = true;
+                Run(id);
+            };
             Root.KeyboardAccelerators.Add(accelerator);
         }
-        const VirtualKeyModifiers C = VirtualKeyModifiers.Control;
-        const VirtualKeyModifiers CS = VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift;
-        Add(VirtualKey.L, C, "address");
-        Add(VirtualKey.K, C, "switcher");
-        Add(VirtualKey.T, C, "newtab");
-        Add(VirtualKey.W, C, "close");
-        Add(VirtualKey.T, CS, "reopen");
-        Add(VirtualKey.N, CS, "private");
-        Add(VirtualKey.Tab, C, "next");
-        Add(VirtualKey.Tab, CS, "previous");
-        Add(VirtualKey.Y, C, "history");
-        Add(VirtualKey.H, C, "history");
-        Add(VirtualKey.C, CS, "copyurl");
-        Add(VirtualKey.S, CS, "layout");
-        Add(VirtualKey.S, C, "fold");
-        Add((VirtualKey)0xBC, C, "settings"); // the comma key
-        Add(VirtualKey.D, C, "duplicate");
-        Add(VirtualKey.R, C, "reload");
-        Add(VirtualKey.F5, VirtualKeyModifiers.None, "reload");
-        Add(VirtualKey.Left, VirtualKeyModifiers.Menu, "back");
-        Add(VirtualKey.Right, VirtualKeyModifiers.Menu, "forward");
-        for (int i = 1; i <= 9; i++) Add(VirtualKey.Number0 + i, C, "tab" + i);
     }
 
     /// Every shortcut, from the window or from a page, ends up here.
@@ -605,8 +600,14 @@ public sealed partial class MainWindow : Window
                 ApplyLayout();
                 break;
             case "reload": OnReloadClick(this, new RoutedEventArgs()); break;
+            case "reloadorigin": if (tab is not null) Run(_pages.ReloadFromOriginAsync(tab)); break;
             case "back": CurrentCore()?.GoBack(); break;
             case "forward": CurrentCore()?.GoForward(); break;
+            case "pasteandgo": Run(PasteAndGo()); break;
+            case "hide": Run(TogglePicker()); break;
+            case "hidden": OpenHidden(); break;
+            case "reader": Run(ToggleReader()); break;
+            case "pip": Run(TogglePictureInPicture()); break;
             default:
                 if (id.StartsWith("tab", StringComparison.Ordinal) && int.TryParse(id[3..], out var n))
                 {
@@ -615,6 +616,86 @@ public sealed partial class MainWindow : Window
                 }
                 break;
         }
+    }
+
+    // ================================================================ page tools
+
+    /// The tab in front, if it shows a web page (the tools need one).
+    Tab? WebTab() =>
+        _tabs.Selected is { } t && t.Url.StartsWith("http", StringComparison.OrdinalIgnoreCase) && t.HasView ? t : null;
+
+    async Task TogglePicker()
+    {
+        CloseOverlays();
+        if (WebTab() is not { } tab) { ShowNotice("Open a page first, then pick what to hide."); return; }
+        _pages.Focus(tab);
+        await _pages.TogglePickerAsync(tab);
+    }
+
+    void OnHidePicked(Tab tab, string selector)
+    {
+        var host = Domains.HostOf(tab.PageUrl);
+        if (_state.Hidden.Add(host, selector, DateTime.UtcNow))
+            ShowNotice($"Hidden on {HiddenElements.Key(host)}, now and next time. Ctrl+Shift+U to undo.");
+    }
+
+    void OpenHidden()
+    {
+        if (WebTab() is not { } tab) { ShowNotice("Open a page to see what's hidden on it."); return; }
+        CloseOverlays();
+        Scrim.Visibility = Visibility.Visible;
+        HiddenView.Open(_state.Hidden, Domains.HostOf(tab.PageUrl));
+    }
+
+    async Task ToggleReader()
+    {
+        CloseOverlays();
+        if (WebTab() is not { } tab) return;
+        var result = await _pages.ToggleReaderAsync(tab, _state.Settings.Reader);
+        if (result == "none") ShowNotice("There's no article on this page to read.");
+        _pages.Focus(tab);
+    }
+
+    async Task TogglePictureInPicture()
+    {
+        if (WebTab() is not { } tab) return;
+        var result = await _pages.TogglePictureInPictureAsync(tab);
+        if (result == "none")
+            ShowNotice("No video on this page to float. (A video inside an embedded player can't be floated yet.)");
+        else if (result.StartsWith("failed", StringComparison.Ordinal))
+            ShowNotice("This video can't be floated.");
+    }
+
+    async Task PasteAndGo()
+    {
+        var content = Clipboard.GetContent();
+        if (!content.Contains(StandardDataFormats.Text)) return;
+        var text = (await content.GetTextAsync()).Trim();
+        var url = Omnibox.Resolve(text, Omnibox.EngineById(_state.Settings.SearchEngine));
+        if (url is null) return;
+        CloseOverlays();
+        var tab = _tabs.Selected ?? _tabs.Add(new Tab(""));
+        await Go(tab, url);
+    }
+
+    Microsoft.UI.Dispatching.DispatcherQueueTimer? _noticeTimer;
+
+    void ShowNotice(string text)
+    {
+        NoticeText.Text = text;
+        Notice.Visibility = Visibility.Visible;
+        _noticeTimer ??= CreateNoticeTimer();
+        _noticeTimer.Stop();
+        _noticeTimer.Start();
+    }
+
+    Microsoft.UI.Dispatching.DispatcherQueueTimer CreateNoticeTimer()
+    {
+        var timer = DispatcherQueue.CreateTimer();
+        timer.Interval = TimeSpan.FromSeconds(4);
+        timer.IsRepeating = false;
+        timer.Tick += (_, _) => Notice.Visibility = Visibility.Collapsed;
+        return timer;
     }
 
     // ================================================================ overlays
@@ -632,6 +713,10 @@ public sealed partial class MainWindow : Window
             Run(Go(tab, url));
         };
         HistoryView.Dismissed += CloseOverlays;
+
+        HiddenView.Dismissed += CloseOverlays;
+        HiddenView.HideMoreRequested += () => Run(TogglePicker());
+        HiddenView.Unhidden += () => { if (WebTab() is { } t) _pages.ApplyHidden(t); };
 
         SettingsView.Initialize(_state, _shield, _pages, _updater);
         SettingsView.RestartToUpdateRequested += RestartToUpdate;
@@ -663,7 +748,8 @@ public sealed partial class MainWindow : Window
     void CloseOverlays()
     {
         bool wasOpen = Scrim.Visibility == Visibility.Visible;
-        Scrim.Visibility = SwitcherPanel.Visibility = HistoryView.Visibility = SettingsView.Visibility = Visibility.Collapsed;
+        Scrim.Visibility = SwitcherPanel.Visibility = HistoryView.Visibility = SettingsView.Visibility
+            = HiddenView.Visibility = Visibility.Collapsed;
         if (wasOpen && _tabs.Selected is { } tab && tab.Url.Length > 0) _pages.Focus(tab);
     }
 

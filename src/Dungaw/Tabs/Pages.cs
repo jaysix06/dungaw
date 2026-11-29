@@ -136,7 +136,7 @@ public sealed class Pages
             CoreWebView2WebResourceRequestSourceKinds.All);
         core.WebResourceRequested += (_, e) => _shield.OnRequest(tab, e, environment);
 
-        await core.AddScriptToExecuteOnDocumentCreatedAsync(BridgeScript());
+        tab.BridgeScriptId = await core.AddScriptToExecuteOnDocumentCreatedAsync(BridgeScript());
         tab.SharedScriptId = await core.AddScriptToExecuteOnDocumentCreatedAsync(_shield.SharedScript());
 
         core.NavigationStarting += async (_, e) =>
@@ -214,35 +214,31 @@ public sealed class Pages
 
     // ------------------------------------------------------------ page bridge
 
-    /// Shortcuts that should work while a page has the keyboard. The script
-    /// listens before the page's own handlers and tells us which was pressed;
-    /// the nonce keeps pages from sending these themselves.
-    static readonly Dictionary<string, string> PageKeys = new()
-    {
-        ["c:l"] = "address", ["c:k"] = "switcher", ["c:t"] = "newtab", ["c:w"] = "close",
-        ["cs:t"] = "reopen", ["cs:n"] = "private", ["c:tab"] = "next", ["cs:tab"] = "previous",
-        ["c:y"] = "history", ["c:h"] = "history", ["cs:c"] = "copyurl", ["cs:s"] = "layout",
-        ["c:s"] = "fold", ["c:,"] = "settings", ["c:d"] = "duplicate",
-        ["c:1"] = "tab1", ["c:2"] = "tab2", ["c:3"] = "tab3", ["c:4"] = "tab4", ["c:5"] = "tab5",
-        ["c:6"] = "tab6", ["c:7"] = "tab7", ["c:8"] = "tab8", ["c:9"] = "tab9",
-    };
-
+    /// Shortcuts that should work while a page has the keyboard, from the command
+    /// table: the script listens before the page's own handlers and tells us which
+    /// was pressed. Keys are matched by position (KeyboardEvent.code), so they work
+    /// on any keyboard layout; the nonce keeps pages from sending these themselves.
     string BridgeScript()
     {
-        var keys = JsonSerializer.Serialize(PageKeys);
+        var keys = new Dictionary<string, object>();
+        foreach (var (command, shortcut) in Commands.CommandTable.Bindings(_state.Settings.Shortcuts))
+            if (shortcut.TakenFromPages)
+                keys[shortcut.PageId] = new { id = command.Id, t = command.TypingKeys };
+        var json = JsonSerializer.Serialize(keys);
         return $$"""
             (() => {
               if (window.top !== window || !window.chrome || !chrome.webview) return;
               const post = chrome.webview.postMessage.bind(chrome.webview);
               const n = '{{_nonce}}';
-              const keys = {{keys}};
+              const keys = {{json}};
+              const editing = el => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
               addEventListener('keydown', e => {
-                if (!e.ctrlKey || e.metaKey) return;
-                const id = keys[(e.ctrlKey ? 'c' : '') + (e.shiftKey ? 's' : '') + (e.altKey ? 'a' : '') + ':' + e.key.toLowerCase()];
-                if (!id) return;
+                if (!(e.ctrlKey || e.altKey) || e.metaKey || e.getModifierState('AltGraph')) return;
+                const k = keys[(e.ctrlKey ? 'c' : '') + (e.shiftKey ? 's' : '') + (e.altKey ? 'a' : '') + ':' + e.code];
+                if (!k || (k.t && editing(document.activeElement))) return;
                 e.preventDefault();
                 e.stopImmediatePropagation();
-                post({ dungaw: n, key: id });
+                post({ dungaw: n, key: k.id });
               }, true);
               const check = () => { if (document.__dungawSite !== location.hostname) post({ dungaw: n, css: location.href }); };
               if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', check, { once: true });
@@ -251,21 +247,113 @@ public sealed class Pages
             """;
     }
 
+    /// Rebuilds the bridge in every page view after shortcuts change (applies to
+    /// pages loaded from then on).
+    public async Task RefreshShortcutsAsync()
+    {
+        var script = BridgeScript();
+        foreach (var (tab, view) in _views.ToList())
+        {
+            if (view.CoreWebView2 is not { } core) continue;
+            var previous = tab.BridgeScriptId;
+            tab.BridgeScriptId = await core.AddScriptToExecuteOnDocumentCreatedAsync(script);
+            if (previous is not null) core.RemoveScriptToExecuteOnDocumentCreated(previous);
+        }
+    }
+
+    /// Something was picked to hide (Ctrl+Shift+H).
+    public event Action<Tab, string>? HidePicked;
+    /// Reading mode's text size, font or width changed.
+    public event Action<ReaderPrefs>? ReaderPrefsChanged;
+
     void OnMessage(Tab tab, CoreWebView2 core, CoreWebView2WebMessageReceivedEventArgs e)
     {
         try
         {
             using var doc = JsonDocument.Parse(e.WebMessageAsJson);
             var root = doc.RootElement;
-            if (root.ValueKind != JsonValueKind.Object
-                || !root.TryGetProperty("dungaw", out var n) || n.GetString() != _nonce) return;
-            if (root.TryGetProperty("key", out var key) && key.GetString() is { } id)
-                Command?.Invoke(tab, id);
-            else if (root.TryGetProperty("css", out var css) && css.GetString() is { } url)
-                // The page's own rules missed it (it loaded before they were in place).
-                _ = core.ExecuteScriptAsync(_shield.PageScript(url, tab.Exemption));
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("dungaw", out var n)) return;
+            var token = n.GetString();
+            if (token == _nonce)
+            {
+                if (root.TryGetProperty("key", out var key) && key.GetString() is { } id)
+                    Command?.Invoke(tab, id);
+                else if (root.TryGetProperty("css", out var css) && css.GetString() is { } url)
+                    // The page's own rules missed it (it loaded before they were in place).
+                    _ = core.ExecuteScriptAsync(_shield.PageScript(url, tab.Exemption));
+            }
+            else if (token == _actionNonce)
+            {
+                // Scripts Dungaw ran on request (picker, reader) report back; the most a
+                // page could do with this token is hide its own elements.
+                if (root.TryGetProperty("hide", out var hide) && hide.GetString() is { } selector)
+                    HidePicked?.Invoke(tab, selector);
+                else if (root.TryGetProperty("reader", out var reader)
+                         && reader.Deserialize<ReaderPrefs>(JsonStore.Options) is { } prefs)
+                    ReaderPrefsChanged?.Invoke(prefs);
+            }
         }
         catch (JsonException) { }
+    }
+
+    // ------------------------------------------------------------ page tools
+
+    readonly string _actionNonce = Guid.NewGuid().ToString("N");
+
+    /// Ctrl+Shift+H: start (or stop) picking something to hide. False if the tab has no page.
+    public async Task<bool> TogglePickerAsync(Tab tab)
+    {
+        if (CoreOf(tab) is not { } core) return false;
+        await core.ExecuteScriptAsync(PageScripts.Get("picker.js").Replace("__TOKEN__", _actionNonce));
+        return true;
+    }
+
+    /// Ctrl+Alt+R: reading mode on or off. "open", "closed", "none" (no article) or "" (no page).
+    public async Task<string> ToggleReaderAsync(Tab tab, ReaderPrefs prefs)
+    {
+        if (CoreOf(tab) is not { } core) return "";
+        var script = PageScripts.Get("Readability.js") + "\n" + PageScripts.Get("reader.js")
+            .Replace("__TOKEN__", _actionNonce)
+            .Replace("__PREFS__", JsonSerializer.Serialize(prefs, JsonStore.Options));
+        return ResultString(await core.ExecuteScriptAsync(script));
+    }
+
+    /// Ctrl+Shift+P: float the page's video, or bring it back. Run as if from a
+    /// click, since picture-in-picture needs one.
+    public async Task<string> TogglePictureInPictureAsync(Tab tab)
+    {
+        if (CoreOf(tab) is not { } core) return "";
+        var request = JsonSerializer.Serialize(new
+        {
+            expression = PageScripts.Get("pip.js"),
+            userGesture = true,
+            awaitPromise = true,
+            returnByValue = true,
+        });
+        var reply = await core.CallDevToolsProtocolMethodAsync("Runtime.evaluate", request);
+        using var doc = JsonDocument.Parse(reply);
+        return doc.RootElement.TryGetProperty("result", out var r) && r.TryGetProperty("value", out var v)
+            ? v.GetString() ?? "" : "";
+    }
+
+    /// Ctrl+F5: reload, fetching everything from the site again.
+    public async Task ReloadFromOriginAsync(Tab tab)
+    {
+        if (CoreOf(tab) is { } core)
+            await core.CallDevToolsProtocolMethodAsync("Page.reload", """{"ignoreCache":true}""");
+    }
+
+    /// After Unhide: what's hidden on the open page, updated in place.
+    public void ApplyHidden(Tab tab)
+    {
+        if (CoreOf(tab) is { } core && tab.PageUrl.Length > 0)
+            _ = core.ExecuteScriptAsync(_shield.UserCssScript(Domains.HostOf(tab.PageUrl)));
+    }
+
+    static string ResultString(string json)
+    {
+        try { return JsonSerializer.Deserialize<string>(json) ?? ""; }
+        catch (JsonException) { return ""; }
     }
 
     // ------------------------------------------------------------ app-wide changes

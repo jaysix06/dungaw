@@ -97,6 +97,7 @@ public sealed class Tab : INotifyPropertyChanged
     internal PageExemption Exemption { get; set; }
     internal string? PageScriptId { get; set; }
     internal string? SharedScriptId { get; set; }
+    internal string? BridgeScriptId { get; set; }
 
     bool Set<T>(ref T field, T value, [CallerMemberName] string? name = null)
     {

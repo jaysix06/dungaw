@@ -253,6 +253,12 @@
             <Grid x:Name="PageHost" />
             <ProgressBar x:Name="LoadingBar" IsIndeterminate="True" VerticalAlignment="Top"
                          Visibility="Collapsed" Opacity="0.7" />
+            <!-- A short note at the foot of the page ("Hidden on example.com", "No video here"). -->
+            <Border x:Name="Notice" Style="{StaticResource PanelBorder}" Padding="14,9"
+                    HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,18"
+                    Visibility="Collapsed" IsHitTestVisible="False">
+                <TextBlock x:Name="NoticeText" FontSize="13" TextWrapping="Wrap" MaxWidth="520" />
+            </Border>
         </Grid>
 
         <!-- Things that come and go over everything: Ctrl+K, history, settings. -->
@@ -261,5 +267,6 @@
         <local:Switcher x:Name="SwitcherPanel" Grid.ColumnSpan="2" Grid.RowSpan="2" Visibility="Collapsed" />
         <local:HistoryPanel x:Name="HistoryView" Grid.ColumnSpan="2" Grid.RowSpan="2" Visibility="Collapsed" />
         <local:SettingsPanel x:Name="SettingsView" Grid.ColumnSpan="2" Grid.RowSpan="2" Visibility="Collapsed" />
+        <local:HiddenPanel x:Name="HiddenView" Grid.ColumnSpan="2" Grid.RowSpan="2" Visibility="Collapsed" />
     </Grid>
 </Window>

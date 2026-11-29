@@ -171,6 +171,8 @@ public sealed class ShieldService
             css = plan.SpecificCss,
             remove = plan.RemoveFromShared,
             noShared = plan.NoShared,
+            // What you hid here yourself: applied even where the blocker is off.
+            user = IsWeb(pageUrl) ? _state.Hidden.CssFor(host) : "",
         });
         return $$"""
             (() => {
@@ -193,6 +195,29 @@ public sealed class ShieldService
                 s.replaceSync(p.css);
                 document.adoptedStyleSheets = [...document.adoptedStyleSheets, s];
               }
+              if (p.user && window.top === window) {
+                const u = new CSSStyleSheet();
+                u.replaceSync(p.user);
+                Object.defineProperty(window, '__dungawUserSheet', { value: u, configurable: true });
+                document.adoptedStyleSheets = [...document.adoptedStyleSheets, u];
+              }
+            })();
+            """;
+    }
+
+    /// Replaces what's hidden on an open page (after Unhide), without reloading it.
+    public string UserCssScript(string host)
+    {
+        var css = JsonSerializer.Serialize(_state.Hidden.CssFor(host));
+        return $$"""
+            (() => {
+              let u = window.__dungawUserSheet;
+              if (!u) {
+                u = new CSSStyleSheet();
+                Object.defineProperty(window, '__dungawUserSheet', { value: u, configurable: true });
+                document.adoptedStyleSheets = [...document.adoptedStyleSheets, u];
+              }
+              u.replaceSync({{css}});
             })();
             """;
     }

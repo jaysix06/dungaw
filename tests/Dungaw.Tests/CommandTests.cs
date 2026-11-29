@@ -1,0 +1,63 @@
+using Dungaw.Commands;
+
+namespace Dungaw.Tests;
+
+public class CommandTests
+{
+    [Theory]
+    [InlineData("Ctrl+Shift+H", true, true, false, "H", 0x48, "KeyH", "cs:KeyH")]
+    [InlineData("ctrl+alt+r", true, false, true, "R", 0x52, "KeyR", "ca:KeyR")]
+    [InlineData("Alt+Left", false, false, true, "Left", 0x25, "ArrowLeft", "a:ArrowLeft")]
+    [InlineData("Ctrl+,", true, false, false, ",", 0xBC, "Comma", "c:Comma")]
+    [InlineData("Ctrl+[", true, false, false, "[", 0xDB, "BracketLeft", "c:BracketLeft")]
+    [InlineData("F5", false, false, false, "F5", 0x74, "F5", ":F5")]
+    [InlineData("Ctrl+9", true, false, false, "9", 0x39, "Digit9", "c:Digit9")]
+    public void Parses_keys(string text, bool ctrl, bool shift, bool alt, string key, int vk, string code, string pageId)
+    {
+        var s = Shortcut.Parse(text)!;
+        Assert.Equal((ctrl, shift, alt, key), (s.Ctrl, s.Shift, s.Alt, s.Key));
+        Assert.Equal(vk, s.VirtualKey);
+        Assert.Equal(code, s.Code);
+        Assert.Equal(pageId, s.PageId);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("Ctrl+")]
+    [InlineData("Hyper+K")]
+    [InlineData("Ctrl+Shift+NotAKey")]
+    public void Rejects_nonsense(string text) => Assert.Null(Shortcut.Parse(text));
+
+    [Fact]
+    public void Writes_back_in_a_fixed_order() =>
+        Assert.Equal("Ctrl+Shift+Alt+K", Shortcut.Parse("alt+shift+ctrl+k")!.ToString());
+
+    [Fact]
+    public void Only_ctrl_or_alt_combinations_are_taken_from_pages()
+    {
+        Assert.True(Shortcut.Parse("Ctrl+K")!.TakenFromPages);
+        Assert.True(Shortcut.Parse("Alt+Left")!.TakenFromPages);
+        Assert.False(Shortcut.Parse("F5")!.TakenFromPages);
+        Assert.False(Shortcut.Parse("Shift+F5")!.TakenFromPages);
+    }
+
+    [Fact]
+    public void Default_table_parses_and_has_no_conflicts()
+    {
+        foreach (var command in CommandTable.All)
+            foreach (var key in command.DefaultKeys)
+                Assert.True(Shortcut.Parse(key) is not null, $"{command.Id}: {key}");
+        Assert.Empty(CommandTable.Conflicts());
+        Assert.Equal(CommandTable.All.Count, CommandTable.All.Select(c => c.Id).Distinct().Count());
+    }
+
+    [Fact]
+    public void Overrides_replace_defaults_and_conflicts_are_found()
+    {
+        var overrides = new Dictionary<string, List<string>> { ["hide"] = ["Ctrl+K"] };
+        var hide = CommandTable.Bindings(overrides).Where(b => b.Command.Id == "hide").Select(b => b.Keys.ToString());
+        Assert.Equal(new[] { "Ctrl+K" }, hide);
+        var conflict = Assert.Single(CommandTable.Conflicts(overrides));
+        Assert.Equal("Ctrl+K", conflict.Key);
+    }
+}
