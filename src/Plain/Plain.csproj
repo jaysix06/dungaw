@@ -20,6 +20,8 @@
     <SelfContained>true</SelfContained>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Program.cs has its own Main, to keep to one window across launches. -->
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
     <ApplicationIcon Condition="Exists('Assets\Plain.ico')">Assets\Plain.ico</ApplicationIcon>
   </PropertyGroup>
 

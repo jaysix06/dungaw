@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<!-- A page for checking the blocker by hand. Start Plain with the environment
+     variable PLAIN_TEST_PAGES set to this folder and open
+     https://pages.plain.test/blocker.html. (Not localhost: the lists switch
+     generic hiding off on local addresses, as uBlock does.) With the shield on,
+     every row should be green; with it off for the site, the ad rows turn red. -->
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Blocker check</title>
+  <style>
+    body { font: 15px system-ui; margin: 40px; color-scheme: light dark; }
+    td { padding: 6px 14px 6px 0; }
+    .ok { color: #2f7d5b; font-weight: 600; }
+    .bad { color: #c0392b; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <h1>Blocker check</h1>
+  <table id="rows"></table>
+
+  <!-- Hidden by EasyList's generic rule ##.adsbygoogle-box -->
+  <div class="adsbygoogle-box" id="ad1" style="height:40px;background:#e74c3c">ad slot</div>
+  <!-- Hidden by EasyList's generic rule ##[id^="google_ads_iframe_"] -->
+  <div id="google_ads_iframe_test" style="height:40px;background:#e67e22">ad frame</div>
+  <!-- A normal element that must stay -->
+  <div id="content" style="height:40px;background:#3498db">article text</div>
+
+  <script>
+    const rows = document.getElementById('rows');
+    const row = (name, ok, text) => {
+      rows.insertAdjacentHTML('beforeend',
+        `<tr><td>${name}</td><td class="${ok ? 'ok' : 'bad'}">${text}</td></tr>`);
+    };
+    const tryLoad = (name, url) => new Promise(done => {
+      const s = document.createElement('script');
+      s.src = url;
+      s.onload = () => { row(name, false, 'loaded'); done(); };
+      s.onerror = () => { row(name, true, 'blocked'); done(); };
+      document.head.appendChild(s);
+    });
+    (async () => {
+      await tryLoad('Google ads script', 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js');
+      await tryLoad('Google Analytics', 'https://www.google-analytics.com/analytics.js');
+      await tryLoad('DoubleClick', 'https://securepubads.g.doubleclick.net/tag/js/gpt.js');
+      const shown = id => getComputedStyle(document.getElementById(id)).display !== 'none';
+      row('.adsbygoogle-box element', !shown('ad1'), shown('ad1') ? 'shown' : 'hidden');
+      row('google_ads_iframe element', !shown('google_ads_iframe_test'), shown('google_ads_iframe_test') ? 'shown' : 'hidden');
+      row('normal content (must stay)', shown('content'), shown('content') ? 'shown' : 'HIDDEN');
+      // A library from a public CDN must load.
+      const s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/lodash@4.17.21/lodash.min.js';
+      s.onload = () => row('jsDelivr library (must load)', true, 'loaded');
+      s.onerror = () => row('jsDelivr library (must load)', false, 'BLOCKED');
+      document.head.appendChild(s);
+    })();
+  </script>
+</body>
+</html>

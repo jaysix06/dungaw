@@ -1,12 +1,649 @@
+﻿using Microsoft.UI;
+using Microsoft.UI.Input;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Plain.Address;
+using Plain.Shield;
+using Plain.Store;
+using Plain.Tabs;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.Graphics;
+using Windows.System;
 
 namespace Plain;
 
+/// The one window: tabs down the side (or across the top), the one field, the page.
 public sealed partial class MainWindow : Window
 {
-    public MainWindow()
+    readonly AppState _state;
+    readonly ShieldService _shield;
+    readonly TabList _tabs = new();
+    readonly Pages _pages;
+    bool _syncingSelection;
+    bool _foldedBeforeAddress;
+    Tab? _shownTab;
+
+    public MainWindow(IReadOnlyList<string> startUrls)
     {
         InitializeComponent();
         Title = AppInfo.Name;
+        _state = new AppState(DispatcherQueue);
+        _shield = new ShieldService(_state, DispatcherQueue);
+        _pages = new Pages(PageHost, _state, _shield);
+        _state.CaptureSession = CaptureSession;
+
+        SetUpWindow();
+        SetUpTabs();
+        SetUpShortcuts();
+        SetUpPanels();
+        ApplyTheme();
+        ApplyLayout();
+
+        // Tabs come back once the window exists, so focus has somewhere to go.
+        Root.Loaded += (_, _) => RestoreSession(startUrls);
+        _ = _shield.StartAsync();
+        _shield.Updated += UpdateShield;
+
+        Closed += (_, _) =>
+        {
+            SaveWindowPlacement();
+            _state.SessionChanged();
+            _state.Flush();
+        };
+    }
+
+    // ================================================================ window
+
+    void SetUpWindow()
+    {
+        SystemBackdrop = new Microsoft.UI.Xaml.Media.MicaBackdrop();
+        ExtendsContentIntoTitleBar = true;
+        AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Standard;
+        AppWindow.TitleBar.ButtonBackgroundColor = Colors.Transparent;
+        AppWindow.TitleBar.ButtonInactiveBackgroundColor = Colors.Transparent;
+        SetTitleBar(TitleStrip);
+        Root.ActualThemeChanged += (_, _) => UpdateCaptionColors();
+
+        if (_state.Settings.Window is { } w && w.Width > 200 && w.Height > 200 && IsOnScreen(w))
+        {
+            AppWindow.MoveAndResize(new RectInt32(w.X, w.Y, w.Width, w.Height));
+            if (w.Maximized && AppWindow.Presenter is OverlappedPresenter p) p.Maximize();
+        }
+        else
+        {
+            AppWindow.Resize(new SizeInt32(1280, 840));
+        }
+    }
+
+    static bool IsOnScreen(WindowPlacement w)
+    {
+        var area = DisplayArea.GetFromRect(new RectInt32(w.X, w.Y, w.Width, w.Height), DisplayAreaFallback.None);
+        return area is not null;
+    }
+
+    void SaveWindowPlacement()
+    {
+        if (AppWindow.Presenter is not OverlappedPresenter p) return;
+        bool maximized = p.State == OverlappedPresenterState.Maximized;
+        var placement = _state.Settings.Window ?? new WindowPlacement();
+        placement.Maximized = maximized;
+        if (p.State == OverlappedPresenterState.Restored)
+        {
+            placement.X = AppWindow.Position.X;
+            placement.Y = AppWindow.Position.Y;
+            placement.Width = AppWindow.Size.Width;
+            placement.Height = AppWindow.Size.Height;
+        }
+        _state.Settings.Window = placement;
+        _state.SettingsChanged();
+    }
+
+    void UpdateCaptionColors()
+    {
+        bool dark = Root.ActualTheme == ElementTheme.Dark;
+        var bar = AppWindow.TitleBar;
+        bar.ButtonForegroundColor = dark ? Colors.White : Colors.Black;
+        bar.ButtonHoverBackgroundColor = dark ? Windows.UI.Color.FromArgb(0x20, 0xFF, 0xFF, 0xFF) : Windows.UI.Color.FromArgb(0x14, 0, 0, 0);
+        bar.ButtonHoverForegroundColor = bar.ButtonForegroundColor;
+        bar.ButtonPressedBackgroundColor = dark ? Windows.UI.Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF) : Windows.UI.Color.FromArgb(0x24, 0, 0, 0);
+        bar.ButtonInactiveForegroundColor = dark ? Windows.UI.Color.FromArgb(0x80, 0xFF, 0xFF, 0xFF) : Windows.UI.Color.FromArgb(0x80, 0, 0, 0);
+    }
+
+    void ApplyTheme()
+    {
+        Root.RequestedTheme = _state.Settings.Theme switch
+        {
+            Theme.Light => ElementTheme.Light,
+            Theme.Dark => ElementTheme.Dark,
+            _ => ElementTheme.Default,
+        };
+        _pages.ApplyTheme();
+        UpdateCaptionColors();
+    }
+
+    /// Tabs down the side or across the top, and whether the side is folded away.
+    void ApplyLayout()
+    {
+        bool top = _state.Settings.TabsOnTop;
+        bool folded = _state.Settings.SidebarFolded && !top;
+
+        MoveAddressField(top ? TopAddressSlot : SideAddressSlot);
+        MoveNavButtons(top ? TopNavSlot : NavButtons);
+
+        TopBar.Visibility = top ? Visibility.Visible : Visibility.Collapsed;
+        Sidebar.Visibility = top || folded ? Visibility.Collapsed : Visibility.Visible;
+        SidebarColumn.Width = top || folded ? new GridLength(0) : new GridLength(_state.Settings.SidebarWidth);
+        TitleStrip.Visibility = top ? Visibility.Collapsed : Visibility.Visible;
+        PageFrame.Margin = top ? new Thickness(8, 4, 8, 8) : folded ? new Thickness(8, 0, 8, 8) : new Thickness(0, 0, 8, 8);
+        SetTitleBar(top ? TopDragArea : TitleStrip);
+
+        TopTabsView.ItemsSource = top ? _tabs.Normal : null;
+        TopPinnedView.ItemsSource = top ? _tabs.Pinned : null;
+        TabsView.ItemsSource = top ? null : _tabs.Normal;
+        PinnedView.ItemsSource = top ? null : _tabs.Pinned;
+        SyncSelection();
+    }
+
+    // Parent isn't reliable before the window has loaded, so the two places each
+    // control can live are checked by name.
+    void MoveAddressField(Border slot)
+    {
+        if (slot.Child == AddressField) return;
+        var other = slot == TopAddressSlot ? SideAddressSlot : TopAddressSlot;
+        if (other.Child == AddressField) other.Child = null;
+        slot.Child = AddressField;
+    }
+
+    void MoveNavButtons(Panel slot)
+    {
+        var other = slot == TopNavSlot ? (Panel)NavButtons : TopNavSlot;
+        foreach (var b in new[] { BackButton, ForwardButton, ReloadButton })
+        {
+            if (slot.Children.Contains(b)) continue;
+            other.Children.Remove(b);
+            slot.Children.Add(b);
+        }
+    }
+
+    ListViewBase TabsList => _state.Settings.TabsOnTop ? TopTabsView : TabsView;
+
+    // ================================================================ tabs
+
+    void SetUpTabs()
+    {
+        _tabs.SelectedChanged += OnSelectedTabChanged;
+        _tabs.Closed += tab => _pages.Remove(tab);
+        _tabs.Changed += () => _state.SessionChanged();
+        _pages.Command += (_, id) => Run(id);
+        _pages.OpenPopupTab = (opener, select) =>
+            _tabs.Add(new Tab("", "", false, opener.IsPrivate, opener.ProfileName), after: opener, select: select);
+        _pages.FullScreenChanged += SetFullScreen;
+    }
+
+    void RestoreSession(IReadOnlyList<string> startUrls)
+    {
+        foreach (var saved in _state.Session.Tabs)
+        {
+            if (string.IsNullOrEmpty(saved.Url)) continue;
+            var tab = new Tab(saved.Url, saved.Title, saved.Pinned)
+            {
+                Icon = IconCache.Load(Domains.HostOf(saved.Url)),
+            };
+            _tabs.Add(tab, select: false);
+        }
+        foreach (var url in startUrls) _tabs.Add(new Tab(url));
+
+        if (startUrls.Count == 0 && _tabs.Count > 0)
+            _tabs.SelectIndex(_state.Session.SelectedIndex);
+        if (_tabs.Count == 0) NewTab();
+    }
+
+    SessionState CaptureSession()
+    {
+        var all = _tabs.All.Where(t => !t.IsPrivate && t.Url.Length > 0).ToList();
+        return new SessionState
+        {
+            Tabs = all.Select(t => new SavedTab { Url = t.Url, Title = t.Title, Pinned = t.IsPinned }).ToList(),
+            SelectedIndex = _tabs.Selected is { } s ? Math.Max(0, all.IndexOf(s)) : 0,
+        };
+    }
+
+    void OnSelectedTabChanged(Tab? tab)
+    {
+        if (_shownTab is not null) _shownTab.PropertyChanged -= OnShownTabChanged;
+        _shownTab = tab;
+        if (tab is not null) tab.PropertyChanged += OnShownTabChanged;
+
+        SyncSelection();
+        Run(_pages.ShowAsync(tab));
+        UpdateChrome();
+        if (tab is null) return;
+        if (tab.Url.Length == 0) FocusAddress();
+        else if (FocusedElement() is not TextBox) _pages.Focus(tab);
+    }
+
+    void OnShownTabChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => UpdateChrome();
+
+    /// Everything outside the page that follows the tab in front.
+    void UpdateChrome()
+    {
+        var tab = _tabs.Selected;
+        PageTitleText.Text = tab?.Title ?? "";
+        BackButton.IsEnabled = tab?.CanGoBack == true;
+        ForwardButton.IsEnabled = tab?.CanGoForward == true;
+        LoadingBar.Visibility = tab?.IsLoading == true ? Visibility.Visible : Visibility.Collapsed;
+        ReloadButton.Content = tab?.IsLoading == true ? "" : ""; // stop : reload
+        if (FocusedElement() is not TextBox box || !IsInAddressBox(box))
+        {
+            AddressBox.Text = tab is null || tab.Url.Length == 0 ? "" : Omnibox.Display(tab.Url);
+            // Show the start of a long address (the site), not its end.
+            if (FindChild<TextBox>(AddressBox) is { } inner) inner.Select(0, 0);
+        }
+        UpdateShield();
+    }
+
+    bool IsInAddressBox(DependencyObject element)
+    {
+        for (var e = element; e is not null; e = VisualTreeHelper.GetParent(e))
+            if (e == AddressBox) return true;
+        return false;
+    }
+
+    void SyncSelection()
+    {
+        _syncingSelection = true;
+        var tab = _tabs.Selected;
+        TabsList.SelectedItem = tab is not null && !tab.IsPinned ? tab : null;
+        _syncingSelection = false;
+        if (tab is not null && !tab.IsPinned) TabsList.ScrollIntoView(tab);
+    }
+
+    void OnTabSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingSelection) return;
+        if (((ListViewBase)sender).SelectedItem is Tab tab) _tabs.Select(tab);
+        else SyncSelection();
+    }
+
+    void OnTabItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is Tab tab) _tabs.Select(tab);
+    }
+
+    void OnTabPointerReleased(object sender, PointerRoutedEventArgs e)
+    {
+        // A middle click closes, as in other browsers.
+        if (e.GetCurrentPoint(null).Properties.PointerUpdateKind == PointerUpdateKind.MiddleButtonReleased
+            && (sender as FrameworkElement)?.DataContext is Tab tab)
+        {
+            _tabs.Close(tab);
+            e.Handled = true;
+        }
+    }
+
+    void OnTabsReordered(ListViewBase sender, DragItemsCompletedEventArgs args) => _tabs.Reordered();
+
+    static Tab? TabOf(object sender) => (sender as FrameworkElement)?.DataContext as Tab;
+
+    void OnCloseTabClick(object sender, RoutedEventArgs e) { if (TabOf(sender) is { } t) CloseTab(t); }
+    void OnPinClick(object sender, RoutedEventArgs e) { if (TabOf(sender) is { } t) _tabs.SetPinned(t, true); }
+    void OnUnpinClick(object sender, RoutedEventArgs e) { if (TabOf(sender) is { } t) { _tabs.SetPinned(t, false); SyncSelection(); } }
+    void OnDuplicateClick(object sender, RoutedEventArgs e) { if (TabOf(sender) is { } t) Duplicate(t); }
+    void OnCopyAddressClick(object sender, RoutedEventArgs e) { if (TabOf(sender) is { } t) CopyAddress(t); }
+
+    void NewTab(bool isPrivate = false)
+    {
+        // An empty tab that's still empty is reused rather than stacked.
+        if (!isPrivate && _tabs.Normal.LastOrDefault() is { Url.Length: 0, IsPrivate: false } empty)
+        {
+            _tabs.Select(empty);
+            FocusAddress();
+            return;
+        }
+        _tabs.Add(new Tab("", isPrivate: isPrivate));
+        FocusAddress();
+    }
+
+    void CloseTab(Tab tab)
+    {
+        // Ctrl+W on a pinned tab unpins it first, so a pin is never lost by accident.
+        if (tab.IsPinned) { _tabs.SetPinned(tab, false); SyncSelection(); return; }
+        _tabs.Close(tab);
+        if (_tabs.Count == 0) NewTab();
+    }
+
+    void Duplicate(Tab tab)
+    {
+        if (tab.Url.Length == 0) return;
+        _tabs.Add(new Tab(tab.Url, tab.Title, false, tab.IsPrivate) { Icon = tab.Icon }, after: tab);
+    }
+
+    static void CopyAddress(Tab tab)
+    {
+        if (tab.Url.Length == 0) return;
+        var package = new DataPackage();
+        package.SetText(tab.Url);
+        Clipboard.SetContent(package);
+    }
+
+    /// Addresses handed over by a second launch of the app.
+    internal void OpenFromElsewhere(IReadOnlyList<string> urls)
+    {
+        foreach (var url in urls) _tabs.Add(new Tab(url));
+        if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } p) p.Restore();
+        Activate();
+    }
+
+    void SetFullScreen(bool on)
+    {
+        AppWindow.SetPresenter(on ? AppWindowPresenterKind.FullScreen : AppWindowPresenterKind.Default);
+        if (on)
+        {
+            Sidebar.Visibility = TopBar.Visibility = TitleStrip.Visibility = Visibility.Collapsed;
+            SidebarColumn.Width = new GridLength(0);
+            PageFrame.Margin = new Thickness(0);
+            PageFrame.BorderThickness = new Thickness(0);
+            PageFrame.CornerRadius = new CornerRadius(0);
+        }
+        else
+        {
+            PageFrame.BorderThickness = new Thickness(1);
+            PageFrame.CornerRadius = (CornerRadius)Application.Current.Resources["PageCorner"];
+            ApplyLayout();
+        }
+    }
+
+    // ================================================================ the one field
+
+    void FocusAddress()
+    {
+        if (_state.Settings.SidebarFolded && !_state.Settings.TabsOnTop)
+        {
+            // Folded away: the side comes back while you type, and folds again after.
+            _foldedBeforeAddress = true;
+            _state.Settings.SidebarFolded = false;
+            ApplyLayout();
+        }
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            AddressBox.Focus(FocusState.Programmatic);
+            SelectAllInAddress();
+        });
+    }
+
+    void SelectAllInAddress()
+    {
+        if (FindChild<TextBox>(AddressBox) is { } box) box.SelectAll();
+    }
+
+    void OnAddressGotFocus(object sender, RoutedEventArgs e)
+    {
+        AddressField.Background = (Brush)Application.Current.Resources["FieldFocusedBrush"];
+        SelectAllInAddress();
+    }
+
+    void OnAddressLostFocus(object sender, RoutedEventArgs e)
+    {
+        AddressField.Background = (Brush)Application.Current.Resources["FieldBrush"];
+        RefoldIfNeeded();
+    }
+
+    void RefoldIfNeeded()
+    {
+        if (!_foldedBeforeAddress) return;
+        _foldedBeforeAddress = false;
+        _state.Settings.SidebarFolded = true;
+        DispatcherQueue.TryEnqueue(ApplyLayout);
+    }
+
+    void OnAddressTextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
+    {
+        if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
+        // Suggestions come from your own history only; nothing typed leaves the computer.
+        var suggestions = _state.History.Suggest(sender.Text, DateTime.UtcNow);
+        sender.ItemsSource = suggestions.Count > 0 ? suggestions : null;
+        sender.IsSuggestionListOpen = suggestions.Count > 0;
+    }
+
+    void OnAddressSubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    {
+        var url = args.ChosenSuggestion is Suggestion s
+            ? s.Url
+            : Omnibox.Resolve(args.QueryText, Omnibox.EngineById(_state.Settings.SearchEngine));
+        if (url is null) return;
+        sender.IsSuggestionListOpen = false;
+        var tab = _tabs.Selected ?? _tabs.Add(new Tab(""));
+        Run(Go(tab, url));
+    }
+
+    async Task Go(Tab tab, string url)
+    {
+        AddressBox.Text = Omnibox.Display(url);
+        await _pages.NavigateAsync(tab, url);
+        _pages.Focus(tab);
+    }
+
+    void OnAddressKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != VirtualKey.Escape) return;
+        if (AddressBox.IsSuggestionListOpen) { AddressBox.IsSuggestionListOpen = false; e.Handled = true; return; }
+        var tab = _tabs.Selected;
+        AddressBox.Text = tab is null || tab.Url.Length == 0 ? "" : Omnibox.Display(tab.Url);
+        if (tab is not null) _pages.Focus(tab);
+        e.Handled = true;
+    }
+
+    // ================================================================ navigation buttons
+
+    void OnBackClick(object sender, RoutedEventArgs e) => CurrentCore()?.GoBack();
+    void OnForwardClick(object sender, RoutedEventArgs e) => CurrentCore()?.GoForward();
+
+    void OnReloadClick(object sender, RoutedEventArgs e)
+    {
+        var core = CurrentCore();
+        if (core is null) return;
+        if (_tabs.Selected?.IsLoading == true) core.Stop(); else core.Reload();
+    }
+
+    Microsoft.Web.WebView2.Core.CoreWebView2? CurrentCore() =>
+        _tabs.Selected is { } t ? _pages.CoreOf(t) : null;
+
+    void OnNewTabClick(object sender, RoutedEventArgs e) => NewTab();
+    void OnHistoryClick(object sender, RoutedEventArgs e) => OpenHistory();
+    void OnSettingsClick(object sender, RoutedEventArgs e) => OpenSettings();
+
+    // ================================================================ blocker
+
+    void UpdateShield()
+    {
+        var tab = _tabs.Selected;
+        bool web = tab is not null && tab.Url.StartsWith("http", StringComparison.OrdinalIgnoreCase);
+        ShieldButton.Visibility = web ? Visibility.Visible : Visibility.Collapsed;
+        if (!web) return;
+        bool off = _shield.IsOffFor(tab!.Url);
+        ShieldIcon.Opacity = off ? 0.35 : 1;
+        BlockedCountText.Text = !off && tab.BlockedCount > 0 ? tab.BlockedCount.ToString() : "";
+    }
+
+    void OnShieldFlyoutOpening(object sender, object e)
+    {
+        var tab = _tabs.Selected;
+        if (tab is null) return;
+        var site = Domains.Site(Domains.HostOf(tab.Url));
+        ShieldSiteText.Text = site;
+        ShieldSiteToggle.IsEnabled = _state.Settings.BlockerOn;
+        ShieldSiteToggle.IsOn = !_shield.IsOffFor(tab.Url);
+        ShieldDetailText.Text = !_state.Settings.BlockerOn
+            ? "The blocker is off everywhere. Turn it on in Settings."
+            : _shield.IsOffFor(tab.Url)
+                ? "Nothing is blocked or hidden on this site."
+                : $"{tab.BlockedCount} request{(tab.BlockedCount == 1 ? "" : "s")} blocked on this page. "
+                  + "If the site looks broken, turn this off; it reloads.";
+    }
+
+    void OnShieldSiteToggled(object sender, RoutedEventArgs e)
+    {
+        var tab = _tabs.Selected;
+        if (tab is null || !_state.Settings.BlockerOn) return;
+        bool wantOn = ShieldSiteToggle.IsOn;
+        if (wantOn == !_shield.IsOffFor(tab.Url)) return;
+        _shield.SetOffFor(tab.Url, !wantOn);
+        _pages.CoreOf(tab)?.Reload();
+        OnShieldFlyoutOpening(sender, e);
+        UpdateShield();
+    }
+
+    // ================================================================ shortcuts
+
+    void SetUpShortcuts()
+    {
+        void Add(VirtualKey key, VirtualKeyModifiers mods, string id)
+        {
+            var accelerator = new KeyboardAccelerator { Key = key, Modifiers = mods };
+            accelerator.Invoked += (_, e) => { e.Handled = true; Run(id); };
+            Root.KeyboardAccelerators.Add(accelerator);
+        }
+        const VirtualKeyModifiers C = VirtualKeyModifiers.Control;
+        const VirtualKeyModifiers CS = VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift;
+        Add(VirtualKey.L, C, "address");
+        Add(VirtualKey.K, C, "switcher");
+        Add(VirtualKey.T, C, "newtab");
+        Add(VirtualKey.W, C, "close");
+        Add(VirtualKey.T, CS, "reopen");
+        Add(VirtualKey.N, CS, "private");
+        Add(VirtualKey.Tab, C, "next");
+        Add(VirtualKey.Tab, CS, "previous");
+        Add(VirtualKey.Y, C, "history");
+        Add(VirtualKey.H, C, "history");
+        Add(VirtualKey.C, CS, "copyurl");
+        Add(VirtualKey.S, CS, "layout");
+        Add(VirtualKey.S, C, "fold");
+        Add((VirtualKey)0xBC, C, "settings"); // the comma key
+        Add(VirtualKey.D, C, "duplicate");
+        Add(VirtualKey.R, C, "reload");
+        Add(VirtualKey.F5, VirtualKeyModifiers.None, "reload");
+        Add(VirtualKey.Left, VirtualKeyModifiers.Menu, "back");
+        Add(VirtualKey.Right, VirtualKeyModifiers.Menu, "forward");
+        for (int i = 1; i <= 9; i++) Add(VirtualKey.Number0 + i, C, "tab" + i);
+    }
+
+    /// Every shortcut, from the window or from a page, ends up here.
+    void Run(string id)
+    {
+        var tab = _tabs.Selected;
+        switch (id)
+        {
+            case "address": FocusAddress(); break;
+            case "switcher": OpenSwitcher(); break;
+            case "newtab": CloseOverlays(); NewTab(); break;
+            case "private": CloseOverlays(); NewTab(isPrivate: true); break;
+            case "close": if (tab is not null) CloseTab(tab); break;
+            case "reopen": _tabs.ReopenClosed(); break;
+            case "next": _tabs.SelectNext(1); break;
+            case "previous": _tabs.SelectNext(-1); break;
+            case "history": OpenHistory(); break;
+            case "settings": OpenSettings(); break;
+            case "copyurl": if (tab is not null) CopyAddress(tab); break;
+            case "duplicate": if (tab is not null) Duplicate(tab); break;
+            case "layout":
+                _state.Settings.TabsOnTop = !_state.Settings.TabsOnTop;
+                _state.SettingsChanged();
+                ApplyLayout();
+                break;
+            case "fold":
+                if (_state.Settings.TabsOnTop) break;
+                _foldedBeforeAddress = false;
+                _state.Settings.SidebarFolded = !_state.Settings.SidebarFolded;
+                _state.SettingsChanged();
+                ApplyLayout();
+                break;
+            case "reload": OnReloadClick(this, new RoutedEventArgs()); break;
+            case "back": CurrentCore()?.GoBack(); break;
+            case "forward": CurrentCore()?.GoForward(); break;
+            default:
+                if (id.StartsWith("tab", StringComparison.Ordinal) && int.TryParse(id[3..], out var n))
+                {
+                    // Ctrl+9 is always the last tab, as in other browsers.
+                    if (n == 9) _tabs.SelectLast(); else _tabs.SelectIndex(n - 1);
+                }
+                break;
+        }
+    }
+
+    // ================================================================ overlays
+
+    void SetUpPanels()
+    {
+        SwitcherPanel.Chosen += tab => { CloseOverlays(); _tabs.Select(tab); };
+        SwitcherPanel.Dismissed += CloseOverlays;
+
+        HistoryView.History = _state.History;
+        HistoryView.OpenRequested += url =>
+        {
+            CloseOverlays();
+            var tab = _tabs.Selected is { Url.Length: 0 } empty ? empty : _tabs.Add(new Tab(url));
+            Run(Go(tab, url));
+        };
+        HistoryView.Dismissed += CloseOverlays;
+
+        SettingsView.Initialize(_state, _shield, _pages);
+        SettingsView.Dismissed += CloseOverlays;
+        SettingsView.AppearanceChanged += () => { ApplyTheme(); ApplyLayout(); };
+    }
+
+    void OpenSwitcher()
+    {
+        CloseOverlays();
+        Scrim.Visibility = Visibility.Visible;
+        SwitcherPanel.Open(_tabs.All.ToList(), _tabs.Selected);
+    }
+
+    void OpenHistory()
+    {
+        CloseOverlays();
+        Scrim.Visibility = Visibility.Visible;
+        HistoryView.Open();
+    }
+
+    void OpenSettings()
+    {
+        CloseOverlays();
+        Scrim.Visibility = Visibility.Visible;
+        SettingsView.Open();
+    }
+
+    void CloseOverlays()
+    {
+        bool wasOpen = Scrim.Visibility == Visibility.Visible;
+        Scrim.Visibility = SwitcherPanel.Visibility = HistoryView.Visibility = SettingsView.Visibility = Visibility.Collapsed;
+        if (wasOpen && _tabs.Selected is { } tab && tab.Url.Length > 0) _pages.Focus(tab);
+    }
+
+    void OnScrimTapped(object sender, TappedRoutedEventArgs e) => CloseOverlays();
+
+    // ================================================================ helpers
+
+    /// Lets work finish in the background, writing down anything that goes wrong.
+    static async void Run(Task task)
+    {
+        try { await task; }
+        catch (Exception e) { App.WriteCrash(e); }
+    }
+
+    object? FocusedElement() => Root.XamlRoot is { } root ? FocusManager.GetFocusedElement(root) : null;
+
+    static T? FindChild<T>(DependencyObject parent) where T : DependencyObject
+    {
+        int count = VisualTreeHelper.GetChildrenCount(parent);
+        for (int i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is T match) return match;
+            if (FindChild<T>(child) is { } deeper) return deeper;
+        }
+        return null;
     }
 }

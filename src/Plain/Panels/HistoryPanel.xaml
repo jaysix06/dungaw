@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="Plain.HistoryPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Plain">
+
+    <Border Style="{StaticResource PanelBorder}" Width="620" Margin="0,70,0,70"
+            HorizontalAlignment="Center" Padding="12" KeyDown="OnKeyDown">
+        <Grid RowSpacing="8">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <TextBox x:Name="Query" PlaceholderText="Search history" TextChanged="OnQueryChanged" />
+            <ListView x:Name="Results" Grid.Row="1" SelectionMode="Single" IsItemClickEnabled="True"
+                      ItemClick="OnResultClick">
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="local:HistoryRow">
+                        <Grid ColumnSpacing="12" Padding="0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{x:Bind Address}" FontSize="12" TextTrimming="CharacterEllipsis"
+                                           Foreground="{ThemeResource MutedTextBrush}" />
+                            </StackPanel>
+                            <TextBlock Grid.Column="1" Text="{x:Bind When}" FontSize="12" VerticalAlignment="Center"
+                                       Foreground="{ThemeResource MutedTextBrush}" />
+                        </Grid>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+            <Grid Grid.Row="2">
+                <TextBlock x:Name="CountText" FontSize="12" VerticalAlignment="Center"
+                           Foreground="{ThemeResource MutedTextBrush}" />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                    <Button Content="Remove" Click="OnRemoveClick" ToolTipService.ToolTip="Remove the selected page (Delete)" />
+                    <Button Content="Clear history…">
+                        <Button.Flyout>
+                            <Flyout x:Name="ClearFlyout">
+                                <StackPanel Width="240" Spacing="10">
+                                    <TextBlock TextWrapping="Wrap"
+                                               Text="Remove every page from history? This can't be undone." />
+                                    <Button Content="Clear history" Click="OnClearClick"
+                                            Style="{StaticResource AccentButtonStyle}" />
+                                </StackPanel>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Grid>
+    </Border>
+</UserControl>

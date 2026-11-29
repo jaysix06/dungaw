@@ -1,0 +1,115 @@
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
+using Microsoft.UI.Xaml.Media;
+using Plain.Shield;
+
+namespace Plain.Tabs;
+
+/// One page in the row of tabs. Until it is first selected it is only an address,
+/// a title and an icon: no page view, no process, nothing loaded.
+public sealed class Tab : INotifyPropertyChanged
+{
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public Tab(string url, string title = "", bool pinned = false, bool isPrivate = false, string? profileName = null)
+    {
+        _url = url;
+        _title = title;
+        _pinned = pinned;
+        IsPrivate = isPrivate;
+        // Each private tab gets a profile of its own: its own cookies, gone when it closes.
+        ProfileName = profileName ?? (isPrivate ? "private" + Guid.NewGuid().ToString("N")[..12] : "default");
+    }
+
+    public bool IsPrivate { get; }
+    public string ProfileName { get; }
+
+    string _url;
+    public string Url
+    {
+        get => _url;
+        set { if (Set(ref _url, value)) Notify(nameof(Host), nameof(DisplayTitle), nameof(Letter)); }
+    }
+
+    string _title;
+    public string Title
+    {
+        get => _title;
+        set { if (Set(ref _title, value)) Notify(nameof(DisplayTitle)); }
+    }
+
+    /// The host without "www.", for showing.
+    public string Host
+    {
+        get
+        {
+            var host = Domains.HostOf(Url);
+            return host.StartsWith("www.", StringComparison.Ordinal) ? host[4..] : host;
+        }
+    }
+
+    public string DisplayTitle =>
+        !string.IsNullOrWhiteSpace(Title) ? Title
+        : Host.Length > 0 ? Host
+        : IsPrivate ? "Private tab" : "New tab";
+
+    public string Letter
+    {
+        get
+        {
+            var source = Host.Length > 0 ? Host : DisplayTitle;
+            return source.Length > 0 ? char.ToUpperInvariant(source[0]).ToString() : "";
+        }
+    }
+
+    ImageSource? _icon;
+    public ImageSource? Icon
+    {
+        get => _icon;
+        set { if (Set(ref _icon, value)) Notify(nameof(HasIcon), nameof(ShowLetter)); }
+    }
+    public bool HasIcon => _icon is not null;
+    public bool ShowLetter => _icon is null;
+
+    bool _pinned;
+    public bool IsPinned { get => _pinned; set => Set(ref _pinned, value); }
+
+    bool _selected;
+    public bool IsSelected { get => _selected; set => Set(ref _selected, value); }
+
+    bool _loading;
+    public bool IsLoading { get => _loading; set => Set(ref _loading, value); }
+
+    bool _canGoBack, _canGoForward;
+    public bool CanGoBack { get => _canGoBack; set => Set(ref _canGoBack, value); }
+    public bool CanGoForward { get => _canGoForward; set => Set(ref _canGoForward, value); }
+
+    int _blocked;
+    /// Requests the blocker stopped on the page now showing.
+    public int BlockedCount { get => _blocked; set => Set(ref _blocked, value); }
+
+    /// Whether it has a page view yet (it was selected at least once).
+    public bool HasView { get; internal set; }
+
+    // What the page view and the blocker keep about the page, not shown.
+    internal string PageUrl { get; set; } = "";
+    internal string? PendingTopUri { get; set; }
+    internal PageExemption Exemption { get; set; }
+    internal string? PageScriptId { get; set; }
+    internal string? SharedScriptId { get; set; }
+
+    bool Set<T>(ref T field, T value, [CallerMemberName] string? name = null)
+    {
+        if (EqualityComparer<T>.Default.Equals(field, value)) return false;
+        field = value;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+        return true;
+    }
+
+    void Notify(params string[] names)
+    {
+        foreach (var n in names) PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(n));
+    }
+
+    public override string ToString() => DisplayTitle;
+}

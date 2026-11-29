@@ -16,6 +16,15 @@ public sealed class SessionState
 
 public enum Theme { System, Light, Dark }
 
+public sealed class WindowPlacement
+{
+    public int X { get; set; }
+    public int Y { get; set; }
+    public int Width { get; set; }
+    public int Height { get; set; }
+    public bool Maximized { get; set; }
+}
+
 public sealed class Settings
 {
     public string SearchEngine { get; set; } = "duckduckgo";
@@ -23,6 +32,7 @@ public sealed class Settings
     public bool TabsOnTop { get; set; }
     public bool SidebarFolded { get; set; }
     public double SidebarWidth { get; set; } = 240;
+    public WindowPlacement? Window { get; set; }
 
     public bool BlockerOn { get; set; } = true;
     /// Ids from FilterLists.Known that are on; null means each list's default.

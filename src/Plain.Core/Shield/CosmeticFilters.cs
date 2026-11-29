@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 
 namespace Plain.Shield;
 
@@ -28,6 +28,56 @@ public sealed class CosmeticFilters
 
     public int GenericCount => _generic.Count + _genericExcept.Count;
     public int SpecificCount => _specific.Values.Sum(l => l.Count);
+
+    /// What a page gets on top of the shared stylesheet: its site's own rules,
+    /// the shared selectors to take back out, and whether to drop the shared
+    /// sheet altogether ($generichide, $elemhide).
+    public sealed record PagePlan(string SpecificCss, IReadOnlyList<string> RemoveFromShared, bool NoShared);
+
+    string? _sharedCss;
+
+    /// Every generic selector, including those with ~domain exclusions (taken
+    /// back out per page). Added to every page once, at document creation.
+    public string SharedCss => _sharedCss ??= Css(_generic.Concat(_genericExcept.Select(g => g.Selector)));
+
+    public PagePlan PlanFor(string host, PageExemption exemption = PageExemption.None)
+    {
+        if ((exemption & PageExemption.ElemHide) != 0) return new("", [], true);
+        bool noShared = (exemption & PageExemption.GenericHide) != 0;
+
+        var keys = KeysFor(host);
+        HashSet<string>? siteExceptions = null;
+        foreach (var key in keys)
+            if (_exceptions.TryGetValue(key, out var set))
+                (siteExceptions ??= new HashSet<string>(StringComparer.Ordinal)).UnionWith(set);
+
+        var specific = new List<string>();
+        if ((exemption & PageExemption.SpecificHide) == 0)
+            foreach (var key in keys)
+            {
+                if (!_specific.TryGetValue(key, out var entries)) continue;
+                foreach (var (selector, exclude) in entries)
+                {
+                    if (siteExceptions?.Contains(selector) == true) continue;
+                    if (exclude is not null && exclude.Any(d => Domains.Matches(host, d))) continue;
+                    specific.Add(selector);
+                }
+            }
+
+        var remove = new List<string>();
+        if (!noShared)
+        {
+            if (siteExceptions is not null)
+                remove.AddRange(siteExceptions.Where(GenericSelectorSet.Contains));
+            foreach (var (selector, exclude) in _genericExcept)
+                if (exclude.Any(d => Domains.Matches(host, d)) || siteExceptions?.Contains(selector) == true)
+                    remove.Add(selector);
+        }
+        return new(Css(specific), remove, noShared);
+    }
+
+    HashSet<string>? _genericSetCache;
+    HashSet<string> GenericSelectorSet => _genericSetCache ??= new HashSet<string>(_generic, StringComparer.Ordinal);
 
     /// The stylesheet for a page on host, after its page exemptions.
     public string CssFor(string host, PageExemption exemption = PageExemption.None)

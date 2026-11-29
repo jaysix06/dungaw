@@ -1,0 +1,94 @@
+# Plain
+
+A small, quiet web browser for Windows. (Plain is a working name.)
+
+It follows the ideas of [Search](https://github.com/driceroland/Search), a minimal browser for the Mac, but it's a new program written for Windows. None of Search's code is used.
+
+## What it is
+
+Tabs down the left (or across the top), one field and the page. There's no toolbar, no start page, no account and nothing asking for your attention.
+
+Pages are drawn by **WebView2**, the Microsoft Edge engine that's already part of Windows 11. So the app doesn't carry its own copy of Chromium. It stays small and starts quickly.
+
+## What it does
+
+- **One field.** Type an address to go there, or words to search. Suggestions come from your own history only, and nothing you type is sent anywhere until you press Enter.
+- **Tabs that stay out of the way.**
+  - Pinned tabs shrink to their icon at the top.
+  - Tabs from last time come back at launch but load nothing until you click them.
+  - **Ctrl+K** lists your open tabs by name.
+- **Private tabs** (Ctrl+Shift+N). Each one has its own cookies and leaves nothing behind when it closes: no history, no saved session, no way to reopen it.
+- **A blocker that uses uBlock Origin's lists.**
+  - It reads EasyList, EasyPrivacy, uBlock filters, uBlock filters – Privacy and Peter Lowe's list. You can add others by address.
+  - Requests are stopped inside the engine's networking, before they are sent.
+  - Ad elements are hidden with a stylesheet added before the page draws, so you never see them appear and disappear.
+  - The blocker is on by default. The shield in the address field turns it off for one site.
+- **Light, dark, or the same as Windows**, for the window and the pages.
+- **History** (Ctrl+Y), searchable, with a way to remove entries or clear it all.
+- **Passwords and form entries** are saved by the engine, encrypted for your Windows account, but never for private tabs.
+
+### What the blocker doesn't do yet
+
+It skips rules that need more than blocking or hiding:
+
+- scriptlets (`##+js(...)`)
+- procedural hiding (`:has-text()` and similar)
+- HTML filtering
+- `$redirect`, `$removeparam` and `$csp`
+
+Settings shows how many rules were skipped. With the default lists that's about 7,600, out of roughly 140,000.
+
+Like uBlock, it respects the lists' own exceptions. EasyList turns off generic hiding on `localhost` and other local addresses, so check hiding on a real host name (see Testing below).
+
+## What leaves your computer
+
+| What | Where it goes |
+|---|---|
+| The pages you open, and their icons | The sites themselves |
+| Filter lists, once a day | easylist.to, ublockorigin.github.io, pgl.yoyo.org (and any list you add) |
+| Anything else | Nowhere. There is no account, server, telemetry or crash reporting |
+
+History, open tabs, settings, site icons and the downloaded lists are small files in `%LOCALAPPDATA%\Plain\`. The engine's own data (cookies, cache, saved passwords) is kept in `%LOCALAPPDATA%\Plain\WebView\`.
+
+## Keyboard
+
+| | |
+|---|---|
+| Ctrl+L address · Ctrl+K switch tab · Ctrl+T new tab · Ctrl+W close · Ctrl+Shift+T reopen | Alt+Left / Alt+Right back, forward · Ctrl+Tab / Ctrl+Shift+Tab next, previous tab · Ctrl+1 to Ctrl+8 jump · Ctrl+9 last tab |
+| Ctrl+Shift+N private tab · Ctrl+D duplicate · Ctrl+Shift+C copy address | Ctrl+Shift+S tabs on the left or along the top · Ctrl+S fold the sidebar away |
+| Ctrl+Y / Ctrl+H history · Ctrl+, settings · Ctrl+F find · Ctrl+R / F5 reload | Esc puts away whatever is open · middle-click a tab to close it |
+
+Ctrl+W on a pinned tab unpins it first, so a pin is never lost by accident.
+
+## Building it
+
+You need Windows 10 (19041) or later and the .NET 10 SDK (`winget install Microsoft.DotNet.SDK.10`). Visual Studio isn't needed.
+
+```powershell
+dotnet build src/Plain
+dotnet run --project src/Plain
+dotnet test tests/Plain.Tests
+```
+
+The build is unpackaged and self-contained. The folder it produces runs as is, with no installer and no separate runtime.
+
+## How it's put together
+
+- `src/Plain.Core/` holds everything that doesn't need a window, so it can be tested with plain `dotnet test`:
+  - `Shield/`: the filter-list parser (`FilterParser`), the request matcher (`NetworkMatcher`, about 8 µs per request against the full lists), element hiding (`CosmeticFilters`), and downloading and caching the lists (`FilterLists`)
+  - `Address/Omnibox.cs`: decides whether the field holds an address or a search
+  - `Store/`: history, the saved session, settings
+- `src/Plain/` is the window, built with WinUI 3 and WebView2:
+  - `MainWindow`: the layout, the one field and the shortcuts
+  - `Tabs/Pages.cs`: one WebView2 per tab, created the first time the tab is shown
+  - `Shield/ShieldService.cs`: connects the blocker to every request and page
+  - `Panels/`: the Ctrl+K switcher, history and settings
+  - `Design.xaml`: every colour as a light/dark pair, in one place
+
+## Testing the blocker by hand
+
+Start the app with `PLAIN_TEST_PAGES` set to `tests/pages` and open `https://pages.plain.test/blocker.html`. WebView2 serves that folder under that name, without using the network. With the shield on, every row should be green.
+
+```powershell
+$env:PLAIN_TEST_PAGES = "$PWD\tests\pages"; dotnet run --project src/Plain -- https://pages.plain.test/blocker.html
+```

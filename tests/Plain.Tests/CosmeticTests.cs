@@ -74,6 +74,27 @@ public class CosmeticTests
     }
 
     [Fact]
+    public void Page_plan_splits_shared_and_site_rules()
+    {
+        var filters = Filters("""
+            ##.sponsor
+            ~wikipedia.org##.banner-ad
+            example.com#@#.sponsor
+            example.com##.cookie-wall
+            """);
+        Assert.Contains(".sponsor{", filters.SharedCss);
+        Assert.Contains(".banner-ad{", filters.SharedCss);
+
+        var plan = filters.PlanFor("www.example.com");
+        Assert.Contains(".cookie-wall{", plan.SpecificCss);
+        Assert.Equal(new[] { ".sponsor" }, plan.RemoveFromShared);
+        Assert.False(plan.NoShared);
+
+        Assert.Equal(new[] { ".banner-ad" }, filters.PlanFor("en.wikipedia.org").RemoveFromShared);
+        Assert.True(filters.PlanFor("x.example", PageExemption.GenericHide).NoShared);
+    }
+
+    [Fact]
     public void Native_has_is_kept()
     {
         var css = Filters("example.com##div:has(> .ad)").CssFor("example.com");
