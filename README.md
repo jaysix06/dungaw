@@ -123,3 +123,7 @@ Start the app with `DUNGAW_TEST_PAGES` set to `tests/pages` and open `https://pa
 ```powershell
 $env:DUNGAW_TEST_PAGES = "$PWD\tests\pages"; dotnet run --project src/Dungaw -- https://pages.dungaw.test/blocker.html
 ```
+
+## License
+
+MIT, see [LICENSE](LICENSE). The filter lists the blocker downloads are their authors' work, under their own licences (EasyList: GPLv3 / CC BY-SA; uBlock's lists: GPLv3). They are fetched at run time, not shipped with the app.
