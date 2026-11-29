@@ -1,0 +1,241 @@
+using Dungaw.Shield;
+
+namespace Dungaw.Tests;
+
+public class NetworkTests
+{
+    static FilterSet Lists(string text) => FilterSet.FromLists([text]);
+
+    static bool Blocked(FilterSet set, string url, string page = "https://news.example/",
+        ResourceType type = ResourceType.Script) =>
+        set.Network.Match(Request.Create(url, page, type)).Blocked;
+
+    [Fact]
+    public void Host_rule_blocks_host_and_subdomains_only()
+    {
+        var set = Lists("||doubleclick.net^");
+        Assert.True(Blocked(set, "https://doubleclick.net/x.js"));
+        Assert.True(Blocked(set, "https://ad.doubleclick.net:443/x.js"));
+        Assert.False(Blocked(set, "https://notdoubleclick.net/x.js"));
+        Assert.False(Blocked(set, "https://example.com/?u=https://doubleclick.net/"));
+    }
+
+    [Fact]
+    public void Host_rule_is_filed_by_host()
+    {
+        var set = Lists("||ads.example.com^");
+        Assert.Equal(1, set.Stats.NetworkRules);
+        Assert.Equal(0, set.Network.UntokenizedRuleCount);
+    }
+
+    [Fact]
+    public void Path_patterns_wildcards_and_separators()
+    {
+        var set = Lists("""
+            /banner/*/ad_
+            ||cdn.example.com/ads/
+            &ad_type=
+            |https://tracker.
+            .gif^stats|
+            """);
+        Assert.True(Blocked(set, "https://x.com/banner/300x250/ad_1.png"));
+        Assert.False(Blocked(set, "https://x.com/banner/ad_1.png"));
+        Assert.True(Blocked(set, "https://cdn.example.com/ads/a.js"));
+        Assert.False(Blocked(set, "https://cdn.example.com/assets/a.js"));
+        Assert.True(Blocked(set, "https://x.com/p?id=1&ad_type=video"));
+        Assert.True(Blocked(set, "https://tracker.io/p"));
+        Assert.False(Blocked(set, "http://tracker.io/p"));
+        Assert.True(Blocked(set, "https://x.com/a.gif?stats"));
+        Assert.False(Blocked(set, "https://x.com/a.gif?stats=1"));
+    }
+
+    [Fact]
+    public void Separator_matches_end_of_url()
+    {
+        var set = Lists("||example.org/pixel^");
+        Assert.True(Blocked(set, "https://example.org/pixel"));
+        Assert.True(Blocked(set, "https://example.org/pixel?x"));
+        Assert.False(Blocked(set, "https://example.org/pixels"));
+    }
+
+    [Fact]
+    public void Matching_ignores_case()
+    {
+        var set = Lists("||Tracker.Example^");
+        Assert.True(Blocked(set, "https://TRACKER.example/a"));
+    }
+
+    [Fact]
+    public void Exceptions_allow_and_important_beats_them()
+    {
+        var set = Lists("""
+            ||ads.example^
+            @@||ads.example/allowed/
+            ||evil.example^$important
+            @@||evil.example^
+            """);
+        Assert.True(Blocked(set, "https://ads.example/a.js"));
+        Assert.False(Blocked(set, "https://ads.example/allowed/a.js"));
+        Assert.True(Blocked(set, "https://evil.example/a.js"));
+    }
+
+    [Fact]
+    public void Third_party_option()
+    {
+        var set = Lists("||widgets.example^$third-party");
+        Assert.True(Blocked(set, "https://widgets.example/w.js", page: "https://blog.other/"));
+        Assert.False(Blocked(set, "https://widgets.example/w.js", page: "https://www.widgets.example/"));
+    }
+
+    [Fact]
+    public void First_party_short_forms()
+    {
+        var set = Lists("/analytics.js$1p");
+        Assert.True(Blocked(set, "https://shop.example/analytics.js", page: "https://shop.example/"));
+        Assert.False(Blocked(set, "https://cdn.other/analytics.js", page: "https://shop.example/"));
+    }
+
+    [Fact]
+    public void Shared_suffixes_count_as_separate_sites()
+    {
+        Assert.Equal("bbc.co.uk", Domains.Site("news.bbc.co.uk"));
+        Assert.Equal("example.com", Domains.Site("a.b.example.com"));
+        Assert.True(Domains.IsThirdParty("alice.github.io", "bob.github.io"));
+        Assert.False(Domains.IsThirdParty("static.bbc.co.uk", "www.bbc.co.uk"));
+    }
+
+    [Fact]
+    public void Resource_types_and_negated_types()
+    {
+        var set = Lists("""
+            ||img.example^$image
+            ||noscript.example^$~script
+            """);
+        Assert.True(Blocked(set, "https://img.example/a.png", type: ResourceType.Image));
+        Assert.False(Blocked(set, "https://img.example/a.js", type: ResourceType.Script));
+        Assert.False(Blocked(set, "https://noscript.example/a.js", type: ResourceType.Script));
+        Assert.True(Blocked(set, "https://noscript.example/a.png", type: ResourceType.Image));
+    }
+
+    [Fact]
+    public void Rules_never_block_the_page_itself()
+    {
+        var set = Lists("||ads.example^");
+        Assert.False(Blocked(set, "https://ads.example/", page: null!, type: ResourceType.Document));
+    }
+
+    [Fact]
+    public void Domain_option_includes_and_excludes_pages()
+    {
+        var set = Lists("""
+            /promo.js$domain=shop.example|~deals.shop.example
+            /tag.js$domain=news.*
+            """);
+        Assert.True(Blocked(set, "https://cdn.x/promo.js", page: "https://www.shop.example/"));
+        Assert.False(Blocked(set, "https://cdn.x/promo.js", page: "https://deals.shop.example/"));
+        Assert.False(Blocked(set, "https://cdn.x/promo.js", page: "https://other.example/"));
+        Assert.True(Blocked(set, "https://cdn.x/tag.js", page: "https://www.news.co.uk/"));
+        Assert.False(Blocked(set, "https://cdn.x/tag.js", page: "https://newsy.com/"));
+    }
+
+    [Fact]
+    public void Regex_rules()
+    {
+        var set = Lists(@"/^https:\/\/[a-z]+\.example\/\d{3,}\.js/");
+        Assert.True(Blocked(set, "https://abc.example/1234.js"));
+        Assert.False(Blocked(set, "https://abc.example/12.js"));
+    }
+
+    [Fact]
+    public void Badfilter_cancels_a_rule_from_another_list()
+    {
+        var set = FilterSet.FromLists(["||cdn.example^$script", "||cdn.example^$script,badfilter"]);
+        Assert.False(Blocked(set, "https://cdn.example/a.js"));
+        Assert.Equal(1, set.Stats.Badfiltered);
+    }
+
+    [Fact]
+    public void Hosts_file_lines()
+    {
+        var set = Lists("""
+            # comment
+            127.0.0.1 localhost
+            0.0.0.0 tracker.example # trailing comment
+            """);
+        Assert.True(Blocked(set, "https://tracker.example/x"));
+        Assert.Equal(1, set.Stats.NetworkRules);
+    }
+
+    [Fact]
+    public void Unsupported_rules_are_skipped_and_counted()
+    {
+        var set = Lists("""
+            ||ads.example^$redirect=noop.js
+            ||pop.example^$popup
+            ||x.example^$removeparam=utm_source
+            example.com##+js(nobab)
+            example.com##^script:has-text(ads)
+            example.com#?#div:has-text(Sponsored)
+            example.com##.box:style(display: none)
+            example.com$$script[tag-content="ad"]
+            ||ok.example^
+            """);
+        Assert.Equal(8, set.Stats.Unsupported);
+        Assert.Equal(1, set.Stats.NetworkRules);
+        Assert.False(Blocked(set, "https://ads.example/a.js"));
+    }
+
+    [Fact]
+    public void Document_exceptions_turn_blocking_off_for_a_page()
+    {
+        var set = Lists("""
+            @@||trusted.example^$document
+            @@||shop.example^$generichide
+            """);
+        Assert.Equal(PageExemption.Document, set.Network.ExemptionsFor("https://www.trusted.example/a"));
+        Assert.Equal(PageExemption.GenericHide, set.Network.ExemptionsFor("https://shop.example/"));
+        Assert.Equal(PageExemption.None, set.Network.ExemptionsFor("https://other.example/"));
+    }
+
+    [Fact]
+    public void Preprocessor_keeps_chromium_branches()
+    {
+        var set = Lists("""
+            !#if env_firefox
+            ||firefox-only.example^
+            !#else
+            ||not-firefox.example^
+            !#endif
+            !#if env_chromium && !env_mobile
+            ||chromium-desktop.example^
+            !#endif
+            """);
+        Assert.False(Blocked(set, "https://firefox-only.example/"));
+        Assert.True(Blocked(set, "https://not-firefox.example/"));
+        Assert.True(Blocked(set, "https://chromium-desktop.example/"));
+    }
+
+    [Fact]
+    public void Real_easylist_lines_parse()
+    {
+        var set = Lists("""
+            [Adblock Plus 2.0]
+            ! Title: EasyList
+            &adbannerid=
+            -ad-banner.
+            ||adzerk.net^$third-party
+            ||googletagservices.com/tag/js/gpt.js$script,domain=~example.com
+            @@||google.com/recaptcha/$script,subdocument
+            ##.adsbygoogle
+            ~wikipedia.org##.banner-ad
+            reddit.com##.promotedlink
+            """);
+        Assert.Equal(0, set.Stats.Unsupported);
+        Assert.Equal(5, set.Stats.NetworkRules);
+        Assert.Equal(3, set.Stats.CosmeticRules);
+        Assert.True(Blocked(set, "https://site.example/img/top-ad-banner.png", type: ResourceType.Image));
+        Assert.True(Blocked(set, "https://static.adzerk.net/ados.js", page: "https://site.example/"));
+        Assert.True(Blocked(set, "https://www.googletagservices.com/tag/js/gpt.js"));
+        Assert.False(Blocked(set, "https://www.googletagservices.com/tag/js/gpt.js", page: "https://example.com/"));
+    }
+}

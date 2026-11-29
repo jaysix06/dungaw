@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Dungaw.Core/Dungaw.Core.csproj" />
+    <Project Path="src/Dungaw/Dungaw.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Dungaw.Tests/Dungaw.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,6 +1,8 @@
-# Plain
+# Dungaw ᜇᜓᜅᜏ᜔
 
-A small, quiet web browser for Windows. (Plain is a working name.)
+A small, quiet web browser for Windows.
+
+*Dungaw* (du-NGAW) is Tagalog for looking out of a window, which is what a browser is for. The icon is ᜇᜓ, the Baybayin syllable *du*: the character *da* with a kudlit below it, the name's first syllable.
 
 It follows the ideas of [Search](https://github.com/driceroland/Search), a minimal browser for the Mac, but it's a new program written for Windows. None of Search's code is used.
 
@@ -48,7 +50,7 @@ Like uBlock, it respects the lists' own exceptions. EasyList turns off generic h
 | Filter lists, once a day | easylist.to, ublockorigin.github.io, pgl.yoyo.org (and any list you add) |
 | Anything else | Nowhere. There is no account, server, telemetry or crash reporting |
 
-History, open tabs, settings, site icons and the downloaded lists are small files in `%LOCALAPPDATA%\Plain\`. The engine's own data (cookies, cache, saved passwords) is kept in `%LOCALAPPDATA%\Plain\WebView\`.
+History, open tabs, settings, site icons and the downloaded lists are small files in `%LOCALAPPDATA%\Dungaw\`. The engine's own data (cookies, cache, saved passwords) is kept in `%LOCALAPPDATA%\Dungaw\WebView\`.
 
 ## Keyboard
 
@@ -65,9 +67,9 @@ Ctrl+W on a pinned tab unpins it first, so a pin is never lost by accident.
 You need Windows 10 (19041) or later and the .NET 10 SDK (`winget install Microsoft.DotNet.SDK.10`). Visual Studio isn't needed.
 
 ```powershell
-dotnet build src/Plain
-dotnet run --project src/Plain
-dotnet test tests/Plain.Tests
+dotnet build src/Dungaw
+dotnet run --project src/Dungaw
+dotnet test tests/Dungaw.Tests
 ```
 
 The icon is drawn by `tools/make-icon.ps1`. Run it again after changing the drawing.
@@ -76,11 +78,11 @@ The build is unpackaged and self-contained. The folder it produces runs as is, w
 
 ## How it's put together
 
-- `src/Plain.Core/` holds everything that doesn't need a window, so it can be tested with plain `dotnet test`:
+- `src/Dungaw.Core/` holds everything that doesn't need a window, so it can be tested with plain `dotnet test`:
   - `Shield/`: the filter-list parser (`FilterParser`), the request matcher (`NetworkMatcher`, about 8 µs per request against the full lists), element hiding (`CosmeticFilters`), and downloading and caching the lists (`FilterLists`)
   - `Address/Omnibox.cs`: decides whether the field holds an address or a search
   - `Store/`: history, the saved session, settings
-- `src/Plain/` is the window, built with WinUI 3 and WebView2:
+- `src/Dungaw/` is the window, built with WinUI 3 and WebView2:
   - `MainWindow`: the layout, the one field and the shortcuts
   - `Tabs/Pages.cs`: one WebView2 per tab, created the first time the tab is shown
   - `Shield/ShieldService.cs`: connects the blocker to every request and page
@@ -89,8 +91,8 @@ The build is unpackaged and self-contained. The folder it produces runs as is, w
 
 ## Testing the blocker by hand
 
-Start the app with `PLAIN_TEST_PAGES` set to `tests/pages` and open `https://pages.plain.test/blocker.html`. WebView2 serves that folder under that name, without using the network. With the shield on, every row should be green.
+Start the app with `DUNGAW_TEST_PAGES` set to `tests/pages` and open `https://pages.dungaw.test/blocker.html`. WebView2 serves that folder under that name, without using the network. With the shield on, every row should be green.
 
 ```powershell
-$env:PLAIN_TEST_PAGES = "$PWD\tests\pages"; dotnet run --project src/Plain -- https://pages.plain.test/blocker.html
+$env:DUNGAW_TEST_PAGES = "$PWD\tests\pages"; dotnet run --project src/Dungaw -- https://pages.dungaw.test/blocker.html
 ```

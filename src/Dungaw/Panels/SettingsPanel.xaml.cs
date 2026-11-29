@@ -1,0 +1,265 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Dungaw.Address;
+using Dungaw.Shield;
+using Dungaw.Store;
+using Dungaw.Tabs;
+using Windows.System;
+
+namespace Dungaw;
+
+/// Ctrl+,: the few things worth choosing.
+public sealed partial class SettingsPanel : UserControl
+{
+    AppState _state = null!;
+    ShieldService _shield = null!;
+    Pages _pages = null!;
+    bool _loading;
+
+    public event Action? Dismissed;
+    public event Action? AppearanceChanged;
+
+    public SettingsPanel()
+    {
+        InitializeComponent();
+    }
+
+    public void Initialize(AppState state, ShieldService shield, Pages pages)
+    {
+        _state = state;
+        _shield = shield;
+        _pages = pages;
+        EngineBox.ItemsSource = Omnibox.Engines;
+        _shield.Updated += () => { if (Visibility == Visibility.Visible) ShowRules(); };
+        AboutText.Text =
+            $"{AppInfo.Name} {typeof(SettingsPanel).Assembly.GetName().Version?.ToString(3)}. " +
+            "Pages are drawn by Microsoft Edge's engine (WebView2), already part of Windows. " +
+            "History, tabs and settings are small files in " + AppInfo.DataFolder + ". " +
+            "Nothing is sent anywhere except the pages you open, their icons, and the daily filter-list download. " +
+            "There is no account, no telemetry and no server.";
+    }
+
+    public void Open()
+    {
+        _loading = true;
+        var s = _state.Settings;
+        EngineBox.SelectedItem = Omnibox.EngineById(s.SearchEngine);
+        ThemeChoice.SelectedIndex = (int)s.Theme;
+        TabsOnTopToggle.IsOn = s.TabsOnTop;
+        BlockerToggle.IsOn = s.BlockerOn;
+        ShowLists();
+        ShowOffSites();
+        ShowRules();
+        _loading = false;
+        Visibility = Visibility.Visible;
+        DispatcherQueue.TryEnqueue(() => EngineBox.Focus(FocusState.Programmatic));
+    }
+
+    void Changed()
+    {
+        if (!_loading) _state.SettingsChanged();
+    }
+
+    void OnEngineChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || EngineBox.SelectedItem is not SearchEngine engine) return;
+        _state.Settings.SearchEngine = engine.Id;
+        Changed();
+    }
+
+    void OnThemeChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || ThemeChoice.SelectedIndex < 0) return;
+        _state.Settings.Theme = (Theme)ThemeChoice.SelectedIndex;
+        Changed();
+        AppearanceChanged?.Invoke();
+    }
+
+    void OnTabsOnTopToggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _state.Settings.TabsOnTop = TabsOnTopToggle.IsOn;
+        Changed();
+        AppearanceChanged?.Invoke();
+    }
+
+    // ------------------------------------------------------------ blocker
+
+    void OnBlockerToggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _state.Settings.BlockerOn = BlockerToggle.IsOn;
+        Changed();
+    }
+
+    void ShowLists()
+    {
+        ListsPanel.Children.Clear();
+        var enabled = _shield.EnabledLists().Select(l => l.Id).ToHashSet();
+        foreach (var list in FilterLists.Known)
+            ListsPanel.Children.Add(ListRow(list, enabled.Contains(list.Id), removable: false));
+        foreach (var url in _state.Settings.CustomListUrls)
+            ListsPanel.Children.Add(ListRow(FilterLists.Custom(url), true, removable: true));
+    }
+
+    UIElement ListRow(FilterListInfo list, bool on, bool removable)
+    {
+        var updated = _shield.Lists.LastUpdated(list);
+        var box = new CheckBox
+        {
+            IsChecked = on,
+            IsEnabled = !removable,
+            Content = new StackPanel
+            {
+                Children =
+                {
+                    new TextBlock { Text = list.Name, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 380 },
+                    new TextBlock
+                    {
+                        Text = updated is { } u ? "Updated " + Ago(u) : "Not downloaded yet",
+                        FontSize = 11,
+                        Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["MutedTextBrush"],
+                    },
+                },
+            },
+        };
+        box.Click += (_, _) => SetListEnabled(list, box.IsChecked == true);
+        if (!removable) return box;
+
+        var row = new Grid();
+        row.ColumnDefinitions.Add(new ColumnDefinition());
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.Children.Add(box);
+        var remove = new Button { Content = "Remove", VerticalAlignment = VerticalAlignment.Center };
+        Grid.SetColumn(remove, 1);
+        remove.Click += (_, _) =>
+        {
+            _state.Settings.CustomListUrls.Remove(list.Url);
+            Changed();
+            ShowLists();
+            _ = _shield.RebuildAsync();
+        };
+        row.Children.Add(remove);
+        return row;
+    }
+
+    static string Ago(DateTime utc)
+    {
+        var span = DateTime.UtcNow - utc;
+        if (span.TotalMinutes < 2) return "just now";
+        if (span.TotalHours < 1) return $"{(int)span.TotalMinutes} minutes ago";
+        if (span.TotalDays < 1) return $"{(int)span.TotalHours} hour{((int)span.TotalHours == 1 ? "" : "s")} ago";
+        return $"{(int)span.TotalDays} day{((int)span.TotalDays == 1 ? "" : "s")} ago";
+    }
+
+    void SetListEnabled(FilterListInfo list, bool on)
+    {
+        var ids = _state.Settings.EnabledLists
+            ?? FilterLists.Known.Where(l => l.OnByDefault).Select(l => l.Id).ToList();
+        ids.Remove(list.Id);
+        if (on) ids.Add(list.Id);
+        _state.Settings.EnabledLists = ids;
+        Changed();
+        _ = UpdateAfterListChangeAsync();
+    }
+
+    async Task UpdateAfterListChangeAsync()
+    {
+        RulesText.Text = "Updating…";
+        await _shield.RefreshAsync(force: false);
+        await _shield.RebuildAsync();
+        ShowLists();
+    }
+
+    void OnAddListClick(object sender, RoutedEventArgs e)
+    {
+        var url = CustomListBox.Text.Trim();
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
+        {
+            RulesText.Text = "A list's address starts with https://";
+            return;
+        }
+        if (_state.Settings.CustomListUrls.Contains(url)) return;
+        _state.Settings.CustomListUrls.Add(url);
+        CustomListBox.Text = "";
+        Changed();
+        ShowLists();
+        _ = UpdateAfterListChangeAsync();
+    }
+
+    async void OnUpdateListsClick(object sender, RoutedEventArgs e)
+    {
+        UpdateListsButton.IsEnabled = false;
+        RulesText.Text = "Downloading…";
+        await _shield.RefreshAsync(force: true);
+        UpdateListsButton.IsEnabled = true;
+        ShowLists();
+        ShowRules();
+    }
+
+    void ShowRules()
+    {
+        var stats = _shield.Rules.Stats;
+        RulesText.Text = _shield.IsBuilding
+            ? "Reading lists…"
+            : $"{stats.NetworkRules:N0} blocking rules and {stats.CosmeticRules:N0} hiding rules in use. " +
+              $"{stats.Unsupported:N0} rules use features this blocker doesn't have yet and are skipped.";
+    }
+
+    void ShowOffSites()
+    {
+        OffSitesPanel.Children.Clear();
+        var sites = _state.Settings.BlockerOffSites.OrderBy(s => s).ToList();
+        if (sites.Count == 0)
+        {
+            OffSitesPanel.Children.Add(new TextBlock
+            {
+                Text = "None. Turn it off for a site with the shield in the address field.",
+                FontSize = 12,
+                Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["MutedTextBrush"],
+            });
+            return;
+        }
+        foreach (var site in sites)
+        {
+            var row = new Grid();
+            row.ColumnDefinitions.Add(new ColumnDefinition());
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.Children.Add(new TextBlock { Text = site, VerticalAlignment = VerticalAlignment.Center });
+            var on = new Button { Content = "Block here again" };
+            Grid.SetColumn(on, 1);
+            on.Click += (_, _) =>
+            {
+                _state.Settings.BlockerOffSites.Remove(site);
+                Changed();
+                ShowOffSites();
+            };
+            row.Children.Add(on);
+            OffSitesPanel.Children.Add(row);
+        }
+    }
+
+    // ------------------------------------------------------------ data
+
+    void OnClearHistoryClick(object sender, RoutedEventArgs e)
+    {
+        _state.History.Clear();
+        ClearHistoryFlyout.Hide();
+    }
+
+    async void OnClearDataClick(object sender, RoutedEventArgs e)
+    {
+        ClearDataFlyout.Hide();
+        await _pages.ClearBrowsingDataAsync();
+    }
+
+    void OnCloseClick(object sender, RoutedEventArgs e) => Dismissed?.Invoke();
+
+    void OnKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != VirtualKey.Escape) return;
+        Dismissed?.Invoke();
+        e.Handled = true;
+    }
+}

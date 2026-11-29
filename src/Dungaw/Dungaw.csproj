@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The window: WinUI 3 for everything drawn, WebView2 (the Edge engine that
+       ships with Windows) for pages. Unpackaged and self-contained, so the built
+       folder runs as is: no installer, no separate runtime. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
+    <RootNamespace>Dungaw</RootNamespace>
+    <AssemblyName>Dungaw</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Platforms>x64;ARM64</Platforms>
+    <Platform Condition="'$(Platform)' == '' Or '$(Platform)' == 'AnyCPU'">x64</Platform>
+    <RuntimeIdentifier Condition="'$(Platform)' == 'x64'">win-x64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(Platform)' == 'ARM64'">win-arm64</RuntimeIdentifier>
+    <UseWinUI>true</UseWinUI>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>true</SelfContained>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Program.cs has its own Main, to keep to one window across launches. -->
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+    <ApplicationIcon Condition="Exists('Assets\Dungaw.ico')">Assets\Dungaw.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.2957" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Drawn by tools/make-icon.ps1. The window shows it from the output folder. -->
+    <Content Include="Assets\Dungaw.ico" CopyToOutputDirectory="PreserveNewest" />
+    <None Remove="Assets\Dungaw.png" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Dungaw.Core\Dungaw.Core.csproj" />
+  </ItemGroup>
+
+</Project>
