@@ -1,0 +1,8 @@
+<Project>
+  <!-- The one place the version lives. tools/release.ps1 reads it, and bumps it
+       when given a new one. Installed copies update to any higher version. -->
+  <PropertyGroup>
+    <Version>0.1.0</Version>
+    <Product>Dungaw</Product>
+  </PropertyGroup>
+</Project>

@@ -15,30 +15,60 @@ public sealed partial class SettingsPanel : UserControl
     AppState _state = null!;
     ShieldService _shield = null!;
     Pages _pages = null!;
+    Updates.Updater _updater = null!;
     bool _loading;
 
     public event Action? Dismissed;
     public event Action? AppearanceChanged;
+    public event Action? RestartToUpdateRequested;
 
     public SettingsPanel()
     {
         InitializeComponent();
     }
 
-    public void Initialize(AppState state, ShieldService shield, Pages pages)
+    public void Initialize(AppState state, ShieldService shield, Pages pages, Updates.Updater updater)
     {
         _state = state;
         _shield = shield;
         _pages = pages;
+        _updater = updater;
         EngineBox.ItemsSource = Omnibox.Engines;
         _shield.Updated += () => { if (Visibility == Visibility.Visible) ShowRules(); };
+        _updater.Changed += ShowUpdate;
+        ShowUpdate();
         AboutText.Text =
-            $"{AppInfo.Name} {typeof(SettingsPanel).Assembly.GetName().Version?.ToString(3)}. " +
+            $"{AppInfo.Name} {_updater.CurrentVersion}. " +
             "Pages are drawn by Microsoft Edge's engine (WebView2), already part of Windows. " +
             "History, tabs and settings are small files in " + AppInfo.DataFolder + ". " +
-            "Nothing is sent anywhere except the pages you open, their icons, and the daily filter-list download. " +
-            "There is no account, no telemetry and no server.";
+            "Nothing is sent anywhere except the pages you open, their icons, the daily filter-list " +
+            "download and the daily check for a new version. There is no account, no telemetry and no server.";
     }
+
+    void ShowUpdate()
+    {
+        var u = _updater;
+        UpdateText.Text = u.State switch
+        {
+            Updates.UpdateState.NotInstalled =>
+                $"Version {u.CurrentVersion}, run from a build folder. Installed copies update themselves.",
+            Updates.UpdateState.Checking => "Looking for a newer version…",
+            Updates.UpdateState.Downloading => $"Downloading the new version… {u.Progress}%",
+            Updates.UpdateState.Ready =>
+                $"Version {u.ReadyVersion} is ready. It takes over the next time you open {AppInfo.Name}, or restart now.",
+            Updates.UpdateState.Failed => $"Couldn't check for updates ({u.Error}). It will try again later.",
+            _ => _state.Settings.LastUpdateCheck is { } t
+                ? $"Version {u.CurrentVersion} is the newest. Last checked {Ago(t)}."
+                : $"Version {u.CurrentVersion}.",
+        };
+        CheckUpdatesButton.Visibility = u.IsInstalled && u.State != Updates.UpdateState.Ready
+            ? Visibility.Visible : Visibility.Collapsed;
+        CheckUpdatesButton.IsEnabled = u.State is not (Updates.UpdateState.Checking or Updates.UpdateState.Downloading);
+        RestartUpdateButton.Visibility = u.State == Updates.UpdateState.Ready ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    void OnCheckUpdatesClick(object sender, RoutedEventArgs e) => _ = _updater.CheckAsync(manual: true);
+    void OnRestartUpdateClick(object sender, RoutedEventArgs e) => RestartToUpdateRequested?.Invoke();
 
     public void Open()
     {

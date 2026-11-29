@@ -227,8 +227,14 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="2">
                     <Button Style="{StaticResource QuietButton}" Content="&#xE81C;" Click="OnHistoryClick"
                             ToolTipService.ToolTip="History (Ctrl+Y)" />
-                    <Button Style="{StaticResource QuietButton}" Content="&#xE713;" Click="OnSettingsClick"
-                            ToolTipService.ToolTip="Settings (Ctrl+,)" />
+                    <Grid>
+                        <Button x:Name="SettingsButton" Style="{StaticResource QuietButton}" Content="&#xE713;"
+                                Click="OnSettingsClick" ToolTipService.ToolTip="Settings (Ctrl+,)" />
+                        <!-- A new version is ready: it takes over at the next launch. -->
+                        <Border x:Name="UpdateDot" Width="7" Height="7" CornerRadius="4" IsHitTestVisible="False"
+                                Background="{ThemeResource ShieldBrush}" HorizontalAlignment="Right"
+                                VerticalAlignment="Top" Margin="0,4,4,0" Visibility="Collapsed" />
+                    </Grid>
                 </StackPanel>
             </Grid>
         </Grid>

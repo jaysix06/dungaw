@@ -1,0 +1,77 @@
+# Builds Dungaw's installer, and with -Publish puts it on GitHub Releases, where
+# installed copies find it within a day.
+#
+#   powershell -File tools/release.ps1                  # build the version in Directory.Build.props
+#   powershell -File tools/release.ps1 -Version 0.2.0   # bump the version, then build
+#   powershell -File tools/release.ps1 -Version 0.2.0 -Publish
+#
+# Output in artifacts/releases:
+#   DungawBrowser-win-Setup.exe     the installer to share (per user, no admin prompt)
+#   DungawBrowser-win-Portable.zip  runs without installing (doesn't update itself)
+#   *.nupkg, releases.win.json      what the updater downloads; upload them all
+#
+# Publishing uses your GitHub login from the gh CLI (gh auth login).
+param(
+    [string]$Version,
+    [switch]$Publish,
+    [string]$Notes
+)
+$ErrorActionPreference = 'Stop'
+
+$root = (Resolve-Path "$PSScriptRoot\..").Path
+$repo = 'https://github.com/jaysix06/dungaw'   # also in src/Dungaw/Updates/Updater.cs
+$packId = 'DungawBrowser'                      # installs to %LOCALAPPDATA%\DungawBrowser, apart from the data folder
+$props = Join-Path $root 'Directory.Build.props'
+$publishDir = Join-Path $root 'artifacts\publish'
+$releasesDir = Join-Path $root 'artifacts\releases'
+
+[xml]$xml = Get-Content $props
+$group = $xml.Project.PropertyGroup
+if ($Version) {
+    if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Version must look like 1.2.3, not '$Version'." }
+    if ($group.Version -ne $Version) {
+        $group.Version = $Version
+        $xml.Save($props)
+        Write-Host "Version is now $Version (Directory.Build.props)."
+    }
+} else {
+    $Version = $group.Version
+}
+Write-Host "Building Dungaw $Version"
+
+if (Test-Path $publishDir) { Remove-Item -Recurse -Force $publishDir }
+dotnet publish (Join-Path $root 'src\Dungaw\Dungaw.csproj') -c Release -p:Platform=x64 -o $publishDir
+if ($LASTEXITCODE) { throw 'dotnet publish failed.' }
+
+Push-Location $root
+try {
+    dotnet tool restore | Out-Null
+    if ($LASTEXITCODE) { throw 'dotnet tool restore failed.' }
+
+    $token = $null
+    if ($Publish) {
+        $token = (gh auth token).Trim()
+        if (-not $token) { throw 'Not logged in to GitHub: run gh auth login.' }
+        # The last release, so this one can include a small delta update from it.
+        dotnet vpk download github --repoUrl $repo --token $token -o $releasesDir
+        if ($LASTEXITCODE) { Write-Host 'No earlier release to diff against (fine for the first one).' }
+    }
+
+    $pack = @('vpk', 'pack', '--runtime', 'win-x64', '--packId', $packId, '--packVersion', $Version, '--packDir', $publishDir,
+        '--mainExe', 'Dungaw.exe', '--packTitle', 'Dungaw', '--packAuthors', 'Dungaw',
+        '--icon', (Join-Path $root 'src\Dungaw\Assets\Dungaw.ico'), '-o', $releasesDir)
+    if ($Notes) { $pack += @('--releaseNotes', (Resolve-Path $Notes).Path) }
+    dotnet @pack
+    if ($LASTEXITCODE) { throw 'vpk pack failed.' }
+
+    if ($Publish) {
+        dotnet vpk upload github --repoUrl $repo --token $token -o $releasesDir --publish `
+            --releaseName "Dungaw $Version" --tag "v$Version"
+        if ($LASTEXITCODE) { throw 'Upload to GitHub failed.' }
+        Write-Host "Published: $repo/releases/tag/v$Version"
+    }
+} finally {
+    Pop-Location
+}
+
+Write-Host "Installer: $releasesDir\$packId-win-Setup.exe"

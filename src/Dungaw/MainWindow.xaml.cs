@@ -22,6 +22,7 @@ public sealed partial class MainWindow : Window
     readonly ShieldService _shield;
     readonly TabList _tabs = new();
     readonly Pages _pages;
+    readonly Updates.Updater _updater;
     bool _syncingSelection;
     bool _foldedBeforeAddress;
     Tab? _shownTab;
@@ -33,6 +34,7 @@ public sealed partial class MainWindow : Window
         _state = new AppState(DispatcherQueue);
         _shield = new ShieldService(_state, DispatcherQueue);
         _pages = new Pages(PageHost, _state, _shield);
+        _updater = new Updates.Updater(_state, DispatcherQueue);
         _state.CaptureSession = CaptureSession;
 
         SetUpWindow();
@@ -46,13 +48,25 @@ public sealed partial class MainWindow : Window
         Root.Loaded += (_, _) => RestoreSession(startUrls);
         _ = _shield.StartAsync();
         _shield.Updated += UpdateShield;
+        _updater.Changed += () =>
+            UpdateDot.Visibility = _updater.State == Updates.UpdateState.Ready ? Visibility.Visible : Visibility.Collapsed;
+        _updater.Start();
 
-        Closed += (_, _) =>
-        {
-            SaveWindowPlacement();
-            _state.SessionChanged();
-            _state.Flush();
-        };
+        Closed += (_, _) => SaveEverything();
+    }
+
+    void SaveEverything()
+    {
+        SaveWindowPlacement();
+        _state.SessionChanged();
+        _state.Flush();
+    }
+
+    /// Settings' "Restart to update": save, then let the updater close and reopen us.
+    void RestartToUpdate()
+    {
+        SaveEverything();
+        _updater.RestartToUpdate();
     }
 
     // ================================================================ window
@@ -223,12 +237,27 @@ public sealed partial class MainWindow : Window
         if (tab is not null) tab.PropertyChanged += OnShownTabChanged;
 
         SyncSelection();
-        Run(_pages.ShowAsync(tab));
         UpdateChrome();
-        if (tab is null) return;
-        if (tab.Url.Length == 0) FocusAddress();
-        else if (FocusedElement() is not TextBox) _pages.Focus(tab);
+        if (tab is not null && tab.Url.Length == 0)
+        {
+            Run(_pages.ShowAsync(tab));
+            FocusAddress();
+            return;
+        }
+        Run(ShowAndFocus(tab));
     }
+
+    /// The page gets the keyboard once it's showing (it may still be opening),
+    /// unless you started typing in the field or a text box meanwhile.
+    async Task ShowAndFocus(Tab? tab)
+    {
+        bool typing = _addressEdited || (FocusedElement() is TextBox box && !IsInAddressBox(box));
+        await _pages.ShowAsync(tab);
+        if (tab is not null && tab == _tabs.Selected && !typing && !_addressEdited) _pages.Focus(tab);
+    }
+
+    /// True between a keystroke in the address field and submitting or leaving it.
+    bool _addressEdited;
 
     void OnShownTabChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => UpdateChrome();
 
@@ -393,6 +422,7 @@ public sealed partial class MainWindow : Window
     void OnAddressLostFocus(object sender, RoutedEventArgs e)
     {
         AddressField.Background = (Brush)Application.Current.Resources["FieldBrush"];
+        _addressEdited = false;
         RefoldIfNeeded();
     }
 
@@ -407,6 +437,14 @@ public sealed partial class MainWindow : Window
     void OnAddressTextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
     {
         if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
+        // The field still shows the page's own address: nothing typed, nothing to suggest.
+        var current = _tabs.Selected;
+        if (current is not null && current.Url.Length > 0 && sender.Text == Omnibox.Display(current.Url))
+        {
+            sender.IsSuggestionListOpen = false;
+            return;
+        }
+        _addressEdited = true;
         // Suggestions come from your own history only; nothing typed leaves the computer.
         var suggestions = _state.History.Suggest(sender.Text, DateTime.UtcNow);
         sender.ItemsSource = suggestions.Count > 0 ? suggestions : null;
@@ -420,6 +458,7 @@ public sealed partial class MainWindow : Window
             : Omnibox.Resolve(args.QueryText, Omnibox.EngineById(_state.Settings.SearchEngine));
         if (url is null) return;
         sender.IsSuggestionListOpen = false;
+        _addressEdited = false;
         var tab = _tabs.Selected ?? _tabs.Add(new Tab(""));
         Run(Go(tab, url));
     }
@@ -594,7 +633,8 @@ public sealed partial class MainWindow : Window
         };
         HistoryView.Dismissed += CloseOverlays;
 
-        SettingsView.Initialize(_state, _shield, _pages);
+        SettingsView.Initialize(_state, _shield, _pages, _updater);
+        SettingsView.RestartToUpdateRequested += RestartToUpdate;
         SettingsView.Dismissed += CloseOverlays;
         SettingsView.AppearanceChanged += () => { ApplyTheme(); ApplyLayout(); };
     }

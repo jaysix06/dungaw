@@ -48,6 +48,7 @@ Like uBlock, it respects the lists' own exceptions. EasyList turns off generic h
 |---|---|
 | The pages you open, and their icons | The sites themselves |
 | Filter lists, once a day | easylist.to, ublockorigin.github.io, pgl.yoyo.org (and any list you add) |
+| A check for a newer version, once a day | GitHub Releases for this repository (installed copies only) |
 | Anything else | Nowhere. There is no account, server, telemetry or crash reporting |
 
 History, open tabs, settings, site icons and the downloaded lists are small files in `%LOCALAPPDATA%\Dungaw\`. The engine's own data (cookies, cache, saved passwords) is kept in `%LOCALAPPDATA%\Dungaw\WebView\`.
@@ -61,6 +62,18 @@ History, open tabs, settings, site icons and the downloaded lists are small file
 | Ctrl+Y / Ctrl+H history · Ctrl+, settings · Ctrl+F find · Ctrl+R / F5 reload | Esc puts away whatever is open · middle-click a tab to close it |
 
 Ctrl+W on a pinned tab unpins it first, so a pin is never lost by accident.
+
+## Installing
+
+Download `DungawBrowser-win-Setup.exe` from the [latest release](https://github.com/jaysix06/dungaw/releases/latest) and run it. It installs for your Windows account only, with no admin prompt, into `%LOCALAPPDATA%\DungawBrowser`, and adds Desktop and Start menu shortcuts. It needs Windows 10 (version 2004) or later on an x64 PC.
+
+The installer isn't code-signed yet, so Windows SmartScreen may say it "protected your PC". Choose **More info**, then **Run anyway**.
+
+**Updates** happen on their own. Once a day Dungaw checks for a newer release, downloads it in the background (usually a small delta), and uses it the next time you open it. A green dot on the settings gear means one is ready; Settings also has **Restart to update**. Nothing restarts on its own. Each check is written to `updates.log` in the data folder, on your computer only.
+
+**Uninstalling** from Windows' Installed apps removes the app and its shortcuts. Your history, tabs and settings in `%LOCALAPPDATA%\Dungaw` stay, in case you reinstall. Delete that folder to remove them too.
+
+`DungawBrowser-win-Portable.zip` runs without installing, but doesn't update itself.
 
 ## Building it
 
@@ -76,6 +89,19 @@ The icon is drawn by `tools/make-icon.ps1`. Run it again after changing the draw
 
 The build is unpackaged and self-contained. The folder it produces runs as is, with no installer and no separate runtime.
 
+## Releasing
+
+The version lives in `Directory.Build.props`. Installers and updates are made with [Velopack](https://velopack.io), whose `vpk` tool is pinned in `dotnet-tools.json`.
+
+```powershell
+powershell -File tools/release.ps1                          # build the installer for the current version
+powershell -File tools/release.ps1 -Version 0.2.0 -Publish  # bump, build and publish to GitHub Releases
+```
+
+`-Publish` uses your `gh` login. It downloads the previous release first so the new one includes a small delta update, then uploads everything in `artifacts/releases` as a published release tagged `v0.2.0`. Installed copies pick it up within a day.
+
+To try an update before publishing it, build two versions into `artifacts/releases`, then start the installed app with `DUNGAW_UPDATE_SOURCE` set to that folder.
+
 ## How it's put together
 
 - `src/Dungaw.Core/` holds everything that doesn't need a window, so it can be tested with plain `dotnet test`:
@@ -87,6 +113,7 @@ The build is unpackaged and self-contained. The folder it produces runs as is, w
   - `Tabs/Pages.cs`: one WebView2 per tab, created the first time the tab is shown
   - `Shield/ShieldService.cs`: connects the blocker to every request and page
   - `Panels/`: the Ctrl+K switcher, history and settings
+  - `Updates/Updater.cs`: the daily update check, through Velopack (`Program.cs` hands install and update events to Velopack before anything else starts)
   - `Design.xaml`: every colour as a light/dark pair, in one place
 
 ## Testing the blocker by hand

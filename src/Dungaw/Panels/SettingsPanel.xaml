@@ -80,6 +80,17 @@
                         </Button>
                     </StackPanel>
 
+                    <TextBlock Text="Updates" Style="{StaticResource SectionHeader}" />
+                    <TextBlock x:Name="UpdateText" TextWrapping="Wrap" FontSize="13" />
+                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+                        <Button x:Name="CheckUpdatesButton" Content="Check now" Click="OnCheckUpdatesClick" />
+                        <Button x:Name="RestartUpdateButton" Content="Restart to update" Visibility="Collapsed"
+                                Style="{StaticResource AccentButtonStyle}" Click="OnRestartUpdateClick" />
+                    </StackPanel>
+                    <TextBlock TextWrapping="Wrap" FontSize="12" Margin="0,6,0,0"
+                               Foreground="{ThemeResource MutedTextBrush}"
+                               Text="Once a day Dungaw asks GitHub whether there's a newer version, downloads it quietly, and uses it the next time you open it. Nothing restarts on its own." />
+
                     <TextBlock Text="About" Style="{StaticResource SectionHeader}" />
                     <TextBlock x:Name="AboutText" TextWrapping="Wrap" FontSize="12"
                                Foreground="{ThemeResource MutedTextBrush}" />

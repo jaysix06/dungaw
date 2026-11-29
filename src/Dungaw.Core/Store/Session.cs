@@ -33,6 +33,8 @@ public sealed class Settings
     public bool SidebarFolded { get; set; }
     public double SidebarWidth { get; set; } = 240;
     public WindowPlacement? Window { get; set; }
+    /// When the updater last asked for a newer version (it asks once a day).
+    public DateTime? LastUpdateCheck { get; set; }
 
     public bool BlockerOn { get; set; } = true;
     /// Ids from FilterLists.Known that are on; null means each list's default.

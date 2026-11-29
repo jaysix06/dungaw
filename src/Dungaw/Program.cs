@@ -10,6 +10,11 @@ public static class Program
     [STAThread]
     static int Main(string[] args)
     {
+        // First of all: the installer and updater call the app with their own
+        // arguments (install, update, uninstall) and expect it to answer and quit.
+        // A downloaded update is also swapped in here, before anything opens.
+        Velopack.VelopackApp.Build().SetAutoApplyOnStartup(true).Run();
+
         WinRT.ComWrappersSupport.InitializeComWrappers();
 
         var main = AppInstance.FindOrRegisterForKey("main");
