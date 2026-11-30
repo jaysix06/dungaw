@@ -5,7 +5,7 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Dungaw.Extensions;
 using Dungaw.Tabs;
-using Windows.Storage.Pickers;
+using Microsoft.Windows.Storage.Pickers;
 
 namespace Dungaw;
 
@@ -104,10 +104,8 @@ public sealed partial class MainWindow
         };
         unpacked.Click += async (_, _) =>
         {
-            var picker = new FolderPicker();
-            picker.FileTypeFilter.Add("*");
-            WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
-            var folder = await picker.PickSingleFolderAsync();
+            // Windows App SDK's picker: the older WinRT one doesn't open in an elevated app.
+            var folder = await new FolderPicker(AppWindow.Id).PickSingleFolderAsync();
             if (folder is null) return;
             try
             {
@@ -185,6 +183,43 @@ public sealed partial class MainWindow
         try { view = await _pages.ExtensionPopupAsync(host, ext.PopupUrl); }
         catch (Exception ex) { App.WriteCrash(ex); flyout.Hide(); ShowNotice($"Couldn't open {ext.Name}."); }
     }
+
+    // ------------------------------------------------------------ extension windows
+
+    Microsoft.UI.Xaml.Controls.WebView2? _extensionWindow;
+
+    /// An extension's pop-up window, in a panel sized as it asked (within the window).
+    async void OnExtensionWindowRequested(Tab opener,
+        Microsoft.Web.WebView2.Core.CoreWebView2NewWindowRequestedEventArgs e, Windows.Foundation.Deferral deferral)
+    {
+        CloseExtensionWindow();
+        var f = e.WindowFeatures;
+        double maxW = Math.Max(320, Root.ActualWidth - 80), maxH = Math.Max(300, Root.ActualHeight - 80);
+        ExtensionWindowCard.Width = Math.Clamp(f.HasSize && f.Width > 0 ? f.Width : 420, 320, maxW);
+        ExtensionWindowCard.Height = Math.Clamp(f.HasSize && f.Height > 0 ? f.Height + 40 : 620, 300, maxH);
+        ExtensionWindowTitle.Text = "";
+        ExtensionWindowOverlay.Visibility = Visibility.Visible;
+        var view = await _pages.HostExtensionWindowAsync(opener, ExtensionWindowHost, e, deferral,
+            () => DispatcherQueue.TryEnqueue(CloseExtensionWindow));
+        if (view is null) { ExtensionWindowOverlay.Visibility = Visibility.Collapsed; return; }
+        _extensionWindow = view;
+        view.CoreWebView2.DocumentTitleChanged += (_, _) => ExtensionWindowTitle.Text = view.CoreWebView2.DocumentTitle;
+        view.Focus(FocusState.Programmatic);
+    }
+
+    void CloseExtensionWindow()
+    {
+        ExtensionWindowOverlay.Visibility = Visibility.Collapsed;
+        if (_extensionWindow is null) return;
+        ExtensionWindowHost.Children.Remove(_extensionWindow);
+        _extensionWindow.Close();
+        _extensionWindow = null;
+    }
+
+    void OnExtensionWindowCloseClick(object sender, RoutedEventArgs e) => CloseExtensionWindow();
+
+    // Clicking outside it puts it away, like the extension's popup.
+    void OnExtensionWindowBackgroundTapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e) => CloseExtensionWindow();
 
     static FrameworkElement Icon(ExtensionInfo ext, double size)
     {

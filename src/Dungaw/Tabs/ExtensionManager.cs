@@ -24,6 +24,32 @@ public sealed class ExtensionManager(Pages pages, AppState state)
     string FolderOf(string id) =>
         state.Settings.UnpackedExtensions.TryGetValue(id, out var dev) ? dev : Path.Combine(Root, id);
 
+    /// With any extension added, gets their page view going at launch, so what
+    /// they open has somewhere to come through from the start.
+    public async void Start()
+    {
+        if (state.Settings.UnpackedExtensions.Count == 0 && !Directory.EnumerateDirectories(Root).Any()) return;
+        try { await pages.DefaultProfileAsync(); }
+        catch (Exception ex) { App.WriteCrash(ex); }
+    }
+
+    readonly Dictionary<string, string?> _popupPaths = [];
+
+    /// Whether an address is an extension's own popup page (its toolbar popup),
+    /// which it opens in a window of its own to pop it out: Bitwarden's passkey
+    /// and login prompts, for one.
+    public bool IsPopupPage(string address)
+    {
+        if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) || uri.Scheme != "chrome-extension") return false;
+        if (!_popupPaths.TryGetValue(uri.Host, out var popup))
+        {
+            var folder = FolderOf(uri.Host);
+            popup = Directory.Exists(folder) ? Unpacker.Read(folder)?.PopupPath?.TrimStart('/') : null;
+            _popupPaths[uri.Host] = popup;
+        }
+        return popup is not null && uri.AbsolutePath.TrimStart('/').Equals(popup, StringComparison.OrdinalIgnoreCase);
+    }
+
     public async Task<List<ExtensionInfo>> ListAsync()
     {
         var profile = await pages.DefaultProfileAsync();
@@ -31,6 +57,7 @@ public sealed class ExtensionManager(Pages pages, AppState state)
         var all = await profile.GetBrowserExtensionsAsync();
         App.Debug($"extensions: engine has {all.Count}");
         var list = new List<ExtensionInfo>();
+        _popupPaths.Clear();
         foreach (var ext in all)
         {
             var folder = FolderOf(ext.Id);

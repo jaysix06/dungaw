@@ -51,6 +51,19 @@ public sealed class Pages
         return true;
     }
 
+    /// Lets a tab's page go and leaves it a blank tab.
+    void MakeBlank(Tab tab)
+    {
+        if (_views.ContainsKey(tab)) Remove(tab);
+        tab.HasView = false;
+        tab.HasContent = false;
+        tab.PageScriptId = tab.SharedScriptId = tab.BridgeScriptId = null;
+        tab.IsLoading = tab.CanGoBack = tab.CanGoForward = false;
+        tab.Title = "";
+        tab.Url = "";
+        if (_shown == tab || _shown?.Partner == tab) Arrange(_shown);
+    }
+
     /// The tabs whose pages are loaded, for the sleep timer.
     public IEnumerable<Tab> AwakeTabs => _views.Keys.ToList();
 
@@ -189,21 +202,77 @@ public sealed class Pages
             new CoreWebView2EnvironmentOptions { AreBrowserExtensionsEnabled = true }).AsTask();
 
     WebView2? _profileView;
+    Task? _profileViewReady;
+    readonly Tab _helperTab = new("");
 
-    /// The everyday (not private) profile, where extensions live. Taken from an
-    /// open page if there is one, else from a page view nobody sees.
+    /// The everyday (not private) profile, where extensions live, from a page view
+    /// nobody sees. It stays, so an extension's new windows always have a page to
+    /// come through, even when no tab's page is loaded (after a restart, say, or
+    /// when the only one was the extension's own and it reloaded); otherwise the
+    /// engine opens them in bare windows of its own.
     public async Task<CoreWebView2Profile> DefaultProfileAsync()
     {
-        foreach (var (t, v) in _views)
-            if (!t.IsPrivate && v.CoreWebView2 is { } core) return core.Profile;
-        if (_profileView?.CoreWebView2 is { } helper) return helper.Profile;
+        await (_profileViewReady ??= MakeProfileViewAsync());
+        return _profileView!.CoreWebView2.Profile;
+    }
+
+    async Task MakeProfileViewAsync()
+    {
         var environment = await EnvironmentAsync();
         _profileView = new WebView2 { Visibility = Visibility.Collapsed };
         _host.Children.Add(_profileView);
         var options = environment.CreateCoreWebView2ControllerOptions();
         options.ProfileName = "default";
         await _profileView.EnsureCoreWebView2Async(environment, options);
-        return _profileView.CoreWebView2.Profile;
+        _profileView.CoreWebView2.NewWindowRequested += (sender, e) =>
+        {
+            App.Debug($"new window (helper): {e.Uri}");
+            var deferral = e.GetDeferral();
+            if (ExtensionWindowRequested is not null && IsExtensionPopupWindow(e))
+                ExtensionWindowRequested(_helperTab, e, deferral);
+            else if (OpenPopupTab is not null)
+                _ = AttachPopupAsync(_helperTab, OpenPopupTab(_shown ?? _helperTab, true), e, deferral);
+            else deferral.Complete();
+        };
+    }
+
+    /// An extension asked for a pop-up window: show it, then complete the deferral.
+    public event Action<Tab, CoreWebView2NewWindowRequestedEventArgs, Windows.Foundation.Deferral>? ExtensionWindowRequested;
+
+    /// chrome.windows.create({ type: "popup" }) and the like. WebView2 doesn't say whether chrome.windows.create or chrome.tabs.create asked
+    /// (both come with no size and a toolbar), so the address decides: the extension's
+    /// own popup page, or Bitwarden's pop-out mark, goes to the panel; other pages are tabs.
+    bool IsExtensionPopupWindow(CoreWebView2NewWindowRequestedEventArgs e) =>
+        e.Uri.StartsWith("chrome-extension://", StringComparison.OrdinalIgnoreCase)
+        && (e.WindowFeatures.HasSize || !e.WindowFeatures.ShouldDisplayToolbar
+            || e.Uri.Contains("uilocation=popout", StringComparison.OrdinalIgnoreCase)
+            || IsExtensionPopupPage?.Invoke(e.Uri) == true);
+
+    /// Set by the window: whether an address is an extension's own popup page.
+    public Func<string, bool>? IsExtensionPopupPage { get; set; }
+
+    /// Hosts the requested extension window in host: the engine keeps treating it as
+    /// that window (so the extension can talk to it and close it), Dungaw draws it.
+    public async Task<WebView2?> HostExtensionWindowAsync(Tab opener, Panel host,
+        CoreWebView2NewWindowRequestedEventArgs e, Windows.Foundation.Deferral deferral, Action closed)
+    {
+        try
+        {
+            var tab = new Tab(e.Uri, "", false, opener.IsPrivate, opener.ProfileName);
+            var view = await BuildViewAsync(tab, host, visible: true);
+            view.CoreWebView2.WindowCloseRequested += (_, _) => closed();
+            Attach(opener, view, e, tab.Url);
+            return view;
+        }
+        catch (Exception ex)
+        {
+            App.WriteCrash(ex);
+            return null;
+        }
+        finally
+        {
+            deferral.Complete();
+        }
     }
 
     /// An extension's popup page, in a page view inside host (the popup flyout).
@@ -414,7 +483,17 @@ public sealed class Pages
                 _shield.PageScript(e.Uri, tab.Exemption));
             if (previous is not null) core.RemoveScriptToExecuteOnDocumentCreated(previous);
         };
-        core.SourceChanged += (_, _) => tab.Url = core.Source;
+        core.SourceChanged += (_, _) =>
+        {
+            // Edge's own new-tab page (where an extension's tab lands when the
+            // extension reloads or goes): shown as Dungaw's blank tab instead.
+            if (core.Source.StartsWith("chrome-search://local-ntp", StringComparison.OrdinalIgnoreCase))
+            {
+                _host.DispatcherQueue.TryEnqueue(() => MakeBlank(tab));
+                return;
+            }
+            tab.Url = core.Source;
+        };
         core.DocumentTitleChanged += (_, _) =>
         {
             tab.Title = core.DocumentTitle;
@@ -450,6 +529,16 @@ public sealed class Pages
         };
         core.NewWindowRequested += (sender, e) =>
         {
+            App.Debug($"new window: {e.Uri} size={e.WindowFeatures.HasSize} {e.WindowFeatures.Width}x{e.WindowFeatures.Height} " +
+                      $"toolbar={e.WindowFeatures.ShouldDisplayToolbar} user={e.IsUserInitiated}");
+            // An extension's own pop-up window (Bitwarden's passkey prompt, a login
+            // window...): shown in Dungaw's panel, like the extension's popup, not as a tab.
+            if (ExtensionWindowRequested is not null && IsExtensionPopupWindow(e))
+            {
+                var windowDeferral = e.GetDeferral();
+                ExtensionWindowRequested(tab, e, windowDeferral);
+                return;
+            }
             // Pop-ups nobody clicked for are refused, as in other browsers, unless
             // you let this site open them (site card).
             bool allowed = e.IsUserInitiated
@@ -457,7 +546,7 @@ public sealed class Pages
             if (!allowed || OpenPopupTab is null) { e.Handled = true; return; }
             var deferral = e.GetDeferral();
             var popup = OpenPopupTab(tab, true);
-            _ = AttachPopupAsync(popup, e, deferral);
+            _ = AttachPopupAsync(tab, popup, e, deferral);
         };
         core.ContainsFullScreenElementChanged += (_, _) => FullScreenChanged?.Invoke(core.ContainsFullScreenElement);
         core.ContentLoading += (_, _) => tab.HasContent = true;
@@ -485,19 +574,36 @@ public sealed class Pages
         };
     }
 
-    async Task AttachPopupAsync(Tab popup, CoreWebView2NewWindowRequestedEventArgs e, Windows.Foundation.Deferral deferral)
+    async Task AttachPopupAsync(Tab opener, Tab popup, CoreWebView2NewWindowRequestedEventArgs e, Windows.Foundation.Deferral deferral)
     {
+        var address = e.Uri;
         try
         {
             var view = await EnsureAsync(popup, navigate: false);
-            e.NewWindow = view.CoreWebView2;
-            e.Handled = true;
+            Attach(opener, view, e, address);
             Arrange(_shown);
         }
         finally
         {
             deferral.Complete();
         }
+    }
+
+    /// Gives a new window's page view to the page that asked for it. If that page
+    /// went while the view was being made (an extension's tab, as the extension
+    /// reloads), the request is dead (handing it a view crashes), so the view just
+    /// opens the address itself.
+    void Attach(Tab opener, WebView2 view, CoreWebView2NewWindowRequestedEventArgs e, string address)
+    {
+        App.Debug($"new window for {address}: opener {(opener.Title.Length > 0 ? opener.Title : opener.Url)} " +
+                  (opener == _helperTab || _views.ContainsKey(opener) ? "alive" : "gone"));
+        bool alive = opener == _helperTab || _views.ContainsKey(opener);
+        if (alive)
+        {
+            e.NewWindow = view.CoreWebView2;
+            e.Handled = true;
+        }
+        else view.CoreWebView2.Navigate(address);
     }
 
     // ------------------------------------------------------------ page bridge

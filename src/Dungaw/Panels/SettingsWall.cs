@@ -7,7 +7,7 @@ using Dungaw.Commands;
 using Dungaw.Store;
 using Dungaw.Tabs;
 using Dungaw.Wall;
-using Windows.Storage.Pickers;
+using Microsoft.Windows.Storage.Pickers;
 
 namespace Dungaw;
 
@@ -152,9 +152,13 @@ public sealed partial class SettingsPanel
 
     async void OnWallPictureClick(object sender, RoutedEventArgs e)
     {
-        var picker = new FileOpenPicker { ViewMode = PickerViewMode.Thumbnail, SuggestedStartLocation = PickerLocationId.PicturesLibrary };
+        // Windows App SDK's picker: the older WinRT one doesn't open in an elevated app.
+        if (WindowHandle?.Invoke() is not { } hwnd || hwnd == 0) return;
+        var picker = new FileOpenPicker(Microsoft.UI.Win32Interop.GetWindowIdFromWindow(hwnd))
+        {
+            ViewMode = PickerViewMode.Thumbnail, SuggestedStartLocation = PickerLocationId.PicturesLibrary,
+        };
         foreach (var ext in new[] { ".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif" }) picker.FileTypeFilter.Add(ext);
-        if (WindowHandle?.Invoke() is { } hwnd and not 0) WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
         var file = await picker.PickSingleFileAsync();
         if (file is null) return;
         SetWallSource("picture:" + file.Path);

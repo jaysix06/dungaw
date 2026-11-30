@@ -147,7 +147,7 @@ public sealed partial class MainWindow : Window
         bool top = _state.Settings.TabsOnTop;
         bool folded = _state.Settings.SidebarFolded && !top;
 
-        MoveAddressField(top ? TopAddressSlot : SideAddressSlot);
+        PlaceAddressField();
         MoveNavButtons(top ? TopNavSlot : NavButtons);
 
         TopBar.Visibility = top ? Visibility.Visible : Visibility.Collapsed;
@@ -172,9 +172,34 @@ public sealed partial class MainWindow : Window
     void MoveAddressField(Border slot)
     {
         if (slot.Child == AddressField) return;
-        var other = slot == TopAddressSlot ? SideAddressSlot : TopAddressSlot;
-        if (other.Child == AddressField) other.Child = null;
+        foreach (var other in new[] { SideAddressSlot, TopAddressSlot, CenterAddressSlot })
+            if (other != slot && other.Child == AddressField) other.Child = null;
         slot.Child = AddressField;
+    }
+
+    bool _addressCentered;
+
+    /// The one field's place: the middle of the page on a blank tab (bigger, as the
+    /// page's only thing), else the side or the top bar.
+    void PlaceAddressField()
+    {
+        bool blank = _tabs.Selected is { Url.Length: 0, IsSplit: false };
+        var slot = blank ? CenterAddressSlot : _state.Settings.TabsOnTop ? TopAddressSlot : SideAddressSlot;
+        if (slot.Child == AddressField && blank == _addressCentered) return;
+        bool hadFocus = FocusedElement() is TextBox box && IsInAddressBox(box);
+        MoveAddressField(slot);
+        _addressCentered = blank;
+        CenterAddressSlot.Visibility = blank ? Visibility.Visible : Visibility.Collapsed;
+        AddressField.Height = blank ? 52 : double.NaN;
+        AddressField.CornerRadius = new CornerRadius(blank ? 14 : 8);
+        AddressField.BorderThickness = new Thickness(blank ? 1 : 0);
+        AddressField.BorderBrush = (Brush)Application.Current.Resources["PanelBorderBrush"];
+        AddressField.Padding = new Thickness(blank ? 8 : 0, 0, blank ? 6 : 0, 0);
+        AddressBox.FontSize = blank ? 17 : 14;
+        AddressBox.VerticalAlignment = blank ? VerticalAlignment.Center : VerticalAlignment.Stretch;
+        AddressBox.PlaceholderText = blank ? "Search or type an address" : "Address or search";
+        AddressField.Background = (Brush)Application.Current.Resources[blank ? "PanelBrush" : "FieldBrush"];
+        if (hadFocus) DispatcherQueue.TryEnqueue(() => AddressBox.Focus(FocusState.Programmatic));
     }
 
     void MoveNavButtons(Panel slot)
@@ -205,8 +230,10 @@ public sealed partial class MainWindow : Window
         _pages.PaneFocused += tab => _tabs.Select(tab);
         _pages.PeekRequested += (opener, url) => Run(Peek(opener, url));
         _pages.PermissionAsked += OnPermissionAsked;
+        _pages.ExtensionWindowRequested += OnExtensionWindowRequested;
+        _pages.IsExtensionPopupPage = address => Extensions.IsPopupPage(address);
         StartSleepTimer();
-        Root.Loaded += (_, _) => RefreshPinnedExtensions();
+        Root.Loaded += (_, _) => { RefreshPinnedExtensions(); Extensions.Start(); };
         _pages.SplitRatioChanged += (left, ratio) =>
         {
             left.SplitRatio = ratio;
@@ -610,6 +637,7 @@ public sealed partial class MainWindow : Window
         }
         UpdateShield();
         UpdateStar();
+        PlaceAddressField();
         if (_state.Settings.Wall.IsOn) UpdateWall();
         else WallImage.Visibility = Visibility.Collapsed;
     }
@@ -733,7 +761,9 @@ public sealed partial class MainWindow : Window
 
     void FocusAddress()
     {
-        if (_state.Settings.SidebarFolded && !_state.Settings.TabsOnTop)
+        PlaceAddressField();
+        // On a blank tab the field is in the page; the side needn't come out for it.
+        if (_state.Settings.SidebarFolded && !_state.Settings.TabsOnTop && !_addressCentered)
         {
             // Folded away: the side comes back while you type, and folds again after.
             _foldedBeforeAddress = true;
@@ -754,13 +784,13 @@ public sealed partial class MainWindow : Window
 
     void OnAddressGotFocus(object sender, RoutedEventArgs e)
     {
-        AddressField.Background = (Brush)Application.Current.Resources["FieldFocusedBrush"];
+        AddressField.Background = (Brush)Application.Current.Resources[_addressCentered ? "PanelBrush" : "FieldFocusedBrush"];
         SelectAllInAddress();
     }
 
     void OnAddressLostFocus(object sender, RoutedEventArgs e)
     {
-        AddressField.Background = (Brush)Application.Current.Resources["FieldBrush"];
+        AddressField.Background = (Brush)Application.Current.Resources[_addressCentered ? "PanelBrush" : "FieldBrush"];
         _addressEdited = false;
         RefoldIfNeeded();
     }

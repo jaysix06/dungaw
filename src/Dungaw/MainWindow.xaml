@@ -331,6 +331,9 @@
             <Grid x:Name="PageHost" />
             <ProgressBar x:Name="LoadingBar" IsIndeterminate="True" VerticalAlignment="Top"
                          Visibility="Collapsed" Opacity="0.7" />
+            <!-- On a blank tab the one field sits here, in the middle of the page. -->
+            <Border x:Name="CenterAddressSlot" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Width="620" Margin="24,0,24,80" Visibility="Collapsed" />
             <!-- A site asks for something (camera, location...): Dungaw's own question, remembered per site. -->
             <Border x:Name="PermissionBar" Style="{StaticResource PanelBorder}" Padding="14,10"
                     HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,12,0,0" Visibility="Collapsed">
@@ -371,6 +374,28 @@
                                 Click="OnPeekCloseClick" ToolTipService.ToolTip="Close (Esc)" />
                     </Grid>
                     <Grid x:Name="PeekHost" Grid.Row="1" CornerRadius="0,0,10,10" />
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- An extension's pop-up window (Bitwarden's passkey prompt...), as a panel over the window. -->
+        <Grid x:Name="ExtensionWindowOverlay" Grid.ColumnSpan="2" Grid.RowSpan="2" Visibility="Collapsed"
+              Background="{ThemeResource ScrimBrush}" Canvas.ZIndex="20" Tapped="OnExtensionWindowBackgroundTapped">
+            <Border x:Name="ExtensionWindowCard" Style="{StaticResource PanelBorder}" Tapped="OnPeekCardTapped"
+                    HorizontalAlignment="Center" VerticalAlignment="Center" Width="420" Height="620">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Grid Padding="12,6,6,6">
+                        <TextBlock x:Name="ExtensionWindowTitle" VerticalAlignment="Center" FontSize="12"
+                                   TextTrimming="CharacterEllipsis" Foreground="{ThemeResource MutedTextBrush}"
+                                   Margin="0,0,40,0" />
+                        <Button Style="{StaticResource QuietButton}" Content="&#xE711;" HorizontalAlignment="Right"
+                                Click="OnExtensionWindowCloseClick" ToolTipService.ToolTip="Close" />
+                    </Grid>
+                    <Grid x:Name="ExtensionWindowHost" Grid.Row="1" CornerRadius="0,0,10,10" />
                 </Grid>
             </Border>
         </Grid>
