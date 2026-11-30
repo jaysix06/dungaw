@@ -227,12 +227,12 @@ public sealed class Pages
         _profileView.CoreWebView2.NewWindowRequested += (sender, e) =>
         {
             App.Debug($"new window (helper): {e.Uri}");
-            var deferral = e.GetDeferral();
+            var deferral = e.GetDeferral(); _answering++;
             if (ExtensionWindowRequested is not null && IsExtensionPopupWindow(e))
                 ExtensionWindowRequested(_helperTab, e, deferral);
             else if (OpenPopupTab is not null)
                 _ = AttachPopupAsync(_helperTab, OpenPopupTab(_shown ?? _helperTab, true), e, deferral);
-            else deferral.Complete();
+            else { _answering--; deferral.Complete(); }
         };
     }
 
@@ -271,7 +271,7 @@ public sealed class Pages
         }
         finally
         {
-            deferral.Complete();
+            _answering--; deferral.Complete();
         }
     }
 
@@ -375,7 +375,35 @@ public sealed class Pages
         options.IsInPrivateModeEnabled = tab.IsPrivate;
         await view.EnsureCoreWebView2Async(environment, options);
         await ConfigureAsync(tab, view.CoreWebView2, environment);
+        _built.AddOrUpdate(tab, view);
         return view;
+    }
+
+    int _answering;
+
+    /// Waits (a moment, then while any new-window request is being answered), so a
+    /// page that asked for a window and then closed itself (Bitwarden's popup, as it
+    /// pops out) is still there to be answered: closing it first would leave the
+    /// engine to open a bare window of its own.
+    public async Task WhenWindowsAnsweredAsync()
+    {
+        // The window's request can come after the page has asked to close.
+        await Task.Delay(2000);
+        for (int i = 0; i < 100 && _answering > 0; i++) await Task.Delay(50);
+    }
+
+    /// Every page view made, tabs' and others' (extension popups, their windows).
+    readonly System.Runtime.CompilerServices.ConditionalWeakTable<Tab, WebView2> _built = new();
+
+    /// Whether a tab's page view is still open: a closed one has no page to ask.
+    /// (Not whether it's on screen: a popup's view leaves the window with its
+    /// flyout, a moment before it's closed.)
+    bool IsOpen(Tab tab)
+    {
+        if (tab == _helperTab) return true;
+        if (!_built.TryGetValue(tab, out var view)) return false;
+        try { return view.CoreWebView2?.Source is not null; }
+        catch (Exception ex) { App.Debug("view closed: " + ex.Message); return false; }
     }
 
     // ------------------------------------------------------------ peek
@@ -535,7 +563,7 @@ public sealed class Pages
             // window...): shown in Dungaw's panel, like the extension's popup, not as a tab.
             if (ExtensionWindowRequested is not null && IsExtensionPopupWindow(e))
             {
-                var windowDeferral = e.GetDeferral();
+                var windowDeferral = e.GetDeferral(); _answering++;
                 ExtensionWindowRequested(tab, e, windowDeferral);
                 return;
             }
@@ -544,7 +572,7 @@ public sealed class Pages
             bool allowed = e.IsUserInitiated
                 || (!tab.IsPrivate && _state.Sites.AllowPopups(Domains.HostOf(core.Source)));
             if (!allowed || OpenPopupTab is null) { e.Handled = true; return; }
-            var deferral = e.GetDeferral();
+            var deferral = e.GetDeferral(); _answering++;
             var popup = OpenPopupTab(tab, true);
             _ = AttachPopupAsync(tab, popup, e, deferral);
         };
@@ -585,7 +613,7 @@ public sealed class Pages
         }
         finally
         {
-            deferral.Complete();
+            _answering--; deferral.Complete();
         }
     }
 
@@ -595,9 +623,9 @@ public sealed class Pages
     /// opens the address itself.
     void Attach(Tab opener, WebView2 view, CoreWebView2NewWindowRequestedEventArgs e, string address)
     {
+        bool alive = IsOpen(opener);
         App.Debug($"new window for {address}: opener {(opener.Title.Length > 0 ? opener.Title : opener.Url)} " +
-                  (opener == _helperTab || _views.ContainsKey(opener) ? "alive" : "gone"));
-        bool alive = opener == _helperTab || _views.ContainsKey(opener);
+                  (alive ? "alive" : "gone"));
         if (alive)
         {
             e.NewWindow = view.CoreWebView2;

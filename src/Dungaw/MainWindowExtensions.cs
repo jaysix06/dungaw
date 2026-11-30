@@ -174,19 +174,31 @@ public sealed partial class MainWindow
         // Clicking back into the page puts the popup away, as in other browsers.
         void PageFocused(object s, RoutedEventArgs a) => flyout.Hide();
         PageHost.GotFocus += PageFocused;
-        flyout.Closed += (_, _) =>
+        flyout.Closed += async (_, _) =>
         {
             PageHost.GotFocus -= PageFocused;
-            if (view is not null) { host.Children.Remove(view); view.Close(); }
+            if (view is null) return;
+            await _pages.WhenWindowsAnsweredAsync();
+            host.Children.Remove(view);
+            view.Close();
         };
+        flyout.Closed += (_, _) => { if (_extensionPopup == flyout) _extensionPopup = null; };
+        _extensionPopup = flyout;
         flyout.ShowAt(anchor);
-        try { view = await _pages.ExtensionPopupAsync(host, ext.PopupUrl); }
+        try
+        {
+            view = await _pages.ExtensionPopupAsync(host, ext.PopupUrl);
+            // window.close() from the popup (Bitwarden's, after it pops out) puts it away.
+            view.CoreWebView2.WindowCloseRequested += (_, _) => DispatcherQueue.TryEnqueue(() => flyout.Hide());
+            FitToPage(view, host, Math.Max(380, Root.ActualWidth - 120), Math.Max(400, Root.ActualHeight - 120));
+        }
         catch (Exception ex) { App.WriteCrash(ex); flyout.Hide(); ShowNotice($"Couldn't open {ext.Name}."); }
     }
 
     // ------------------------------------------------------------ extension windows
 
     Microsoft.UI.Xaml.Controls.WebView2? _extensionWindow;
+    Flyout? _extensionPopup;
 
     /// An extension's pop-up window, in a panel sized as it asked (within the window).
     async void OnExtensionWindowRequested(Tab opener,
@@ -203,7 +215,10 @@ public sealed partial class MainWindow
             () => DispatcherQueue.TryEnqueue(CloseExtensionWindow));
         if (view is null) { ExtensionWindowOverlay.Visibility = Visibility.Collapsed; return; }
         _extensionWindow = view;
+        // Popping out of the toolbar popup: the popup goes, as in Chrome.
+        _extensionPopup?.Hide();
         view.CoreWebView2.DocumentTitleChanged += (_, _) => ExtensionWindowTitle.Text = view.CoreWebView2.DocumentTitle;
+        FitToPage(view, ExtensionWindowCard, maxW, maxH);
         view.Focus(FocusState.Programmatic);
     }
 
@@ -220,6 +235,49 @@ public sealed partial class MainWindow
 
     // Clicking outside it puts it away, like the extension's popup.
     void OnExtensionWindowBackgroundTapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e) => CloseExtensionWindow();
+
+    /// Sizes box (which holds view) to the page, as Chrome does for extension popups:
+    /// wider for a page made for a set width (Bitwarden's can be 480 or more, which
+    /// would be cut off), narrower for one whose body stops short of the edge. Only
+    /// ever taller. Measured again as the page draws, since extension pages build
+    /// themselves after they load.
+    void FitToPage(Microsoft.UI.Xaml.Controls.WebView2 view, FrameworkElement box, double maxW, double maxH)
+    {
+        async Task Fit()
+        {
+            if (view.CoreWebView2 is null || view.ActualWidth <= 0) return;
+            string json;
+            try
+            {
+                // How wide the page wants to be: past the edge if it overflows, or where
+                // its body ends if that's a set width short of the edge.
+                json = await view.CoreWebView2.ExecuteScriptAsync("""
+                    (() => { const d = document.documentElement, b = document.body;
+                      const r = b ? b.getBoundingClientRect() : { right: d.clientWidth };
+                      const m = b ? parseFloat(getComputedStyle(b).marginRight) || 0 : 0;
+                      return [Math.max(d.scrollWidth > d.clientWidth ? d.scrollWidth : 0, r.right + m), d.scrollHeight]; })()
+                    """);
+            }
+            catch (Exception) { return; } // closed meanwhile
+            var size = System.Text.Json.JsonSerializer.Deserialize<double[]>(json);
+            if (size is not { Length: 2 } || size[0] < 200) return;
+            double moreW = Math.Ceiling(size[0] - view.ActualWidth), moreH = Math.Ceiling(size[1] - view.ActualHeight);
+            double width = double.IsNaN(box.Width) ? box.ActualWidth : box.Width;
+            double height = double.IsNaN(box.Height) ? box.ActualHeight : box.Height;
+            if (Math.Abs(moreW) > 2) box.Width = Math.Clamp(width + moreW, 300, maxW);
+            if (moreH > 0) box.Height = Math.Min(height + moreH, maxH);
+        }
+        async void Again()
+        {
+            foreach (var wait in new[] { 0, 300, 1000, 2500 })
+            {
+                if (wait > 0) await Task.Delay(wait);
+                await Fit();
+            }
+        }
+        view.CoreWebView2.NavigationCompleted += (_, _) => Again();
+        Again();
+    }
 
     static FrameworkElement Icon(ExtensionInfo ext, double size)
     {
