@@ -98,6 +98,8 @@ public sealed class Tab : INotifyPropertyChanged
     internal string? PageScriptId { get; set; }
     internal string? SharedScriptId { get; set; }
     internal string? BridgeScriptId { get; set; }
+    /// Whether a page has ever started showing in it (false while only a download came).
+    internal bool HasContent { get; set; }
 
     bool Set<T>(ref T field, T value, [CallerMemberName] string? name = null)
     {

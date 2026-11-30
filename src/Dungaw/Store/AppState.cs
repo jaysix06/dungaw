@@ -11,17 +11,19 @@ public sealed class AppState
     static readonly string HistoryPath = AppInfo.PathFor("history.json");
     static readonly string SessionPath = AppInfo.PathFor("session.json");
     static readonly string HiddenPath = AppInfo.PathFor("hidden.json");
+    static readonly string BookmarksPath = AppInfo.PathFor("bookmarks.json");
 
     public Settings Settings { get; }
     public History History { get; }
     public SessionState Session { get; }
     public HiddenElements Hidden { get; }
+    public Bookmarks Bookmarks { get; }
 
     /// Supplies the current tabs when the session is written.
     public Func<SessionState>? CaptureSession { get; set; }
 
     readonly DispatcherQueueTimer _timer;
-    bool _settingsDirty, _historyDirty, _sessionDirty, _hiddenDirty;
+    bool _settingsDirty, _historyDirty, _sessionDirty, _hiddenDirty, _bookmarksDirty;
 
     public AppState(DispatcherQueue queue)
     {
@@ -31,6 +33,8 @@ public sealed class AppState
         Hidden = new HiddenElements(JsonStore.Load<Dictionary<string, List<HiddenEntry>>>(HiddenPath));
         History.Changed += () => MarkDirty(ref _historyDirty);
         Hidden.Changed += () => MarkDirty(ref _hiddenDirty);
+        Bookmarks = new Bookmarks(JsonStore.Load<List<Bookmark>>(BookmarksPath));
+        Bookmarks.Changed += () => MarkDirty(ref _bookmarksDirty);
 
         _timer = queue.CreateTimer();
         _timer.Interval = TimeSpan.FromSeconds(1.5);
@@ -57,6 +61,7 @@ public sealed class AppState
             if (_settingsDirty) { JsonStore.Save(SettingsPath, Settings); _settingsDirty = false; }
             if (_historyDirty) { JsonStore.Save(HistoryPath, History.Visits.ToList()); _historyDirty = false; }
             if (_hiddenDirty) { JsonStore.Save(HiddenPath, Hidden.Snapshot()); _hiddenDirty = false; }
+            if (_bookmarksDirty) { JsonStore.Save(BookmarksPath, Bookmarks.All.ToList()); _bookmarksDirty = false; }
             if (_sessionDirty && CaptureSession is not null)
             {
                 JsonStore.Save(SessionPath, CaptureSession());

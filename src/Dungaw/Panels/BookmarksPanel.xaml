@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="Dungaw.BookmarksPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Dungaw">
+
+    <!-- Ctrl+Shift+O: pages you kept, searchable; right-click to rename, move or delete. -->
+    <Border Style="{StaticResource PanelBorder}" Width="620" Margin="0,70,0,70"
+            HorizontalAlignment="Center" Padding="12" KeyDown="OnKeyDown">
+        <Grid RowSpacing="8">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <TextBox x:Name="Query" PlaceholderText="Search bookmarks" TextChanged="OnQueryChanged" />
+            <ListView x:Name="Results" Grid.Row="1" SelectionMode="Single" IsItemClickEnabled="True"
+                      ItemClick="OnResultClick">
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="local:BookmarkRow">
+                        <Grid ColumnSpacing="12" Padding="0,6" Background="Transparent"
+                              RightTapped="OnRowRightTapped">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{x:Bind Address}" FontSize="12" TextTrimming="CharacterEllipsis"
+                                           Foreground="{ThemeResource MutedTextBrush}" />
+                            </StackPanel>
+                            <TextBlock Grid.Column="1" Text="{x:Bind Folder}" FontSize="12" VerticalAlignment="Center"
+                                       Foreground="{ThemeResource MutedTextBrush}" />
+                        </Grid>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+            <Grid Grid.Row="2">
+                <TextBlock x:Name="CountText" FontSize="12" VerticalAlignment="Center"
+                           Foreground="{ThemeResource MutedTextBrush}" />
+                <TextBlock HorizontalAlignment="Right" FontSize="12" VerticalAlignment="Center"
+                           Foreground="{ThemeResource MutedTextBrush}"
+                           Text="Ctrl+D bookmarks the page you're on. Right-click a bookmark to change it." />
+            </Grid>
+        </Grid>
+    </Border>
+</UserControl>

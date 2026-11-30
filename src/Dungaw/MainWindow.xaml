@@ -157,6 +157,7 @@
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <AutoSuggestBox x:Name="AddressBox" PlaceholderText="Address or search"
                                     UpdateTextOnSelect="False"
@@ -167,7 +168,11 @@
                                     LostFocus="OnAddressLostFocus"
                                     KeyDown="OnAddressKeyDown"
                                     BorderThickness="0" Background="Transparent" />
-                    <Button x:Name="ShieldButton" Grid.Column="1" Style="{StaticResource QuietButton}"
+                    <!-- Filled when the page is bookmarked; click (or Ctrl+D) to toggle. -->
+                    <Button x:Name="StarButton" Grid.Column="1" Style="{StaticResource QuietButton}"
+                            Width="26" Content="&#xE734;" FontSize="12" Click="OnStarClick"
+                            ToolTipService.ToolTip="Bookmark this page (Ctrl+D)" Visibility="Collapsed" />
+                    <Button x:Name="ShieldButton" Grid.Column="2" Style="{StaticResource QuietButton}"
                             Width="Auto" MinWidth="30" Padding="6,0" Margin="0,0,2,0"
                             ToolTipService.ToolTip="Blocker on this site">
                         <StackPanel Orientation="Horizontal" Spacing="4">
@@ -225,6 +230,15 @@
                     </StackPanel>
                 </Button>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="2">
+                    <!-- Downloads, with a ring while something is downloading. -->
+                    <Grid>
+                        <Button Style="{StaticResource QuietButton}" Content="&#xE896;" Click="OnDownloadsClick"
+                                ToolTipService.ToolTip="Downloads (Ctrl+J)" />
+                        <ProgressRing x:Name="DownloadRing" Width="26" Height="26" IsActive="False"
+                                      IsHitTestVisible="False" Visibility="Collapsed" />
+                    </Grid>
+                    <Button Style="{StaticResource QuietButton}" Content="&#xE734;" Click="OnBookmarksClick"
+                            ToolTipService.ToolTip="Bookmarks (Ctrl+Shift+O)" />
                     <Button Style="{StaticResource QuietButton}" Content="&#xE81C;" Click="OnHistoryClick"
                             ToolTipService.ToolTip="History (Ctrl+Y)" />
                     <Grid>
@@ -268,5 +282,7 @@
         <local:HistoryPanel x:Name="HistoryView" Grid.ColumnSpan="2" Grid.RowSpan="2" Visibility="Collapsed" />
         <local:SettingsPanel x:Name="SettingsView" Grid.ColumnSpan="2" Grid.RowSpan="2" Visibility="Collapsed" />
         <local:HiddenPanel x:Name="HiddenView" Grid.ColumnSpan="2" Grid.RowSpan="2" Visibility="Collapsed" />
+        <local:BookmarksPanel x:Name="BookmarksView" Grid.ColumnSpan="2" Grid.RowSpan="2" Visibility="Collapsed" />
+        <local:DownloadsPanel x:Name="DownloadsView" Grid.ColumnSpan="2" Grid.RowSpan="2" Visibility="Collapsed" />
     </Grid>
 </Window>

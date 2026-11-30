@@ -27,6 +27,11 @@ public sealed class Pages
     public Func<Tab, bool, Tab>? OpenPopupTab { get; set; }
     public event Action<bool>? FullScreenChanged;
 
+    /// Every download, from every tab, in Dungaw's own list.
+    public Downloads Downloads { get; } = new();
+    /// A tab whose only navigation so far was a download.
+    public event Action<Tab>? DownloadOnlyTab;
+
     public Pages(Grid host, AppState state, ShieldService shield)
     {
         _host = host;
@@ -63,8 +68,17 @@ public sealed class Pages
 
     public void Focus(Tab tab) => ViewOf(tab)?.Focus(FocusState.Programmatic);
 
+    readonly HashSet<Tab> _keptForDownloads = [];
+    readonly HashSet<Tab> _closedWhileDownloading = [];
+
     public void Remove(Tab tab)
     {
+        if (_keptForDownloads.Contains(tab) && _views.TryGetValue(tab, out var downloading))
+        {
+            downloading.Visibility = Visibility.Collapsed;
+            _closedWhileDownloading.Add(tab);
+            return;
+        }
         if (!_views.Remove(tab, out var view)) return;
         // A private tab's profile ends with it.
         if (tab.IsPrivate && view.CoreWebView2?.Profile is { } profile) _profiles.Remove(profile);
@@ -190,6 +204,24 @@ public sealed class Pages
             _ = AttachPopupAsync(popup, e, deferral);
         };
         core.ContainsFullScreenElementChanged += (_, _) => FullScreenChanged?.Invoke(core.ContainsFullScreenElement);
+        core.ContentLoading += (_, _) => tab.HasContent = true;
+        core.DownloadStarting += (_, e) =>
+        {
+            var op = e.DownloadOperation;
+            Downloads.Track(e, tab.IsPrivate);
+            if (tab.HasContent) return;
+            // A tab opened just for this download would stay empty, so it leaves the
+            // row; its page view lives on, hidden, until the download is done (closing
+            // it would stop the download).
+            _keptForDownloads.Add(tab);
+            op.StateChanged += (_, _) =>
+            {
+                if (op.State == CoreWebView2DownloadState.InProgress) return;
+                _keptForDownloads.Remove(tab);
+                if (_closedWhileDownloading.Remove(tab)) Remove(tab);
+            };
+            DownloadOnlyTab?.Invoke(tab);
+        };
         core.WebMessageReceived += (_, e) => OnMessage(tab, core, e);
         core.ProcessFailed += (_, e) =>
         {

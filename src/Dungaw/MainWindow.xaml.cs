@@ -279,6 +279,7 @@ public sealed partial class MainWindow : Window
             if (FindChild<TextBox>(AddressBox) is { } inner) inner.Select(0, 0);
         }
         UpdateShield();
+        UpdateStar();
     }
 
     bool IsInAddressBox(DependencyObject element)
@@ -447,8 +448,13 @@ public sealed partial class MainWindow : Window
             return;
         }
         _addressEdited = true;
-        // Suggestions come from your own history only; nothing typed leaves the computer.
-        var suggestions = _state.History.Suggest(sender.Text, DateTime.UtcNow);
+        // Suggestions come from your own bookmarks and history only; nothing typed
+        // leaves the computer. Bookmarks first, then history without repeats.
+        var marked = _state.Bookmarks.Suggest(sender.Text);
+        var seen = marked.Select(s => Bookmarks.Normalize(s.Url)).ToHashSet();
+        var suggestions = marked
+            .Concat(_state.History.Suggest(sender.Text, DateTime.UtcNow).Where(s => !seen.Contains(Bookmarks.Normalize(s.Url))))
+            .Take(7).ToList();
         sender.ItemsSource = suggestions.Count > 0 ? suggestions : null;
         sender.IsSuggestionListOpen = suggestions.Count > 0;
     }
@@ -608,6 +614,9 @@ public sealed partial class MainWindow : Window
             case "hidden": OpenHidden(); break;
             case "reader": Run(ToggleReader()); break;
             case "pip": Run(TogglePictureInPicture()); break;
+            case "bookmark": ToggleBookmark(); break;
+            case "bookmarks": OpenBookmarks(); break;
+            case "downloads": OpenDownloads(); break;
             default:
                 if (id.StartsWith("tab", StringComparison.Ordinal) && int.TryParse(id[3..], out var n))
                 {
@@ -690,6 +699,62 @@ public sealed partial class MainWindow : Window
         await Go(tab, url);
     }
 
+    // ================================================================ bookmarks and downloads
+
+    void ToggleBookmark()
+    {
+        if (WebTab() is not { } tab) return;
+        bool added = _state.Bookmarks.Toggle(tab.Url, tab.Title, DateTime.UtcNow);
+        ShowNotice(added ? "Bookmarked. Ctrl+Shift+O lists your bookmarks." : "Bookmark removed.");
+    }
+
+    void UpdateStar()
+    {
+        var tab = _tabs.Selected;
+        bool web = tab is not null && tab.Url.StartsWith("http", StringComparison.OrdinalIgnoreCase);
+        StarButton.Visibility = web ? Visibility.Visible : Visibility.Collapsed;
+        if (!web) return;
+        bool marked = _state.Bookmarks.Find(tab!.Url) is not null;
+        StarButton.Content = marked ? "" : ""; // filled : outline star
+        StarButton.Foreground = marked
+            ? (Brush)Application.Current.Resources["ShieldBrush"]
+            : (Brush)Application.Current.Resources["MutedTextBrush"];
+        ToolTipService.SetToolTip(StarButton, marked ? "Remove bookmark (Ctrl+D)" : "Bookmark this page (Ctrl+D)");
+    }
+
+    void OnStarClick(object sender, RoutedEventArgs e) => ToggleBookmark();
+    void OnBookmarksClick(object sender, RoutedEventArgs e) => OpenBookmarks();
+    void OnDownloadsClick(object sender, RoutedEventArgs e) => OpenDownloads();
+
+    void OpenBookmarks()
+    {
+        CloseOverlays();
+        Scrim.Visibility = Visibility.Visible;
+        BookmarksView.Open(_state.Bookmarks);
+    }
+
+    void OpenDownloads()
+    {
+        CloseOverlays();
+        Scrim.Visibility = Visibility.Visible;
+        DownloadsView.Open(_pages.Downloads);
+    }
+
+    void UpdateDownloadRing()
+    {
+        bool busy = _pages.Downloads.ActiveCount > 0;
+        DownloadRing.IsActive = busy;
+        DownloadRing.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// Opens an address from a panel: in the empty tab in front, else a new tab.
+    void OpenFromPanel(string url)
+    {
+        CloseOverlays();
+        var tab = _tabs.Selected is { Url.Length: 0 } empty ? empty : _tabs.Add(new Tab(url));
+        Run(Go(tab, url));
+    }
+
     Microsoft.UI.Dispatching.DispatcherQueueTimer? _noticeTimer;
 
     void ShowNotice(string text)
@@ -726,6 +791,22 @@ public sealed partial class MainWindow : Window
         };
         HistoryView.Dismissed += CloseOverlays;
 
+        BookmarksView.OpenRequested += OpenFromPanel;
+        BookmarksView.Dismissed += CloseOverlays;
+        _state.Bookmarks.Changed += UpdateStar;
+
+        DownloadsView.Dismissed += CloseOverlays;
+        // A download that can't resume starts again; the page in front stays put.
+        DownloadsView.RestartRequested += url => { if (CurrentCore() is { } core) core.Navigate(url); };
+        _pages.Downloads.Load();
+        _pages.DownloadOnlyTab += tab =>
+        {
+            if (tab.IsPinned || _tabs.Count <= 1) return;
+            DispatcherQueue.TryEnqueue(() => _tabs.Close(tab));
+        };
+        _pages.Downloads.ActivityChanged += UpdateDownloadRing;
+        _pages.Downloads.Finished += item => ShowNotice($"Downloaded {item.FileName}. Ctrl+J to see downloads.");
+
         HiddenView.Dismissed += CloseOverlays;
         HiddenView.HideMoreRequested += () => Run(TogglePicker());
         HiddenView.Unhidden += () => { if (WebTab() is { } t) _pages.ApplyHidden(t); };
@@ -761,7 +842,7 @@ public sealed partial class MainWindow : Window
     {
         bool wasOpen = Scrim.Visibility == Visibility.Visible;
         Scrim.Visibility = SwitcherPanel.Visibility = HistoryView.Visibility = SettingsView.Visibility
-            = HiddenView.Visibility = Visibility.Collapsed;
+            = HiddenView.Visibility = BookmarksView.Visibility = DownloadsView.Visibility = Visibility.Collapsed;
         if (wasOpen && _tabs.Selected is { } tab && tab.Url.Length > 0) _pages.Focus(tab);
     }
 
