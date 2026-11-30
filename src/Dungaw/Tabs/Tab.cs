@@ -101,6 +101,23 @@ public sealed class Tab : INotifyPropertyChanged
     /// The left pane's share of the width, kept the same on both tabs of a pair.
     public double SplitRatio { get; set; } = 0.5;
 
+    /// When it was last in front (or still is): tabs not looked at for a while sleep.
+    public DateTime LastActive { get; set; } = DateTime.UtcNow;
+
+    bool _asleep;
+    /// Its page was let go to save memory; it reloads when chosen.
+    public bool IsAsleep
+    {
+        get => _asleep;
+        set { if (Set(ref _asleep, value)) Notify(nameof(DimOpacity)); }
+    }
+    public double DimOpacity => _asleep ? 0.5 : 1;
+
+    /// Keep awake, for a private tab (whose choices last only as long as the tab).
+    public bool KeepAwake { get; set; }
+    /// A private tab's permission choices, gone with the tab.
+    internal Dictionary<string, Store.SiteDecision> PrivatePermissions { get; } = [];
+
     /// Whether it has a page view yet (it was selected at least once).
     public bool HasView { get; internal set; }
 

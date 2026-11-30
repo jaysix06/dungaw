@@ -33,6 +33,9 @@ Pages are drawn by **WebView2**, the Microsoft Edge engine that's already part o
 - **Peek.** Shift+click a link to preview it over the page. Esc puts it away; Open as tab (Ctrl+Enter) keeps it.
 - **Bookmarks** (Ctrl+D, or the star in the address field), searchable with Ctrl+Shift+O, in folders. They come up first in the address field's suggestions.
 - **Downloads** in Dungaw's own panel (Ctrl+J): progress, open, show in folder, cancel, retry. A tab opened just for a download closes by itself and the download carries on.
+- **Tabs that sleep.** A tab you haven't looked at for 30 minutes (Settings) lets go of its page and loads it again when you choose it; it's dimmed meanwhile. When Windows runs short of memory, the longest-unused tab sleeps straight away. Tabs playing sound or downloading never sleep.
+- **The site card** (the shield in the address field): whether the connection is secure, the blocker for this site, **keep this site awake**, pop-ups, the permissions it has asked for (change any), and clearing just this site's cookies and data.
+- **Permissions, asked in Dungaw's own words.** When a site wants your camera, microphone, location or notifications, a bar above the page asks; the answer is remembered for the site (for a private tab, only while it's open).
 - **Light, dark, or the same as Windows**, for the window and the pages.
 - **History** (Ctrl+Y), searchable, with a way to remove entries or clear it all.
 - **Passwords and form entries** are saved by the engine, encrypted for your Windows account, but never for private tabs.

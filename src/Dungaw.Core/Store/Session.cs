@@ -90,6 +90,10 @@ public sealed class Settings
     /// Reading mode: "serif" or "sans", text size in pixels, "narrow" | "medium" | "wide".
     public ReaderPrefs Reader { get; set; } = new();
 
+    /// A tab not looked at for this many minutes sleeps: its page is let go, and
+    /// reloads when chosen. 0 = never.
+    public int SleepAfterMinutes { get; set; } = 30;
+
     /// Held while clicking a link to peek at it: "Shift" or "Ctrl+Shift". (Not Alt: in
     /// WinUI's WebView2 a click reaches the page without the Alt key.)
     public string PeekModifier { get; set; } = "Shift";

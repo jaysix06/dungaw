@@ -77,6 +77,7 @@ public sealed partial class SettingsPanel : UserControl
         EngineBox.SelectedItem = Omnibox.EngineById(s.SearchEngine);
         ThemeChoice.SelectedIndex = (int)s.Theme;
         TabsOnTopToggle.IsOn = s.TabsOnTop;
+        SleepBox.SelectedIndex = Array.IndexOf(SleepChoices, s.SleepAfterMinutes) is var i and >= 0 ? i : 2;
         BlockerToggle.IsOn = s.BlockerOn;
         ShowLists();
         ShowOffSites();
@@ -104,6 +105,15 @@ public sealed partial class SettingsPanel : UserControl
         _state.Settings.Theme = (Theme)ThemeChoice.SelectedIndex;
         Changed();
         AppearanceChanged?.Invoke();
+    }
+
+    static readonly int[] SleepChoices = [0, 15, 30, 60, 120];
+
+    void OnSleepChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || SleepBox.SelectedIndex < 0) return;
+        _state.Settings.SleepAfterMinutes = SleepChoices[SleepBox.SelectedIndex];
+        Changed();
     }
 
     void OnTabsOnTopToggled(object sender, RoutedEventArgs e)

@@ -32,6 +32,16 @@
                     </RadioButtons>
                     <ToggleSwitch x:Name="TabsOnTopToggle" Header="Tabs across the top (Ctrl+Shift+S)"
                                   Toggled="OnTabsOnTopToggled" />
+                    <ComboBox x:Name="SleepBox" Header="Let tabs I haven't looked at sleep after" MinWidth="240"
+                              SelectionChanged="OnSleepChanged">
+                        <x:String>Never</x:String>
+                        <x:String>15 minutes</x:String>
+                        <x:String>30 minutes</x:String>
+                        <x:String>1 hour</x:String>
+                        <x:String>2 hours</x:String>
+                    </ComboBox>
+                    <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{ThemeResource MutedTextBrush}"
+                               Text="A sleeping tab lets go of its page to save memory and loads it again when you choose it. Tabs playing sound, downloading, or on sites you keep awake (site card) never sleep." />
 
                     <TextBlock Text="Ads and trackers" Style="{StaticResource SectionHeader}" />
                     <ToggleSwitch x:Name="BlockerToggle" Header="Block ads and trackers" Toggled="OnBlockerToggled" />

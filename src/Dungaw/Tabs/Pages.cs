@@ -31,6 +31,41 @@ public sealed class Pages
     public Downloads Downloads { get; } = new();
     /// A tab whose only navigation so far was a download.
     public event Action<Tab>? DownloadOnlyTab;
+    /// A page asked for the camera, location, notifications...: answer, then complete the deferral.
+    public event Action<Tab, CoreWebView2PermissionRequestedEventArgs, Windows.Foundation.Deferral>? PermissionAsked;
+
+    // ------------------------------------------------------------ sleep
+
+    /// Lets a tab's page go to save memory; it reloads from its address when shown.
+    /// Not while it plays sound, downloads, or is on screen.
+    public bool TrySleep(Tab tab)
+    {
+        if (!_views.TryGetValue(tab, out var view) || tab == _shown || tab == _shown?.Partner) return false;
+        if (_keptForDownloads.Contains(tab) || tab.Url.Length == 0) return false;
+        if (view.CoreWebView2 is { IsDocumentPlayingAudio: true }) return false;
+        Remove(tab);
+        tab.HasView = false;
+        tab.HasContent = false;
+        tab.PageScriptId = tab.SharedScriptId = tab.BridgeScriptId = null;
+        tab.IsAsleep = true;
+        return true;
+    }
+
+    /// The tabs whose pages are loaded, for the sleep timer.
+    public IEnumerable<Tab> AwakeTabs => _views.Keys.ToList();
+
+    // ------------------------------------------------------------ site data
+
+    /// Clears what one site keeps (cookies, storage, cache) for the tab's profile.
+    public async Task ClearSiteDataAsync(Tab tab)
+    {
+        if (CoreOf(tab) is not { } core || !Uri.TryCreate(core.Source, UriKind.Absolute, out var uri)) return;
+        var origin = uri.GetLeftPart(UriPartial.Authority);
+        await core.CallDevToolsProtocolMethodAsync("Storage.clearDataForOrigin",
+            JsonSerializer.Serialize(new { origin, storageTypes = "all" }));
+        foreach (var cookie in await core.CookieManager.GetCookiesAsync(origin))
+            core.CookieManager.DeleteCookie(cookie);
+    }
 
     public Pages(Grid host, AppState state, ShieldService shield)
     {
@@ -223,6 +258,7 @@ public sealed class Pages
             };
             _views[tab] = view;
             tab.HasView = true;
+            tab.IsAsleep = false;
             if (navigate && tab.Url.Length > 0) view.CoreWebView2.Navigate(tab.Url);
             return view;
         }
@@ -379,10 +415,19 @@ public sealed class Pages
             }
             catch (Exception) { /* a page without a usable icon keeps its letter */ }
         };
+        core.PermissionRequested += (_, e) =>
+        {
+            if (PermissionAsked is null) return;
+            var deferral = e.GetDeferral();
+            PermissionAsked(tab, e, deferral);
+        };
         core.NewWindowRequested += (sender, e) =>
         {
-            // Pop-ups nobody clicked for are refused, as in other browsers.
-            if (!e.IsUserInitiated || OpenPopupTab is null) { e.Handled = true; return; }
+            // Pop-ups nobody clicked for are refused, as in other browsers, unless
+            // you let this site open them (site card).
+            bool allowed = e.IsUserInitiated
+                || (!tab.IsPrivate && _state.Sites.AllowPopups(Domains.HostOf(core.Source)));
+            if (!allowed || OpenPopupTab is null) { e.Handled = true; return; }
             var deferral = e.GetDeferral();
             var popup = OpenPopupTab(tab, true);
             _ = AttachPopupAsync(popup, e, deferral);

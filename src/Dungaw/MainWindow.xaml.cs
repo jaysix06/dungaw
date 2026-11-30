@@ -203,6 +203,8 @@ public sealed partial class MainWindow : Window
         _pages.HidePicked += OnHidePicked;
         _pages.PaneFocused += tab => _tabs.Select(tab);
         _pages.PeekRequested += (opener, url) => Run(Peek(opener, url));
+        _pages.PermissionAsked += OnPermissionAsked;
+        StartSleepTimer();
         _pages.SplitRatioChanged += (left, ratio) =>
         {
             left.SplitRatio = ratio;
@@ -495,6 +497,13 @@ public sealed partial class MainWindow : Window
 
     void OnSelectedTabChanged(Tab? tab)
     {
+        // Leaving a tab is when its idle time starts; coming back resets it.
+        if (_shownTab is not null) _shownTab.LastActive = DateTime.UtcNow;
+        if (tab is not null)
+        {
+            tab.LastActive = DateTime.UtcNow;
+            if (tab.Partner is { } partner) partner.LastActive = DateTime.UtcNow;
+        }
         if (PeekOverlay.Visibility == Visibility.Visible)
         {
             _pages.ClosePeek();
@@ -804,6 +813,212 @@ public sealed partial class MainWindow : Window
                 ? "Nothing is blocked or hidden on this site."
                 : $"{tab.BlockedCount} request{(tab.BlockedCount == 1 ? "" : "s")} blocked on this page. "
                   + "If the site looks broken, turn this off; it reloads.";
+        FillSiteCard(tab);
+    }
+
+    bool _fillingCard;
+
+    /// The rest of the site card: connection, keep awake, pop-ups, permissions.
+    void FillSiteCard(Tab tab)
+    {
+        _fillingCard = true;
+        var host = Domains.HostOf(tab.Url);
+        bool secure = tab.Url.StartsWith("https:", StringComparison.OrdinalIgnoreCase);
+        ConnectionIcon.Glyph = secure ? "" : ""; // lock : warning
+        ConnectionIcon.Foreground = secure
+            ? (Brush)Application.Current.Resources["ShieldBrush"]
+            : new SolidColorBrush(Microsoft.UI.Colors.OrangeRed);
+        ConnectionText.Text = secure ? "Secure connection (HTTPS)" : "Not secure: what you send here can be read on the way";
+        KeepAwakeToggle.IsOn = tab.IsPrivate ? tab.KeepAwake : _state.Sites.KeepAwake(host);
+        KeepAwakeToggle.Header = tab.IsPrivate ? "Keep this tab awake" : "Keep this site awake";
+        PopupsToggle.IsOn = !tab.IsPrivate && _state.Sites.AllowPopups(host);
+        PopupsToggle.IsEnabled = !tab.IsPrivate;
+
+        PermissionsPanel.Children.Clear();
+        var decided = tab.IsPrivate
+            ? tab.PrivatePermissions
+            : _state.Sites.Get(host)?.Permissions ?? [];
+        if (decided.Count == 0)
+            PermissionsPanel.Children.Add(new TextBlock
+            {
+                Text = "None asked for yet.", FontSize = 12,
+                Foreground = (Brush)Application.Current.Resources["MutedTextBrush"],
+            });
+        foreach (var (kind, decision) in decided.OrderBy(kv => kv.Key).ToList())
+        {
+            var row = new Grid();
+            row.ColumnDefinitions.Add(new ColumnDefinition());
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.Children.Add(new TextBlock { Text = PermissionName(kind), VerticalAlignment = VerticalAlignment.Center });
+            var choice = new ComboBox { ItemsSource = new[] { "Ask", "Allow", "Block" }, SelectedIndex = (int)decision, MinWidth = 100 };
+            Grid.SetColumn(choice, 1);
+            choice.SelectionChanged += (_, _) =>
+            {
+                var d = (SiteDecision)choice.SelectedIndex;
+                if (tab.IsPrivate) { if (d == SiteDecision.Ask) tab.PrivatePermissions.Remove(kind); else tab.PrivatePermissions[kind] = d; }
+                else _state.Sites.SetDecision(host, kind, d);
+            };
+            row.Children.Add(choice);
+            PermissionsPanel.Children.Add(row);
+        }
+        _fillingCard = false;
+    }
+
+    void OnKeepAwakeToggled(object sender, RoutedEventArgs e)
+    {
+        if (_fillingCard || _tabs.Selected is not { } tab) return;
+        if (tab.IsPrivate) tab.KeepAwake = KeepAwakeToggle.IsOn;
+        else _state.Sites.SetKeepAwake(Domains.HostOf(tab.Url), KeepAwakeToggle.IsOn);
+    }
+
+    void OnPopupsToggled(object sender, RoutedEventArgs e)
+    {
+        if (_fillingCard || _tabs.Selected is not { IsPrivate: false } tab) return;
+        _state.Sites.SetAllowPopups(Domains.HostOf(tab.Url), PopupsToggle.IsOn);
+    }
+
+    async void OnClearSiteClick(object sender, RoutedEventArgs e)
+    {
+        if (WebTab() is not { } tab) return;
+        ShieldFlyout.Hide();
+        try
+        {
+            await _pages.ClearSiteDataAsync(tab);
+            _pages.CoreOf(tab)?.Reload();
+            ShowNotice($"Cleared {Domains.Site(Domains.HostOf(tab.Url))}'s cookies and data.");
+        }
+        catch (Exception ex) { App.WriteCrash(ex); ShowNotice("Couldn't clear this site's data."); }
+    }
+
+    // ================================================================ permissions
+
+    readonly Queue<(Tab Tab, Microsoft.Web.WebView2.Core.CoreWebView2PermissionRequestedEventArgs Args, Windows.Foundation.Deferral Deferral)> _asks = new();
+
+    void OnPermissionAsked(Tab tab, Microsoft.Web.WebView2.Core.CoreWebView2PermissionRequestedEventArgs e, Windows.Foundation.Deferral deferral)
+    {
+        var kind = e.PermissionKind.ToString();
+        var host = Domains.HostOf(e.Uri);
+        // Dungaw's list decides, not the engine's own memory.
+        e.SavesInProfile = false;
+        var decision = tab.IsPrivate
+            ? tab.PrivatePermissions.GetValueOrDefault(kind, SiteDecision.Ask)
+            : _state.Sites.Decision(host, kind);
+        if (decision != SiteDecision.Ask)
+        {
+            e.State = decision == SiteDecision.Allow
+                ? Microsoft.Web.WebView2.Core.CoreWebView2PermissionState.Allow
+                : Microsoft.Web.WebView2.Core.CoreWebView2PermissionState.Deny;
+            deferral.Complete();
+            return;
+        }
+        _asks.Enqueue((tab, e, deferral));
+        if (_asks.Count == 1) ShowNextAsk();
+    }
+
+    void ShowNextAsk()
+    {
+        if (_asks.Count == 0) { PermissionBar.Visibility = Visibility.Collapsed; return; }
+        var (tab, e, _) = _asks.Peek();
+        var site = Domains.Site(Domains.HostOf(e.Uri));
+        PermissionText.Text = $"{site} wants to {PermissionVerb(e.PermissionKind.ToString())}." +
+                              (tab.IsPrivate ? " (Remembered only in this private tab.)" : "");
+        PermissionBar.Visibility = Visibility.Visible;
+    }
+
+    void Answer(SiteDecision decision)
+    {
+        if (_asks.Count == 0) return;
+        var (tab, e, deferral) = _asks.Dequeue();
+        var kind = e.PermissionKind.ToString();
+        if (tab.IsPrivate) tab.PrivatePermissions[kind] = decision;
+        else _state.Sites.SetDecision(Domains.HostOf(e.Uri), kind, decision);
+        e.State = decision == SiteDecision.Allow
+            ? Microsoft.Web.WebView2.Core.CoreWebView2PermissionState.Allow
+            : Microsoft.Web.WebView2.Core.CoreWebView2PermissionState.Deny;
+        deferral.Complete();
+        ShowNextAsk();
+    }
+
+    void OnPermissionAllow(object sender, RoutedEventArgs e) => Answer(SiteDecision.Allow);
+    void OnPermissionBlock(object sender, RoutedEventArgs e) => Answer(SiteDecision.Block);
+
+    static string PermissionVerb(string kind) => kind switch
+    {
+        "Microphone" => "use your microphone",
+        "Camera" => "use your camera",
+        "Geolocation" => "know your location",
+        "Notifications" => "show notifications",
+        "OtherSensors" => "use your device's sensors",
+        "ClipboardRead" => "see what you've copied",
+        "MultipleAutomaticDownloads" => "download several files",
+        "FileReadWrite" => "read and change files on this computer",
+        "Autoplay" => "play media with sound",
+        "LocalFonts" or "LocalFontData" => "use the fonts installed on this computer",
+        "MidiSystemExclusiveMessages" => "control MIDI devices",
+        "WindowManagement" => "place windows on your screens",
+        _ => "use " + kind,
+    };
+
+    static string PermissionName(string kind) => kind switch
+    {
+        "Geolocation" => "Location",
+        "OtherSensors" => "Sensors",
+        "ClipboardRead" => "Clipboard",
+        "MultipleAutomaticDownloads" => "Several downloads",
+        "FileReadWrite" => "Files",
+        "LocalFonts" or "LocalFontData" => "Fonts",
+        "MidiSystemExclusiveMessages" => "MIDI",
+        "WindowManagement" => "Windows on screens",
+        _ => kind,
+    };
+
+    // ================================================================ sleep
+
+    Microsoft.UI.Dispatching.DispatcherQueueTimer? _sleepTimer;
+
+    void StartSleepTimer()
+    {
+        _sleepTimer = DispatcherQueue.CreateTimer();
+        _sleepTimer.Interval = TimeSpan.FromMinutes(1);
+        _sleepTimer.Tick += (_, _) => SleepCheck();
+        _sleepTimer.Start();
+    }
+
+    /// Tabs not looked at for the set time sleep; when Windows runs short of memory,
+    /// the longest-unused one sleeps now. Kept-awake sites, sound and downloads are spared.
+    void SleepCheck()
+    {
+        var now = DateTime.UtcNow;
+        int minutes = _state.Settings.SleepAfterMinutes;
+        bool pressure = MemoryLoad() >= 88;
+        var candidates = _pages.AwakeTabs
+            .Where(t => t != _tabs.Selected && t != _tabs.Selected?.Partner)
+            .Where(t => !(t.IsPrivate ? t.KeepAwake : _state.Sites.KeepAwake(Domains.HostOf(t.Url))))
+            .OrderBy(t => t.LastActive)
+            .ToList();
+        if (minutes > 0)
+            foreach (var t in candidates.Where(t => now - t.LastActive > TimeSpan.FromMinutes(minutes)))
+                _pages.TrySleep(t);
+        if (pressure)
+            foreach (var t in candidates)
+                if (t.HasView && _pages.TrySleep(t)) break;
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    struct MemoryStatus
+    {
+        public uint Length, Load;
+        public ulong TotalPhys, AvailPhys, TotalPageFile, AvailPageFile, TotalVirtual, AvailVirtual, AvailExtendedVirtual;
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    static extern bool GlobalMemoryStatusEx(ref MemoryStatus status);
+
+    /// How much of the computer's memory is in use, in percent.
+    static uint MemoryLoad()
+    {
+        var s = new MemoryStatus { Length = (uint)System.Runtime.InteropServices.Marshal.SizeOf<MemoryStatus>() };
+        return GlobalMemoryStatusEx(ref s) ? s.Load : 0;
     }
 
     void OnShieldSiteToggled(object sender, RoutedEventArgs e)

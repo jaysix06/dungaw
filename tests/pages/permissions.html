@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<!-- For checking Dungaw's permission questions by hand: opened from
+     https://pages.dungaw.test/permissions.html (see blocker.html for how), it asks
+     for your location as it loads. Dungaw should ask in its own bar, then
+     remember the answer for the site. -->
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Permission check</title>
+  <style>body { font: 15px system-ui; margin: 40px; color-scheme: light dark; } .ok { color: #2f7d5b; } .no { color: #c0392b; }</style>
+</head>
+<body>
+  <h1>Permission check</h1>
+  <p id="geo">Location: asking…</p>
+  <script>
+    const out = document.getElementById('geo');
+    navigator.geolocation.getCurrentPosition(
+      () => { out.textContent = 'Location: allowed'; out.className = 'ok'; },
+      e => { out.textContent = 'Location: ' + (e.code === 1 ? 'blocked' : 'unavailable (' + e.message + ')'); out.className = e.code === 1 ? 'no' : 'ok'; },
+      { timeout: 15000 });
+  </script>
+</body>
+</html>

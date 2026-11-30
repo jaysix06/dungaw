@@ -12,6 +12,7 @@
             <!-- A pinned tab: its icon (or first letter) on a small tile. -->
             <DataTemplate x:Key="PinTemplate" x:DataType="tabs:Tab">
                 <Grid Width="44" Height="36" CornerRadius="8" Background="{ThemeResource PinTileBrush}"
+                      Opacity="{x:Bind DimOpacity, Mode=OneWay}"
                       ToolTipService.ToolTip="{x:Bind DisplayTitle, Mode=OneWay}"
                       PointerReleased="OnTabPointerReleased">
                     <Grid.ContextFlyout>
@@ -37,6 +38,7 @@
             <!-- A tab in the list down the side. -->
             <DataTemplate x:Key="TabTemplate" x:DataType="tabs:Tab">
                 <Grid Height="34" ColumnSpacing="8" Padding="2,0,0,0" Background="Transparent"
+                      Opacity="{x:Bind DimOpacity, Mode=OneWay}"
                       ToolTipService.ToolTip="{x:Bind DisplayTitle, Mode=OneWay}"
                       PointerReleased="OnTabPointerReleased">
                     <Grid.ColumnDefinitions>
@@ -189,12 +191,29 @@
                         </StackPanel>
                         <Button.Flyout>
                             <Flyout x:Name="ShieldFlyout" Opening="OnShieldFlyoutOpening">
-                                <StackPanel Width="260" Spacing="8">
-                                    <TextBlock x:Name="ShieldSiteText" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                <!-- The site card: everything about this site in one place. -->
+                                <StackPanel Width="290" Spacing="8">
+                                    <TextBlock x:Name="ShieldSiteText" FontWeight="SemiBold" FontSize="15"
+                                               TextTrimming="CharacterEllipsis" />
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <FontIcon x:Name="ConnectionIcon" FontSize="12" />
+                                        <TextBlock x:Name="ConnectionText" FontSize="12" />
+                                    </StackPanel>
                                     <ToggleSwitch x:Name="ShieldSiteToggle" Header="Block ads and trackers here"
                                                   Toggled="OnShieldSiteToggled" />
                                     <TextBlock x:Name="ShieldDetailText" TextWrapping="Wrap" FontSize="12"
                                                Foreground="{ThemeResource MutedTextBrush}" />
+                                    <ToggleSwitch x:Name="KeepAwakeToggle" Header="Keep this site awake"
+                                                  Toggled="OnKeepAwakeToggled"
+                                                  ToolTipService.ToolTip="Its tabs never sleep, at the cost of memory" />
+                                    <ToggleSwitch x:Name="PopupsToggle" Header="Let it open pop-ups"
+                                                  Toggled="OnPopupsToggled" />
+                                    <TextBlock Text="Permissions" FontSize="13" FontWeight="SemiBold" Margin="0,4,0,0" />
+                                    <StackPanel x:Name="PermissionsPanel" Spacing="4" />
+                                    <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource MutedTextBrush}"
+                                               Text="Zoom with Ctrl + and Ctrl −; the size is remembered for the site." />
+                                    <Button x:Name="ClearSiteButton" Content="Clear this site's cookies and data"
+                                            Click="OnClearSiteClick" HorizontalAlignment="Stretch" />
                                 </StackPanel>
                             </Flyout>
                         </Button.Flyout>
@@ -300,6 +319,15 @@
             <Grid x:Name="PageHost" />
             <ProgressBar x:Name="LoadingBar" IsIndeterminate="True" VerticalAlignment="Top"
                          Visibility="Collapsed" Opacity="0.7" />
+            <!-- A site asks for something (camera, location...): Dungaw's own question, remembered per site. -->
+            <Border x:Name="PermissionBar" Style="{StaticResource PanelBorder}" Padding="14,10"
+                    HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,12,0,0" Visibility="Collapsed">
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <TextBlock x:Name="PermissionText" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="420" />
+                    <Button Content="Allow" Style="{StaticResource AccentButtonStyle}" Click="OnPermissionAllow" />
+                    <Button Content="Block" Click="OnPermissionBlock" />
+                </StackPanel>
+            </Border>
             <!-- A short note at the foot of the page ("Hidden on example.com", "No video here"). -->
             <Border x:Name="Notice" Style="{StaticResource PanelBorder}" Padding="14,9"
                     HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,18"
