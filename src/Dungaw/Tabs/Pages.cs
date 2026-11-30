@@ -265,7 +265,32 @@ public sealed class Pages
     public Task<CoreWebView2Environment> EnvironmentAsync() =>
         _environment ??= CoreWebView2Environment.CreateWithOptionsAsync(
             null, AppInfo.PathFor("WebView"),
-            new CoreWebView2EnvironmentOptions { AreBrowserExtensionsEnabled = true }).AsTask();
+            new CoreWebView2EnvironmentOptions
+            {
+                AreBrowserExtensionsEnabled = true,
+                AdditionalBrowserArguments = BrowserArguments(),
+            }).AsTask();
+
+    /// The engine's own switches for Settings › Appearance › The page. It reads
+    /// them once, as it starts, so a change takes effect at the next start.
+    string BrowserArguments()
+    {
+        var look = _state.Settings.Look;
+        var features = new List<string>();
+        // Pages with no dark look darkened: only while Dungaw is dark.
+        if (look.DarkenPages && DarkAtStart()) features.Add("WebContentsForceDark");
+        // Edge's thin overlay scroll bars, which fade when scrolling stops.
+        if (look.FadeScrollbars)
+            features.AddRange(["msOverlayScrollbarWinStyle:scrollbar_mode/full_mode", "msOverlayScrollbarWinStyleAnimation"]);
+        return features.Count == 0 ? "" : "--enable-features=" + string.Join(",", features);
+    }
+
+    bool DarkAtStart() => _state.Settings.Theme switch
+    {
+        Theme.Dark => true,
+        Theme.Light => false,
+        _ => Application.Current.RequestedTheme == ApplicationTheme.Dark,
+    };
 
     WebView2? _profileView;
     Task? _profileViewReady;

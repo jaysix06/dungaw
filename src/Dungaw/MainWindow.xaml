@@ -329,6 +329,13 @@
                        Foreground="{ThemeResource MutedTextBrush}" />
         </Grid>
 
+        <!-- Bookmarks in a row above the page (Settings › Appearance › Bookmarks bar). -->
+        <ScrollViewer x:Name="BookmarksBar" Grid.Column="1" Grid.Row="1" VerticalAlignment="Top" Height="32"
+                      HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Hidden"
+                      VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" Visibility="Collapsed">
+            <StackPanel x:Name="BookmarksBarItems" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" />
+        </ScrollViewer>
+
         <!-- The page, and nothing else. -->
         <Grid x:Name="PageFrame" Grid.Column="1" Grid.Row="1" Margin="0,0,8,8"
               AllowDrop="True" DragOver="OnPageDragOver" Drop="OnPageDrop"

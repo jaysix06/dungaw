@@ -182,6 +182,13 @@ public sealed partial class SettingsPanel : UserControl
         CompactTabBarToggle.IsOn = look.CompactTabBar;
         NavButtonsToggle.IsOn = look.NavButtons;
         SidebarAtEdgeToggle.IsOn = look.SidebarAtEdge;
+        LoadingLineToggle.IsOn = look.LoadingLine;
+        DarkenPagesToggle.IsOn = look.DarkenPages;
+        FadeScrollbarsToggle.IsOn = look.FadeScrollbars;
+        BookmarksBarToggle.IsOn = look.BookmarksBar;
+        BookmarksIconsToggle.IsOn = look.BookmarksBarIconsOnly;
+        BookmarksNewTabToggle.IsOn = look.BookmarksBarNewTabOnly;
+        BookmarksIconsToggle.IsEnabled = BookmarksNewTabToggle.IsEnabled = look.BookmarksBar;
     }
 
     void OnGroundChanged(object sender, SelectionChangedEventArgs e)
@@ -225,6 +232,13 @@ public sealed partial class SettingsPanel : UserControl
         look.CompactTabBar = CompactTabBarToggle.IsOn;
         look.NavButtons = NavButtonsToggle.IsOn;
         look.SidebarAtEdge = SidebarAtEdgeToggle.IsOn;
+        look.LoadingLine = LoadingLineToggle.IsOn;
+        look.DarkenPages = DarkenPagesToggle.IsOn;
+        look.FadeScrollbars = FadeScrollbarsToggle.IsOn;
+        look.BookmarksBar = BookmarksBarToggle.IsOn;
+        look.BookmarksBarIconsOnly = BookmarksIconsToggle.IsOn;
+        look.BookmarksBarNewTabOnly = BookmarksNewTabToggle.IsOn;
+        BookmarksIconsToggle.IsEnabled = BookmarksNewTabToggle.IsEnabled = look.BookmarksBar;
         Changed();
         AppearanceChanged?.Invoke();
     }

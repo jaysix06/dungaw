@@ -633,7 +633,8 @@ public sealed partial class MainWindow : Window
         PageTitleText.Text = tab?.Title ?? "";
         BackButton.IsEnabled = tab?.CanGoBack == true;
         ForwardButton.IsEnabled = tab?.CanGoForward == true;
-        LoadingBar.Visibility = tab?.IsLoading == true ? Visibility.Visible : Visibility.Collapsed;
+        LoadingBar.Visibility = tab?.IsLoading == true && LookNow.LoadingLine ? Visibility.Visible : Visibility.Collapsed;
+        ShowBookmarksBar();
         ReloadButton.Content = tab?.IsLoading == true ? "" : ""; // stop : reload
         if (FocusedElement() is not TextBox box || !IsInAddressBox(box))
         {
@@ -753,6 +754,7 @@ public sealed partial class MainWindow : Window
             SidebarColumn.Width = new GridLength(0);
             PageFrame.Margin = new Thickness(0);
             ClipPage();
+            ShowBookmarksBar();
         }
         else
         {
@@ -1381,6 +1383,7 @@ public sealed partial class MainWindow : Window
         BookmarksView.OpenRequested += OpenFromPanel;
         BookmarksView.Dismissed += CloseOverlays;
         _state.Bookmarks.Changed += UpdateStar;
+        _state.Bookmarks.Changed += FillBookmarksBar;
 
         DownloadsView.Dismissed += CloseOverlays;
         // A download that can't resume starts again; the page in front stays put.

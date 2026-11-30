@@ -92,6 +92,19 @@ public sealed class LookPrefs
     /// With the column folded away, the pointer at the window's left edge
     /// brings it out over the page.
     public bool SidebarAtEdge { get; set; } = true;
+    /// A thin line along the page's top while it loads.
+    public bool LoadingLine { get; set; } = true;
+    /// With Dungaw dark, pages that have no dark look of their own are darkened
+    /// too (the engine's own auto dark; from the next start).
+    public bool DarkenPages { get; set; }
+    /// Thin scroll bars over the page that come up as it scrolls and fade
+    /// when it stops (from the next start).
+    public bool FadeScrollbars { get; set; }
+    /// Bookmarks in a row above the page; as icons only (names on hover); only
+    /// on new tabs.
+    public bool BookmarksBar { get; set; }
+    public bool BookmarksBarIconsOnly { get; set; }
+    public bool BookmarksBarNewTabOnly { get; set; }
 
     /// How much of the colour lies on the glass: the most there can be and the
     /// window still reads as glass, down to none.

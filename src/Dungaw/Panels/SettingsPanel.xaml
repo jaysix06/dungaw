@@ -138,6 +138,22 @@
                         <TextBlock Text="The page" Style="{StaticResource SectionHeader}" />
                         <ToggleSwitch x:Name="PageCardToggle" Header="The page as a card, with a little room and round corners"
                                       Toggled="OnLookToggled" />
+                        <ToggleSwitch x:Name="LoadingLineToggle" Header="Loading line along the page's top"
+                                      Toggled="OnLookToggled" />
+                        <ToggleSwitch x:Name="DarkenPagesToggle" Header="Darken pages that stay light, while Dungaw is dark"
+                                      Toggled="OnLookToggled" />
+                        <ToggleSwitch x:Name="FadeScrollbarsToggle" Header="Thin scroll bars that fade when scrolling stops"
+                                      Toggled="OnLookToggled" />
+                        <TextBlock Style="{StaticResource SectionLead}" MaxWidth="560" HorizontalAlignment="Left"
+                                   Text="Darkening and the scroll bars are the page engine's own, which it reads as it starts: they change the next time you open Dungaw." />
+
+                        <TextBlock Text="Bookmarks bar" Style="{StaticResource SectionHeader}" />
+                        <ToggleSwitch x:Name="BookmarksBarToggle" Header="Show the bookmarks bar above the page"
+                                      Toggled="OnLookToggled" />
+                        <ToggleSwitch x:Name="BookmarksIconsToggle" Header="Icons only, the name on hover"
+                                      Toggled="OnLookToggled" />
+                        <ToggleSwitch x:Name="BookmarksNewTabToggle" Header="Only on new tabs"
+                                      Toggled="OnLookToggled" />
                     </StackPanel>
 
                     <!-- Window and glass -->

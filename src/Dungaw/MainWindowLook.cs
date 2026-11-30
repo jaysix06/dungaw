@@ -54,9 +54,10 @@ public sealed partial class MainWindow
         var look = LookNow;
 
         // The page as a card, with room around it and round corners, or edge to edge.
-        PageFrame.Margin = !look.PageCard ? new Thickness(0)
+        _pageMargin = !look.PageCard ? new Thickness(0)
             : top ? new Thickness(8, 4, 8, 8) : folded ? new Thickness(8, 0, 8, 8) : new Thickness(0, 0, 8, 8);
-        PeekOverlay.Margin = PageFrame.Margin;
+        FillBookmarksBar();
+        ShowBookmarksBar();
 
         TopBar.Height = look.CompactTabBar ? 36 : 44;
         TopBar.Padding = look.CompactTabBar ? new Thickness(8, 0, 8, 0) : new Thickness(8, 4, 8, 0);
