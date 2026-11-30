@@ -52,6 +52,21 @@ public class CommandTests
     }
 
     [Fact]
+    public void Old_sessions_move_into_a_first_space()
+    {
+        var old = new Dungaw.Store.SessionState
+        {
+            Tabs = [new() { Url = "https://a.test" }, new() { Url = "https://b.test", Pinned = true }],
+            SelectedIndex = 1,
+        };
+        var space = Assert.Single(old.SpacesOrMigrated());
+        Assert.Equal("Home", space.Name);
+        Assert.Equal(2, space.Tabs.Count);
+        Assert.Equal(1, space.SelectedIndex);
+        Assert.Single(new Dungaw.Store.SessionState().SpacesOrMigrated());
+    }
+
+    [Fact]
     public void Overrides_replace_defaults_and_conflicts_are_found()
     {
         var overrides = new Dictionary<string, List<string>> { ["hide"] = ["Ctrl+K"] };

@@ -13,6 +13,8 @@ public sealed record Shortcut(bool Ctrl, bool Shift, bool Alt, string Key)
         ["Space"] = (0x20, "Space"), ["Left"] = (0x25, "ArrowLeft"), ["Up"] = (0x26, "ArrowUp"),
         ["Right"] = (0x27, "ArrowRight"), ["Down"] = (0x28, "ArrowDown"),
         ["Delete"] = (0x2E, "Delete"), ["Backspace"] = (0x08, "Backspace"),
+        ["PageUp"] = (0x21, "PageUp"), ["PageDown"] = (0x22, "PageDown"),
+        ["Home"] = (0x24, "Home"), ["End"] = (0x23, "End"),
         [","] = (0xBC, "Comma"), ["."] = (0xBE, "Period"), ["/"] = (0xBF, "Slash"),
         [";"] = (0xBA, "Semicolon"), ["["] = (0xDB, "BracketLeft"), ["]"] = (0xDD, "BracketRight"),
         ["-"] = (0xBD, "Minus"), ["="] = (0xBB, "Equal"), ["`"] = (0xC0, "Backquote"),

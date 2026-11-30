@@ -28,6 +28,11 @@ Pages are drawn by **WebView2**, the Microsoft Edge engine that's already part o
 - **Hide anything, for good** (Ctrl+Shift+H). Point at a cookie banner, a newsletter pop-up or a rail of "related" links and click: it's gone, and still gone on that site next time, before the page draws. ↑/↓ pick a bigger or smaller element. Ctrl+Shift+U lists what's hidden on the site, with Unhide.
 - **Reading mode** (Ctrl+Alt+R) shows the article alone, with text size, font and width you choose. It uses Mozilla's Readability.
 - **Video that follows you** (Ctrl+Shift+P): the page's video floats in a small window above everything, including other apps.
+- **Spaces.** Separate sets of tabs and pins (Home, Work...), each with its own icon and colour, at the foot of the sidebar. Alt+1 to Alt+9 jumps to one; Ctrl+Alt+PageUp/PageDown steps through them. Each comes back as you left it.
+- **Two pages side by side.** Ctrl+Alt+\ splits the page with a new tab beside it, or drag a tab from the side onto the page. Drag the divider to resize; the outlined half has the keyboard, and Ctrl+Alt+←/→ switches halves. Pairs and widths come back after a restart. Right-click a tab to separate them.
+- **Peek.** Shift+click a link to preview it over the page. Esc puts it away; Open as tab (Ctrl+Enter) keeps it.
+- **Bookmarks** (Ctrl+D, or the star in the address field), searchable with Ctrl+Shift+O, in folders. They come up first in the address field's suggestions.
+- **Downloads** in Dungaw's own panel (Ctrl+J): progress, open, show in folder, cancel, retry. A tab opened just for a download closes by itself and the download carries on.
 - **Light, dark, or the same as Windows**, for the window and the pages.
 - **History** (Ctrl+Y), searchable, with a way to remove entries or clear it all.
 - **Passwords and form entries** are saved by the engine, encrypted for your Windows account, but never for private tabs.
@@ -61,10 +66,12 @@ History, open tabs, settings, site icons and the downloaded lists are small file
 | | |
 |---|---|
 | Ctrl+L address · Ctrl+K switch tab · Ctrl+T new tab · Ctrl+W close · Ctrl+Shift+T reopen | Alt+Left / Alt+Right back, forward · Ctrl+Tab / Ctrl+Shift+Tab next, previous tab · Ctrl+1 to Ctrl+8 jump · Ctrl+9 last tab |
-| Ctrl+Shift+N private tab · Ctrl+D duplicate · Ctrl+Shift+C copy address | Ctrl+Shift+S tabs on the left or along the top · Ctrl+S fold the sidebar away |
+| Ctrl+Shift+N private tab · Ctrl+Shift+D duplicate · Ctrl+Shift+C copy address | Ctrl+Shift+S tabs on the left or along the top · Ctrl+S fold the sidebar away |
 | Ctrl+Y / Ctrl+H history · Ctrl+, settings · Ctrl+F find · Ctrl+R / F5 reload | Esc puts away whatever is open · middle-click a tab to close it |
 | Ctrl+Alt+R / Ctrl+Shift+R reading mode · Ctrl+Shift+P float the video | Ctrl+Shift+H hide something · Ctrl+Shift+U what's hidden here |
 | Ctrl+Shift+V paste and go · Ctrl+F5 / Shift+F5 reload from origin | Ctrl+[ / Ctrl+] back, forward |
+| Ctrl+D bookmark · Ctrl+Shift+O bookmarks · Ctrl+J downloads | Alt+1 to Alt+9 spaces · Ctrl+Alt+PageUp/PageDown previous, next space |
+| Ctrl+Alt+\ split · Ctrl+Alt+←/→ other half · Ctrl+Alt+Shift+U separate | Shift+click a link to peek · Ctrl+Enter keep it as a tab |
 
 Ctrl+W on a pinned tab unpins it first, so a pin is never lost by accident.
 

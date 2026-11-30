@@ -88,6 +88,19 @@ public sealed class Tab : INotifyPropertyChanged
     /// Requests the blocker stopped on the page now showing.
     public int BlockedCount { get => _blocked; set => Set(ref _blocked, value); }
 
+    Tab? _partner;
+    /// The other half of a split view, or null.
+    public Tab? Partner
+    {
+        get => _partner;
+        set { if (Set(ref _partner, value)) Notify(nameof(IsSplit)); }
+    }
+    public bool IsSplit => _partner is not null;
+    /// The left (true) or right half of its split.
+    public bool IsSplitLeft { get; set; }
+    /// The left pane's share of the width, kept the same on both tabs of a pair.
+    public double SplitRatio { get; set; } = 0.5;
+
     /// Whether it has a page view yet (it was selected at least once).
     public bool HasView { get; internal set; }
 

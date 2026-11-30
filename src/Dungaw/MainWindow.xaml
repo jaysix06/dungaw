@@ -47,6 +47,8 @@
                     <Grid.ContextFlyout>
                         <MenuFlyout>
                             <MenuFlyoutItem Text="Pin" Click="OnPinClick" />
+                            <MenuFlyoutItem Text="Split with the tab in front" Click="OnSplitWithClick" />
+                            <MenuFlyoutItem Text="Separate split" Click="OnSeparateClick" />
                             <MenuFlyoutItem Text="Duplicate" Click="OnDuplicateClick" />
                             <MenuFlyoutItem Text="Copy address" Click="OnCopyAddressClick" />
                             <MenuFlyoutSeparator />
@@ -65,6 +67,10 @@
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                         <FontIcon Glyph="&#xE72E;" FontSize="11" Foreground="{ThemeResource PrivateBrush}"
                                   Visibility="{x:Bind IsPrivate}" />
+                        <!-- Half of a split view. -->
+                        <TextBlock Text="&#x25EB;" FontFamily="Segoe UI Symbol" FontSize="12"
+                                   Foreground="{ThemeResource ShieldBrush}" VerticalAlignment="Center"
+                                   Visibility="{x:Bind IsSplit, Mode=OneWay}" />
                         <TextBlock Text="{x:Bind DisplayTitle, Mode=OneWay}" TextTrimming="CharacterEllipsis"
                                    MaxLines="1" FontSize="13" />
                     </StackPanel>
@@ -207,9 +213,13 @@
                 </GridView.ItemContainerStyle>
             </GridView>
 
+            <!-- The space's name, when there's more than one. -->
+            <TextBlock x:Name="SpaceNameText" Grid.Row="3" FontSize="11" FontWeight="SemiBold" Margin="6,0,0,0"
+                       VerticalAlignment="Top" Foreground="{ThemeResource MutedTextBrush}" Visibility="Collapsed" />
             <ListView x:Name="TabsView" Grid.Row="3" SelectionMode="Single"
                       SelectionChanged="OnTabSelectionChanged" ItemTemplate="{StaticResource TabTemplate}"
                       CanReorderItems="True" AllowDrop="True" DragItemsCompleted="OnTabsReordered"
+                      CanDragItems="True" DragItemsStarting="OnTabDragStarting"
                       Padding="0">
                 <ListView.ItemContainerStyle>
                     <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
@@ -220,7 +230,28 @@
                 </ListView.ItemContainerStyle>
             </ListView>
 
-            <Grid Grid.Row="4">
+            <StackPanel Grid.Row="4" Spacing="4">
+            <!-- Spaces: one button each (Alt+1 to Alt+9), the active one in its colour; + adds one. -->
+            <StackPanel x:Name="SpacesStrip" Orientation="Horizontal" Spacing="2" Padding="2,0">
+                <ItemsControl x:Name="SpacesView">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="2" /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="tabs:Space">
+                            <Button Style="{StaticResource QuietButton}" Width="28" Height="28"
+                                    Content="{x:Bind Icon, Mode=OneWay}" FontSize="13"
+                                    Foreground="{x:Bind IconBrush, Mode=OneWay}"
+                                    Background="{x:Bind BackBrush, Mode=OneWay}"
+                                    ToolTipService.ToolTip="{x:Bind Name, Mode=OneWay}"
+                                    Click="OnSpaceClick" RightTapped="OnSpaceRightTapped" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Button Style="{StaticResource QuietButton}" Width="28" Height="28" Content="&#xE710;"
+                        FontSize="11" Click="OnNewSpaceClick" ToolTipService.ToolTip="New space (Ctrl+Alt+Shift+N)" />
+            </StackPanel>
+            <Grid>
                 <Button x:Name="NewTabButton" Style="{StaticResource QuietButton}" Width="Auto"
                         Padding="8,0" HorizontalAlignment="Left" Click="OnNewTabClick"
                         ToolTipService.ToolTip="New tab (Ctrl+T)">
@@ -251,6 +282,7 @@
                     </Grid>
                 </StackPanel>
             </Grid>
+            </StackPanel>
         </Grid>
 
         <!-- Above the page: where the window is dragged from, and the page's title. -->
@@ -262,6 +294,7 @@
 
         <!-- The page, and nothing else. -->
         <Grid x:Name="PageFrame" Grid.Column="1" Grid.Row="1" Margin="0,0,8,8"
+              AllowDrop="True" DragOver="OnPageDragOver" Drop="OnPageDrop"
               CornerRadius="{StaticResource PageCorner}" Background="{ThemeResource PageSurfaceBrush}"
               BorderBrush="{ThemeResource PageBorderBrush}" BorderThickness="1">
             <Grid x:Name="PageHost" />
@@ -272,6 +305,33 @@
                     HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,18"
                     Visibility="Collapsed" IsHitTestVisible="False">
                 <TextBlock x:Name="NoticeText" FontSize="13" TextWrapping="Wrap" MaxWidth="520" />
+            </Border>
+        </Grid>
+
+        <!-- Peek: a link previewed over the page (Alt+click); Esc closes, Open as tab keeps it. -->
+        <Grid x:Name="PeekOverlay" Grid.Column="1" Grid.Row="1" Margin="0,0,8,8" Visibility="Collapsed"
+              Background="{ThemeResource ScrimBrush}" Tapped="OnPeekBackgroundTapped" KeyDown="OnPeekKeyDown">
+            <Border x:Name="PeekCard" Style="{StaticResource PanelBorder}" Margin="36,24" Tapped="OnPeekCardTapped">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Grid Padding="12,6,6,6" ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="PeekUrlText" VerticalAlignment="Center" FontSize="12"
+                                   TextTrimming="CharacterEllipsis" Foreground="{ThemeResource MutedTextBrush}" />
+                        <Button Grid.Column="1" Content="Open as tab" Click="OnPeekOpenClick"
+                                ToolTipService.ToolTip="Open as tab (Ctrl+Enter)" />
+                        <Button Grid.Column="2" Style="{StaticResource QuietButton}" Content="&#xE711;"
+                                Click="OnPeekCloseClick" ToolTipService.ToolTip="Close (Esc)" />
+                    </Grid>
+                    <Grid x:Name="PeekHost" Grid.Row="1" CornerRadius="0,0,10,10" />
+                </Grid>
             </Border>
         </Grid>
 

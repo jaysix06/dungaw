@@ -38,6 +38,114 @@ public sealed class Pages
         _state = state;
         _shield = shield;
         _shield.Updated += OnRulesUpdated;
+        SetUpSplit();
+    }
+
+    // ------------------------------------------------------------ split view
+
+    readonly Border _divider = new()
+    {
+        Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent),
+        Visibility = Visibility.Collapsed,
+    };
+    readonly Border _outline = new()
+    {
+        BorderThickness = new Thickness(2),
+        CornerRadius = new CornerRadius(6),
+        IsHitTestVisible = false,
+        Visibility = Visibility.Collapsed,
+    };
+    Tab? _shown;
+    bool _dragging;
+
+    /// The user clicked into the other half of a split: it becomes the tab in front.
+    public event Action<Tab>? PaneFocused;
+    /// The divider was dragged: the left pane's new share of the width.
+    public event Action<Tab, double>? SplitRatioChanged;
+
+    void SetUpSplit()
+    {
+        _host.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        _host.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0) });
+        _host.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0) });
+        Grid.SetColumn(_divider, 1);
+        _outline.BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["ShieldBrush"];
+        Canvas.SetZIndex(_outline, 10);
+        Canvas.SetZIndex(_divider, 11);
+        _host.Children.Add(_divider);
+        _host.Children.Add(_outline);
+        // A line down the middle of the gap, and the resize pointer over it.
+        _divider.Child = new Border
+        {
+            Width = 2, CornerRadius = new CornerRadius(1), Margin = new Thickness(0, 40, 0, 40),
+            Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["PageBorderBrush"],
+        };
+        _divider.PointerEntered += (_, _) => SetCursor(true);
+        _divider.PointerExited += (_, _) => { if (!_dragging) SetCursor(false); };
+        _divider.PointerPressed += (s, e) => { _dragging = true; _divider.CapturePointer(e.Pointer); e.Handled = true; };
+        _divider.PointerMoved += (s, e) =>
+        {
+            if (!_dragging || _shown?.Partner is null || _host.ActualWidth <= 0) return;
+            var x = e.GetCurrentPoint(_host).Position.X;
+            ApplyRatio(Math.Clamp(x / _host.ActualWidth, 0.2, 0.8));
+        };
+        _divider.PointerReleased += (s, e) =>
+        {
+            if (!_dragging) return;
+            _dragging = false;
+            _divider.ReleasePointerCapture(e.Pointer);
+            SetCursor(false);
+            if (_shown is { Partner: { } p } t)
+            {
+                var left = t.IsSplitLeft ? t : p;
+                SplitRatioChanged?.Invoke(left, ColumnRatio());
+            }
+        };
+    }
+
+    void SetCursor(bool resize) =>
+        typeof(UIElement).GetProperty("ProtectedCursor", System.Reflection.BindingFlags.Instance
+            | System.Reflection.BindingFlags.NonPublic)?.SetValue(_divider,
+            resize ? Microsoft.UI.Input.InputSystemCursor.Create(Microsoft.UI.Input.InputSystemCursorShape.SizeWestEast) : null);
+
+    double ColumnRatio()
+    {
+        double a = _host.ColumnDefinitions[0].Width.Value, b = _host.ColumnDefinitions[2].Width.Value;
+        return a + b > 0 ? a / (a + b) : 0.5;
+    }
+
+    void ApplyRatio(double ratio)
+    {
+        _host.ColumnDefinitions[0].Width = new GridLength(ratio, GridUnitType.Star);
+        _host.ColumnDefinitions[1].Width = new GridLength(8);
+        _host.ColumnDefinitions[2].Width = new GridLength(1 - ratio, GridUnitType.Star);
+    }
+
+    /// Lays the page area out for tab: alone across the whole width, or beside
+    /// its partner with the divider between and an outline on the one in front.
+    void Arrange(Tab? tab)
+    {
+        _shown = tab;
+        var partner = tab?.Partner;
+        foreach (var (t, v) in _views)
+        {
+            bool visible = t == tab || (partner is not null && t == partner);
+            v.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            if (!visible) continue;
+            if (partner is null) { Grid.SetColumn(v, 0); Grid.SetColumnSpan(v, 3); }
+            else { Grid.SetColumn(v, t.IsSplitLeft ? 0 : 2); Grid.SetColumnSpan(v, 1); }
+        }
+        if (tab is null || partner is null)
+        {
+            _host.ColumnDefinitions[0].Width = new GridLength(1, GridUnitType.Star);
+            _host.ColumnDefinitions[1].Width = new GridLength(0);
+            _host.ColumnDefinitions[2].Width = new GridLength(0);
+            _divider.Visibility = _outline.Visibility = Visibility.Collapsed;
+            return;
+        }
+        ApplyRatio(tab.SplitRatio);
+        _divider.Visibility = _outline.Visibility = Visibility.Visible;
+        Grid.SetColumn(_outline, tab.IsSplitLeft ? 0 : 2);
     }
 
     Task<CoreWebView2Environment> EnvironmentAsync() =>
@@ -51,11 +159,16 @@ public sealed class Pages
     /// this is the first time.
     public async Task ShowAsync(Tab? tab)
     {
-        foreach (var (t, v) in _views) v.Visibility = t == tab ? Visibility.Visible : Visibility.Collapsed;
-        if (tab is null || tab.Url.Length == 0) return;
-        var view = await EnsureAsync(tab, navigate: true);
-        if (_views.ContainsKey(tab) && tab.IsSelected) view.Visibility = Visibility.Visible;
+        Arrange(tab);
+        if (tab is null) return;
+        var partner = tab.Partner;
+        if (partner is not null && partner.Url.Length > 0) await EnsureAsync(partner, navigate: true);
+        if (tab.Url.Length > 0) await EnsureAsync(tab, navigate: true);
+        if (_shown == tab) Arrange(tab);
     }
+
+    /// Lays out again (after a split is made or ended while its tab is in front).
+    public void Rearrange() => Arrange(_shown);
 
     public async Task NavigateAsync(Tab tab, string url)
     {
@@ -63,7 +176,7 @@ public sealed class Pages
         tab.Url = url;
         var view = await EnsureAsync(tab, navigate: true);
         if (!fresh) view.CoreWebView2.Navigate(url);
-        if (tab.IsSelected) view.Visibility = Visibility.Visible;
+        if (_shown is not null) Arrange(_shown);
     }
 
     public void Focus(Tab tab) => ViewOf(tab)?.Focus(FocusState.Programmatic);
@@ -99,18 +212,15 @@ public sealed class Pages
     {
         try
         {
-            var environment = await EnvironmentAsync();
             // Made visible from the start when its tab is in front: a WebView2
             // created collapsed can stay blank after it is shown.
-            var view = new WebView2 { Visibility = tab.IsSelected ? Visibility.Visible : Visibility.Collapsed };
-            if (tab.IsSelected)
-                foreach (var other in _views.Values) other.Visibility = Visibility.Collapsed;
-            _host.Children.Add(view);
-            var options = environment.CreateCoreWebView2ControllerOptions();
-            options.ProfileName = tab.ProfileName;
-            options.IsInPrivateModeEnabled = tab.IsPrivate;
-            await view.EnsureCoreWebView2Async(environment, options);
-            await ConfigureAsync(tab, view.CoreWebView2, environment);
+            bool onScreen = tab == _shown || (_shown is not null && tab == _shown.Partner);
+            var view = await BuildViewAsync(tab, _host, onScreen);
+            // Clicking into the other half of a split brings its tab to the front.
+            view.GotFocus += (_, _) =>
+            {
+                if (_shown is not null && tab != _shown && tab == _shown.Partner) PaneFocused?.Invoke(tab);
+            };
             _views[tab] = view;
             tab.HasView = true;
             if (navigate && tab.Url.Length > 0) view.CoreWebView2.Navigate(tab.Url);
@@ -121,6 +231,80 @@ public sealed class Pages
             _creating.Remove(tab);
         }
     }
+
+    /// A configured page view for tab (blocker, shortcuts, events) in parent.
+    async Task<WebView2> BuildViewAsync(Tab tab, Panel parent, bool visible)
+    {
+        var environment = await EnvironmentAsync();
+        var view = new WebView2 { Visibility = visible ? Visibility.Visible : Visibility.Collapsed };
+        parent.Children.Add(view);
+        var options = environment.CreateCoreWebView2ControllerOptions();
+        options.ProfileName = tab.ProfileName;
+        options.IsInPrivateModeEnabled = tab.IsPrivate;
+        await view.EnsureCoreWebView2Async(environment, options);
+        await ConfigureAsync(tab, view.CoreWebView2, environment);
+        return view;
+    }
+
+    // ------------------------------------------------------------ peek
+
+    WebView2? _peekView;
+    Tab? _peekTab;
+    string? _peekScriptId;
+
+    /// Alt+click on a link: the address to preview.
+    public event Action<Tab, string>? PeekRequested;
+
+    /// Shows url in a page view inside host (the peek overlay), with the opener's
+    /// profile, so a private tab's peek stays private.
+    public async Task<Tab> PeekAsync(Tab opener, Panel host, string url)
+    {
+        ClosePeek();
+        var tab = new Tab(url, "", false, opener.IsPrivate, opener.ProfileName);
+        _peekTab = tab;
+        var view = await BuildViewAsync(tab, host, visible: true);
+        if (_peekTab != tab) { host.Children.Remove(view); view.Close(); return tab; }
+        _peekView = view;
+        // Esc closes the peek and Ctrl+Enter keeps it as a tab, even while the page has the keyboard.
+        _peekScriptId = await view.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync($$"""
+            (() => {
+              if (window.top !== window || !window.chrome || !chrome.webview) return;
+              const n = '{{_nonce}}';
+              const editing = el => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+              addEventListener('keydown', e => {
+                let key = null;
+                if (e.key === 'Escape' && !editing(document.activeElement)) key = 'peekclose';
+                else if (e.key === 'Enter' && (e.ctrlKey || e.altKey)) key = 'peekopen';
+                if (!key) return;
+                e.preventDefault(); e.stopImmediatePropagation();
+                chrome.webview.postMessage({ dungaw: n, key });
+              }, true);
+            })();
+            """);
+        // The keyboard moves to the peek once its page is there, so Esc closes it
+        // (the click that opened it left focus in the page behind).
+        void Focused(CoreWebView2 sender, CoreWebView2NavigationCompletedEventArgs e)
+        {
+            sender.NavigationCompleted -= Focused;
+            if (_peekView == view) view.Focus(FocusState.Programmatic);
+        }
+        view.CoreWebView2.NavigationCompleted += Focused;
+        view.CoreWebView2.Navigate(url);
+        view.Focus(FocusState.Programmatic);
+        return tab;
+    }
+
+    public void ClosePeek()
+    {
+        _peekTab = null;
+        if (_peekView is null) return;
+        (_peekView.Parent as Panel)?.Children.Remove(_peekView);
+        _peekView.Close();
+        _peekView = null;
+        _peekScriptId = null;
+    }
+
+    public string? PeekUrl => _peekView?.CoreWebView2?.Source;
 
     async Task ConfigureAsync(Tab tab, CoreWebView2 core, CoreWebView2Environment environment)
     {
@@ -236,7 +420,7 @@ public sealed class Pages
             var view = await EnsureAsync(popup, navigate: false);
             e.NewWindow = view.CoreWebView2;
             e.Handled = true;
-            if (popup.IsSelected) view.Visibility = Visibility.Visible;
+            Arrange(_shown);
         }
         finally
         {
@@ -257,6 +441,15 @@ public sealed class Pages
             if (shortcut.TakenFromPages)
                 keys[shortcut.PageId] = new { id = command.Id, t = command.TypingKeys };
         var json = JsonSerializer.Serialize(keys);
+        var peek = _state.Settings.PeekModifier;
+        // Alt never reaches pages in WinUI's WebView2 (an earlier build saved it): use Shift.
+        if (peek.Contains("Alt", StringComparison.OrdinalIgnoreCase)) peek = "Shift";
+        var peekMods = JsonSerializer.Serialize(new
+        {
+            c = peek.Contains("Ctrl", StringComparison.OrdinalIgnoreCase),
+            s = peek.Contains("Shift", StringComparison.OrdinalIgnoreCase),
+            a = peek.Contains("Alt", StringComparison.OrdinalIgnoreCase),
+        });
         return $$"""
             (() => {
               if (window.top !== window || !window.chrome || !chrome.webview) return;
@@ -274,6 +467,18 @@ public sealed class Pages
                 e.preventDefault();
                 e.stopImmediatePropagation();
                 post({ dungaw: n, key: k.id });
+              }, true);
+              // Peek: the chosen modifier + click on a link previews it over the page.
+              const peekMods = {{peekMods}};
+              addEventListener('click', e => {
+                if ({{(Environment.GetEnvironmentVariable("DUNGAW_DEBUG") is { Length: > 0 } ? "true" : "false")}})
+                  post({ dungaw: n, debug: 'click button=' + e.button + ' alt=' + e.altKey + ' ctrl=' + e.ctrlKey + ' shift=' + e.shiftKey });
+                if (e.button !== 0 || e.ctrlKey !== peekMods.c || e.shiftKey !== peekMods.s || e.altKey !== peekMods.a) return;
+                const a = e.target instanceof Element && e.target.closest('a[href]');
+                if (!a || !/^https?:/i.test(a.href)) return;
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                post({ dungaw: n, peek: a.href });
               }, true);
               const check = () => { if (document.__dungawSite !== location.hostname) post({ dungaw: n, css: location.href }); };
               if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', check, { once: true });
@@ -313,6 +518,12 @@ public sealed class Pages
             {
                 if (root.TryGetProperty("key", out var key) && key.GetString() is { } id)
                     Command?.Invoke(tab, id);
+                else if (root.TryGetProperty("debug", out var debug))
+                    try { File.AppendAllText(AppInfo.PathFor("debug.log"), $"{DateTime.Now:T} {debug.GetString()}\n"); } catch (IOException) { }
+                else if (root.TryGetProperty("peek", out var peek) && peek.GetString() is { } link
+                         && (link.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+                             || link.StartsWith("http://", StringComparison.OrdinalIgnoreCase)))
+                    PeekRequested?.Invoke(tab, link);
                 else if (root.TryGetProperty("css", out var css) && css.GetString() is { } url)
                     // The page's own rules missed it (it loaded before they were in place).
                     _ = core.ExecuteScriptAsync(_shield.PageScript(url, tab.Exemption));

@@ -201,39 +201,305 @@ public sealed partial class MainWindow : Window
             _tabs.Add(new Tab("", "", false, opener.IsPrivate, opener.ProfileName), after: opener, select: select);
         _pages.FullScreenChanged += SetFullScreen;
         _pages.HidePicked += OnHidePicked;
+        _pages.PaneFocused += tab => _tabs.Select(tab);
+        _pages.PeekRequested += (opener, url) => Run(Peek(opener, url));
+        _pages.SplitRatioChanged += (left, ratio) =>
+        {
+            left.SplitRatio = ratio;
+            if (left.Partner is { } p) p.SplitRatio = ratio;
+            _state.SessionChanged();
+        };
         _pages.ReaderPrefsChanged += prefs => { _state.Settings.Reader = prefs; _state.SettingsChanged(); };
     }
 
+    // ================================================================ spaces
+
+    readonly System.Collections.ObjectModel.ObservableCollection<Space> _spaces = [];
+    Space _space = new();
+
     void RestoreSession(IReadOnlyList<string> startUrls)
     {
-        foreach (var saved in _state.Session.Tabs)
+        foreach (var saved in _state.Session.SpacesOrMigrated())
         {
-            if (string.IsNullOrEmpty(saved.Url)) continue;
-            var tab = new Tab(saved.Url, saved.Title, saved.Pinned)
-            {
-                Icon = IconCache.Load(Domains.HostOf(saved.Url)),
-            };
-            _tabs.Add(tab, select: false);
+            var space = new Space { Id = saved.Id, Name = saved.Name, Icon = saved.Icon, Accent = saved.Accent };
+            var tabs = saved.Tabs.Where(t => !string.IsNullOrEmpty(t.Url))
+                .Select(t => new Tab(t.Url, t.Title, t.Pinned) { Icon = IconCache.Load(Domains.HostOf(t.Url)) })
+                .ToList();
+            space.Pinned = tabs.Where(t => t.IsPinned).ToList();
+            space.Normal = tabs.Where(t => !t.IsPinned).ToList();
+            var all = space.All.ToList();
+            space.Selected = all.Count > 0 ? all[Math.Clamp(saved.SelectedIndex, 0, all.Count - 1)] : null;
+            foreach (var split in saved.Splits)
+                if (split.Left >= 0 && split.Left < all.Count && split.Right >= 0 && split.Right < all.Count)
+                    PairTabs(all[split.Left], all[split.Right], split.Ratio);
+            _spaces.Add(space);
         }
+        _space = _spaces.FirstOrDefault(s => s.Id == _state.Session.ActiveSpace) ?? _spaces[0];
+        _space.IsActive = true;
+        SpacesView.ItemsSource = _spaces;
+        _tabs.Load(_space.Pinned, _space.Normal, _space.Selected);
         foreach (var url in startUrls) _tabs.Add(new Tab(url));
-
-        if (startUrls.Count == 0 && _tabs.Count > 0)
-            _tabs.SelectIndex(_state.Session.SelectedIndex);
         if (_tabs.Count == 0) NewTab();
+        UpdateSpaceName();
+    }
+
+    /// Two tabs of a saved space, paired again (TabList.Split, for tabs not yet loaded).
+    static void PairTabs(Tab left, Tab right, double ratio)
+    {
+        if (left == right || left.IsSplit || right.IsSplit) return;
+        left.Partner = right; right.Partner = left;
+        left.IsSplitLeft = true; right.IsSplitLeft = false;
+        left.SplitRatio = right.SplitRatio = Math.Clamp(ratio, 0.2, 0.8);
     }
 
     SessionState CaptureSession()
     {
-        var all = _tabs.All.Where(t => !t.IsPrivate && t.Url.Length > 0).ToList();
+        var spaces = new List<SavedSpace>();
+        foreach (var space in _spaces)
+        {
+            var (pinned, normal, selected) = space == _space ? _tabs.Snapshot() : (space.Pinned, space.Normal, space.Selected);
+            var all = pinned.Concat(normal).Where(t => !t.IsPrivate && t.Url.Length > 0).ToList();
+            var splits = all.Where(t => t.IsSplit && t.IsSplitLeft && all.Contains(t.Partner!))
+                .Select(t => new SavedSplit { Left = all.IndexOf(t), Right = all.IndexOf(t.Partner!), Ratio = t.SplitRatio })
+                .ToList();
+            spaces.Add(new SavedSpace
+            {
+                Id = space.Id, Name = space.Name, Icon = space.Icon, Accent = space.Accent,
+                Tabs = all.Select(t => new SavedTab { Url = t.Url, Title = t.Title, Pinned = t.IsPinned }).ToList(),
+                SelectedIndex = selected is not null ? Math.Max(0, all.IndexOf(selected)) : 0,
+                Splits = splits,
+            });
+        }
+        // Also the old single row (the space in front), so an older copy of Dungaw
+        // sharing this folder still finds its tabs.
+        var active = spaces.First(s => s.Id == _space.Id);
         return new SessionState
         {
-            Tabs = all.Select(t => new SavedTab { Url = t.Url, Title = t.Title, Pinned = t.IsPinned }).ToList(),
-            SelectedIndex = _tabs.Selected is { } s ? Math.Max(0, all.IndexOf(s)) : 0,
+            Spaces = spaces, ActiveSpace = _space.Id,
+            Tabs = active.Tabs, SelectedIndex = active.SelectedIndex,
         };
+    }
+
+    void SwitchSpace(Space target)
+    {
+        if (target == _space) return;
+        CloseOverlays();
+        (_space.Pinned, _space.Normal, _space.Selected) = _tabs.Snapshot();
+        _space.IsActive = false;
+        _space = target;
+        _space.IsActive = true;
+        _tabs.Load(_space.Pinned, _space.Normal, _space.Selected);
+        if (_tabs.Count == 0) NewTab();
+        UpdateSpaceName();
+        ShowNotice(_space.Name);
+    }
+
+    void SwitchSpaceBy(int step)
+    {
+        if (_spaces.Count < 2) return;
+        int i = _spaces.IndexOf(_space);
+        SwitchSpace(_spaces[((i + step) % _spaces.Count + _spaces.Count) % _spaces.Count]);
+    }
+
+    void NewSpace()
+    {
+        int n = _spaces.Count;
+        var space = new Space
+        {
+            Name = "Space " + (n + 1),
+            Icon = SpaceLook.Icons[n % SpaceLook.Icons.Length],
+            Accent = SpaceLook.Accents[n % SpaceLook.Accents.Length],
+        };
+        _spaces.Add(space);
+        SwitchSpace(space);
+        _state.SessionChanged();
+        EditSpace(space, null);
+    }
+
+    void UpdateSpaceName()
+    {
+        bool many = _spaces.Count > 1;
+        SpaceNameText.Text = _space.Name;
+        SpaceNameText.Visibility = many ? Visibility.Visible : Visibility.Collapsed;
+        TabsView.Margin = new Thickness(0, many ? 18 : 0, 0, 0);
+    }
+
+    void OnSpaceClick(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is Space s) SwitchSpace(s);
+    }
+
+    void OnNewSpaceClick(object sender, RoutedEventArgs e) => NewSpace();
+
+    void OnSpaceRightTapped(object sender, RightTappedRoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement element || element.DataContext is not Space space) return;
+        var menu = new MenuFlyout();
+        var edit = new MenuFlyoutItem { Text = "Name, icon and colour…" };
+        edit.Click += (_, _) => EditSpace(space, element);
+        menu.Items.Add(edit);
+        if (_spaces.Count > 1)
+        {
+            var delete = new MenuFlyoutItem { Text = "Delete space (closes its tabs)" };
+            delete.Click += (_, _) => DeleteSpace(space);
+            menu.Items.Add(delete);
+        }
+        menu.ShowAt(element, e.GetPosition(element));
+        e.Handled = true;
+    }
+
+    /// A flyout to name a space and pick its icon and colour.
+    void EditSpace(Space space, FrameworkElement? anchor)
+    {
+        var name = new TextBox { Header = "Name", Text = space.Name, Width = 250 };
+        name.TextChanged += (_, _) =>
+        {
+            if (name.Text.Trim().Length == 0) return;
+            space.Name = name.Text.Trim();
+            UpdateSpaceName();
+            _state.SessionChanged();
+        };
+        var icons = new GridView { SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true, MaxWidth = 260 };
+        foreach (var glyph in SpaceLook.Icons)
+            icons.Items.Add(new FontIcon { Glyph = glyph, FontSize = 16, Width = 30, Height = 30 });
+        icons.ItemClick += (_, a) =>
+        {
+            space.Icon = ((FontIcon)a.ClickedItem).Glyph;
+            _state.SessionChanged();
+        };
+        var colours = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        foreach (var hex in SpaceLook.Accents)
+        {
+            var swatch = new Button
+            {
+                Width = 24, Height = 24, CornerRadius = new CornerRadius(12), Padding = new Thickness(0),
+                Background = new SolidColorBrush(Space.ColorOf(hex)), BorderThickness = new Thickness(0),
+            };
+            swatch.Click += (_, _) => { space.Accent = hex; _state.SessionChanged(); };
+            colours.Children.Add(swatch);
+        }
+        var panel = new StackPanel
+        {
+            Spacing = 10,
+            Children = { name, new TextBlock { Text = "Icon" }, icons, new TextBlock { Text = "Colour" }, colours },
+        };
+        var flyout = new Flyout { Content = panel };
+        flyout.Opened += (_, _) => { name.Focus(FocusState.Programmatic); name.SelectAll(); };
+        flyout.ShowAt(anchor ?? (FrameworkElement)SpacesStrip);
+    }
+
+    void DeleteSpace(Space space)
+    {
+        if (_spaces.Count < 2) return;
+        if (space == _space) SwitchSpaceBy(1);
+        foreach (var tab in space.All) _pages.Remove(tab);
+        _spaces.Remove(space);
+        UpdateSpaceName();
+        _state.SessionChanged();
+    }
+
+    // ================================================================ split view
+
+    void SplitWithNewTab()
+    {
+        if (_tabs.Selected is not { } current || current.IsPinned) return;
+        var fresh = _tabs.Add(new Tab("", isPrivate: current.IsPrivate,
+            profileName: current.IsPrivate ? current.ProfileName : null), after: current, select: false);
+        _tabs.Split(current, fresh);
+        _tabs.Select(fresh);
+    }
+
+    void SplitWith(Tab other)
+    {
+        if (_tabs.Selected is not { } current || current == other || current.IsPinned || other.IsPinned) return;
+        _tabs.Split(current, other);
+        _pages.Rearrange();
+        Run(_pages.ShowAsync(current));
+    }
+
+    void Unsplit(Tab tab)
+    {
+        _tabs.Unsplit(tab);
+        Run(_pages.ShowAsync(_tabs.Selected));
+    }
+
+    // ================================================================ peek
+
+    Tab? _peekOpener;
+
+    async Task Peek(Tab opener, string url)
+    {
+        CloseOverlays();
+        _peekOpener = opener;
+        PeekUrlText.Text = Omnibox.Display(url);
+        PeekOverlay.Visibility = Visibility.Visible;
+        await _pages.PeekAsync(opener, PeekHost, url);
+    }
+
+    void ClosePeek()
+    {
+        if (PeekOverlay.Visibility != Visibility.Visible) return;
+        _pages.ClosePeek();
+        PeekOverlay.Visibility = Visibility.Collapsed;
+        if (_tabs.Selected is { Url.Length: > 0 } t) _pages.Focus(t);
+    }
+
+    /// Keeps the peeked page: a new tab after the one it came from.
+    void OpenPeekAsTab()
+    {
+        var url = _pages.PeekUrl ?? PeekUrlText.Text;
+        var opener = _peekOpener;
+        ClosePeek();
+        if (string.IsNullOrEmpty(url)) return;
+        var tab = _tabs.Add(new Tab(url, "", false, opener?.IsPrivate ?? false,
+            opener?.IsPrivate == true ? opener.ProfileName : null), after: opener);
+        Run(Go(tab, url));
+    }
+
+    void OnPeekOpenClick(object sender, RoutedEventArgs e) => OpenPeekAsTab();
+    void OnPeekCloseClick(object sender, RoutedEventArgs e) => ClosePeek();
+    void OnPeekBackgroundTapped(object sender, TappedRoutedEventArgs e) => ClosePeek();
+    void OnPeekCardTapped(object sender, TappedRoutedEventArgs e) => e.Handled = true;
+
+    void OnPeekKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Escape) { ClosePeek(); e.Handled = true; }
+    }
+
+    void OnSplitWithClick(object sender, RoutedEventArgs e) { if (TabOf(sender) is { } t) SplitWith(t); }
+    void OnSeparateClick(object sender, RoutedEventArgs e) { if (TabOf(sender) is { } t) Unsplit(t); }
+
+    // Drag a tab from the side onto the page: it opens beside the tab in front.
+    Tab? _draggedTab;
+
+    void OnTabDragStarting(object sender, DragItemsStartingEventArgs e)
+    {
+        _draggedTab = e.Items.FirstOrDefault() as Tab;
+        e.Data.SetText(_draggedTab?.Url ?? "");
+        e.Data.RequestedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Move;
+    }
+
+    void OnPageDragOver(object sender, DragEventArgs e)
+    {
+        if (_draggedTab is null || _draggedTab == _tabs.Selected) return;
+        e.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Move;
+        e.DragUIOverride.Caption = "Open beside this page";
+    }
+
+    void OnPageDrop(object sender, DragEventArgs e)
+    {
+        var dragged = _draggedTab;
+        _draggedTab = null;
+        if (dragged is not null && dragged != _tabs.Selected) SplitWith(dragged);
     }
 
     void OnSelectedTabChanged(Tab? tab)
     {
+        if (PeekOverlay.Visibility == Visibility.Visible)
+        {
+            _pages.ClosePeek();
+            PeekOverlay.Visibility = Visibility.Collapsed;
+        }
         if (_shownTab is not null) _shownTab.PropertyChanged -= OnShownTabChanged;
         _shownTab = tab;
         if (tab is not null) tab.PropertyChanged += OnShownTabChanged;
@@ -321,7 +587,11 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    void OnTabsReordered(ListViewBase sender, DragItemsCompletedEventArgs args) => _tabs.Reordered();
+    void OnTabsReordered(ListViewBase sender, DragItemsCompletedEventArgs args)
+    {
+        _draggedTab = null;
+        _tabs.Reordered();
+    }
 
     static Tab? TabOf(object sender) => (sender as FrameworkElement)?.DataContext as Tab;
 
@@ -614,11 +884,23 @@ public sealed partial class MainWindow : Window
             case "hidden": OpenHidden(); break;
             case "reader": Run(ToggleReader()); break;
             case "pip": Run(TogglePictureInPicture()); break;
+            case "peekclose": ClosePeek(); break;
+            case "peekopen": OpenPeekAsTab(); break;
+            case "nextspace": SwitchSpaceBy(1); break;
+            case "previousspace": SwitchSpaceBy(-1); break;
+            case "newspace": NewSpace(); break;
+            case "split": SplitWithNewTab(); break;
+            case "unsplit": if (tab is not null) Unsplit(tab); break;
+            case "otherpane": if (tab?.Partner is { } other) _tabs.Select(other); break;
             case "bookmark": ToggleBookmark(); break;
             case "bookmarks": OpenBookmarks(); break;
             case "downloads": OpenDownloads(); break;
             default:
-                if (id.StartsWith("tab", StringComparison.Ordinal) && int.TryParse(id[3..], out var n))
+                if (id.StartsWith("space", StringComparison.Ordinal) && int.TryParse(id[5..], out var s))
+                {
+                    if (s - 1 < _spaces.Count) SwitchSpace(_spaces[s - 1]);
+                }
+                else if (id.StartsWith("tab", StringComparison.Ordinal) && int.TryParse(id[3..], out var n))
                 {
                     // Ctrl+9 is always the last tab, as in other browsers.
                     if (n == 9) _tabs.SelectLast(); else _tabs.SelectIndex(n - 1);

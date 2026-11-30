@@ -83,6 +83,8 @@ public sealed class TabList
             Tab? next = at + 1 < all.Count ? all[at + 1] : at > 0 ? all[at - 1] : null;
             Select(next);
         }
+        // Its split partner gets the whole area.
+        Unsplit(tab);
         list.RemoveAt(index);
         tab.PropertyChanged -= OnTabChanged;
         // A private tab leaves nothing behind, not even a way back.
@@ -115,4 +117,48 @@ public sealed class TabList
 
     /// Called after the user drags a tab to a new place in either list.
     public void Reordered() => Changed?.Invoke();
+
+    /// Swaps in another space's tabs. Nothing is closed: the tabs going out keep
+    /// their page views, and come back as they were.
+    public void Load(IEnumerable<Tab> pinned, IEnumerable<Tab> normal, Tab? selected)
+    {
+        foreach (var t in All) t.PropertyChanged -= OnTabChanged;
+        if (_selected is not null) _selected.IsSelected = false;
+        _selected = null;
+        Pinned.Clear();
+        Normal.Clear();
+        foreach (var t in pinned) { Pinned.Add(t); t.PropertyChanged += OnTabChanged; }
+        foreach (var t in normal) { Normal.Add(t); t.PropertyChanged += OnTabChanged; }
+        var choose = selected is not null && All.Contains(selected) ? selected : All.FirstOrDefault();
+        if (choose is null) SelectedChanged?.Invoke(null);
+        else Select(choose);
+        Changed?.Invoke();
+    }
+
+    public (List<Tab> Pinned, List<Tab> Normal, Tab? Selected) Snapshot() =>
+        (Pinned.ToList(), Normal.ToList(), _selected);
+
+    // ------------------------------------------------------------ split view
+
+    /// Shows two tabs side by side: left in the left pane, right in the right.
+    public void Split(Tab left, Tab right, double ratio = 0.5)
+    {
+        if (left == right) return;
+        Unsplit(left);
+        Unsplit(right);
+        left.Partner = right;
+        right.Partner = left;
+        left.IsSplitLeft = true;
+        right.IsSplitLeft = false;
+        left.SplitRatio = right.SplitRatio = Math.Clamp(ratio, 0.2, 0.8);
+        Changed?.Invoke();
+    }
+
+    public void Unsplit(Tab tab)
+    {
+        if (tab.Partner is not { } other) return;
+        other.Partner = null;
+        tab.Partner = null;
+        Changed?.Invoke();
+    }
 }
