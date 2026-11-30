@@ -81,7 +81,8 @@ public sealed partial class MainWindow : Window
         SetTitleBar(TitleStrip);
         var icon = Path.Combine(AppContext.BaseDirectory, "Assets", "Dungaw.ico");
         if (File.Exists(icon)) AppWindow.SetIcon(icon);
-        Root.ActualThemeChanged += (_, _) => UpdateCaptionColors();
+        Root.ActualThemeChanged += (_, _) => { UpdateCaptionColors(); UpdateWall(); };
+        PageFrame.SizeChanged += (_, _) => UpdateWallSoon();
 
         if (_state.Settings.Window is { } w && w.Width > 200 && w.Height > 200 && IsOnScreen(w))
         {
@@ -425,6 +426,59 @@ public sealed partial class MainWindow : Window
         Run(_pages.ShowAsync(_tabs.Selected));
     }
 
+    // ================================================================ the wall
+
+    string? _wallKey;
+    Microsoft.UI.Dispatching.DispatcherQueueTimer? _wallTimer;
+    int _wallRequest;
+
+    /// The wall behind a blank tab: shown when the tab in front is empty (and not
+    /// half of a split), drawn at the page area's size in physical pixels.
+    async void UpdateWall()
+    {
+        var tab = _tabs.Selected;
+        var prefs = _state.Settings.Wall;
+        bool show = prefs.IsOn && tab is { Url.Length: 0, IsSplit: false };
+        if (!show) { WallImage.Visibility = Visibility.Collapsed; return; }
+        double scale = Root.XamlRoot?.RasterizationScale ?? 1;
+        int w = (int)Math.Round(PageFrame.ActualWidth * scale), h = (int)Math.Round(PageFrame.ActualHeight * scale);
+        if (w < 8 || h < 8) return;
+        bool dark = Root.ActualTheme == ElementTheme.Dark;
+        var key = $"{prefs.CacheKey(dark)}|{w}x{h}";
+        if (key != _wallKey)
+        {
+            int request = ++_wallRequest;
+            Wall.Pixels? pixels;
+            try { pixels = await WallRenderer.RenderAsync(prefs, w, h, dark); }
+            catch (Exception e) { App.WriteCrash(e); return; }
+            if (request != _wallRequest) return; // a newer one is on its way
+            if (pixels is null) { WallImage.Visibility = Visibility.Collapsed; return; }
+            WallImage.Source = WallRenderer.ToBitmap(pixels);
+            WallImage.Width = pixels.Width / scale;
+            WallImage.Height = pixels.Height / scale;
+            _wallKey = key;
+        }
+        if (_tabs.Selected is { Url.Length: 0, IsSplit: false }) WallImage.Visibility = Visibility.Visible;
+    }
+
+    /// Redraws once resizing settles, not on every pixel of a drag.
+    void UpdateWallSoon()
+    {
+        if (!_state.Settings.Wall.IsOn) return;
+        _wallTimer ??= CreateWallTimer();
+        _wallTimer.Stop();
+        _wallTimer.Start();
+    }
+
+    Microsoft.UI.Dispatching.DispatcherQueueTimer CreateWallTimer()
+    {
+        var timer = DispatcherQueue.CreateTimer();
+        timer.Interval = TimeSpan.FromMilliseconds(250);
+        timer.IsRepeating = false;
+        timer.Tick += (_, _) => UpdateWall();
+        return timer;
+    }
+
     // ================================================================ peek
 
     Tab? _peekOpener;
@@ -555,6 +609,8 @@ public sealed partial class MainWindow : Window
         }
         UpdateShield();
         UpdateStar();
+        if (_state.Settings.Wall.IsOn) UpdateWall();
+        else WallImage.Visibility = Visibility.Collapsed;
     }
 
     bool IsInAddressBox(DependencyObject element)
@@ -1312,6 +1368,9 @@ public sealed partial class MainWindow : Window
         SettingsView.RestartToUpdateRequested += RestartToUpdate;
         SettingsView.Dismissed += CloseOverlays;
         SettingsView.AppearanceChanged += () => { ApplyTheme(); ApplyLayout(); };
+        SettingsView.WallChanged += UpdateWall;
+        SettingsView.WindowHandle = () => WinRT.Interop.WindowNative.GetWindowHandle(this);
+        SettingsView.ShortcutsChanged += () => { SetUpShortcuts(); Run(_pages.RefreshShortcutsAsync()); };
     }
 
     void OpenSwitcher()

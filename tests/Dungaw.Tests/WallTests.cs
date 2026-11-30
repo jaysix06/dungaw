@@ -1,0 +1,106 @@
+using Dungaw.Wall;
+
+namespace Dungaw.Tests;
+
+public class WallTests
+{
+    static Pixels Ramp(int w = 64, int h = 32)
+    {
+        // Left to right: dark to bright, a reddish hue.
+        var p = new Pixels(w, h);
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                int v = x * 255 / (w - 1);
+                p[x, y] = Pixels.Rgb(v, v / 2, v / 4);
+            }
+        return p;
+    }
+
+    [Fact]
+    public void Full_value_keeps_hue_and_maxes_the_brightest_channel()
+    {
+        Assert.Equal(Pixels.Rgb(255, 153, 51), Effects.FullValue(Pixels.Rgb(85, 51, 17)));
+        Assert.Equal(Pixels.Rgb(0, 0, 0), Effects.FullValue(Pixels.Rgb(0, 0, 0)));
+    }
+
+    [Fact]
+    public void Zeron_dither_has_two_levels_per_dot()
+    {
+        var src = Ramp();
+        var dst = Effects.Dither(src, 4);
+        for (int cy = 0; cy < src.Height / 4; cy++)
+            for (int cx = 0; cx < src.Width / 4; cx++)
+            {
+                uint sample = src[cx * 4 + 2, cy * 4 + 2];
+                uint got = dst[cx * 4, cy * 4];
+                var (r, g, b) = Pixels.Split(sample);
+                uint low = Pixels.Rgb((int)Math.Round(r * 0.08), (int)Math.Round(g * 0.08), (int)Math.Round(b * 0.08));
+                Assert.True(got == Effects.FullValue(sample) || got == low, $"dot {cx},{cy}");
+                // The whole dot is one colour.
+                Assert.Equal(got, dst[cx * 4 + 3, cy * 4 + 3]);
+            }
+    }
+
+    [Fact]
+    public void Dither_gets_denser_as_the_picture_gets_brighter()
+    {
+        var dst = Effects.Dither(Ramp(), 2);
+        int Lit(int x0, int x1)
+        {
+            int n = 0;
+            for (int y = 0; y < dst.Height; y++)
+                for (int x = x0; x < x1; x++)
+                    if (Pixels.Split(dst[x, y]).R > 128) n++;
+            return n;
+        }
+        Assert.True(Lit(48, 64) > Lit(0, 16));
+    }
+
+    [Fact]
+    public void Two_tone_styles_use_only_ink_and_paper()
+    {
+        var style = new WallStyle(Effect.Characters, 6, Colored: false, Ink: "#FFFFFF", Paper: "#000000");
+        foreach (var effect in new[] { Effect.Characters, Effect.FloydSteinberg, Effect.Atkinson, Effect.Halftone })
+        {
+            var dst = Effects.Apply(Ramp(), style with { Effect = effect });
+            Assert.All(dst.Data, c => Assert.True(c == 0xFFFFFFFF || c == 0xFF000000, $"{effect}: {c:X8}"));
+        }
+    }
+
+    [Fact]
+    public void Pixelated_blocks_are_uniform_and_every_effect_keeps_the_size()
+    {
+        var dst = Effects.Pixelate(Ramp(), 8);
+        Assert.Equal(dst[0, 0], dst[7, 7]);
+        foreach (var (effect, _) in Effects.All)
+        {
+            var p = Effects.Apply(Ramp(50, 30), new WallStyle(effect, 5));
+            Assert.Equal((50, 30), (p.Width, p.Height));
+        }
+    }
+
+    [Fact]
+    public void Built_in_sources_draw_at_any_size()
+    {
+        foreach (var (id, _) in Sources.BuiltIn)
+        {
+            var p = Sources.Draw(id, 40, 24);
+            Assert.Equal(40 * 24, p.Data.Length);
+            Assert.True(p.Data.Distinct().Count() > 4, id);
+        }
+        Assert.Equal(Pixels.Parse("#336699"), Sources.Solid("#336699", 2, 2)[1, 1]);
+        var g = Sources.Gradient("#000000", "#FFFFFF", 1, 3);
+        Assert.Equal(Pixels.Rgb(128, 128, 128), g[0, 1]);
+    }
+
+    [Fact]
+    public void Cover_crops_rather_than_squashes()
+    {
+        var wide = new Pixels(4, 1, [Pixels.Rgb(255, 0, 0), Pixels.Rgb(0, 255, 0), Pixels.Rgb(0, 0, 255), Pixels.Rgb(9, 9, 9)]);
+        var square = wide.Cover(2, 2);
+        // The middle of the wide picture fills the square.
+        Assert.Equal(Pixels.Rgb(0, 255, 0), square[0, 0]);
+        Assert.Equal(Pixels.Rgb(0, 0, 255), square[1, 1]);
+    }
+}

@@ -82,6 +82,8 @@ public sealed partial class SettingsPanel : UserControl
         ShowLists();
         ShowOffSites();
         ShowRules();
+        OpenWall();
+        OpenShortcuts();
         _loading = false;
         Visibility = Visibility.Visible;
         DispatcherQueue.TryEnqueue(() => EngineBox.Focus(FocusState.Programmatic));

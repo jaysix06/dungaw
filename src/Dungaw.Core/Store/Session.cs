@@ -60,6 +60,32 @@ public static class SpaceLook
 
 public enum Theme { System, Light, Dark }
 
+/// The wall behind a blank tab (Settings › Blank tab).
+public sealed class WallPrefs
+{
+    /// "none", "builtin:hills", "color:#RRGGBB", "gradient:#RRGGBB,#RRGGBB" or "picture:C:\path".
+    public string Source { get; set; } = "none";
+    public Wall.Effect Effect { get; set; } = Wall.Effect.Dithered;
+    public int Size { get; set; } = 4;
+    public double Contrast { get; set; } = 1.0;
+    /// Characters and halftone in the picture's colours (true) or ink on paper.
+    public bool Colored { get; set; } = true;
+    public string Ramp { get; set; } = "classic";
+    public string InkLight { get; set; } = "#2A2A2E";
+    public string PaperLight { get; set; } = "#F4F1EA";
+    public string InkDark { get; set; } = "#E8E6DF";
+    public string PaperDark { get; set; } = "#121214";
+
+    public bool IsOn => Source != "none" && Source.Length > 0;
+
+    public Wall.WallStyle StyleFor(bool dark) =>
+        new(Effect, Size, Contrast, Colored, Ramp, dark ? InkDark : InkLight, dark ? PaperDark : PaperLight);
+
+    /// A key that changes whenever the picture would.
+    public string CacheKey(bool dark) =>
+        $"{Source}|{Effect}|{Size}|{Contrast:0.00}|{Colored}|{Ramp}|{(dark ? InkDark + PaperDark : InkLight + PaperLight)}";
+}
+
 public sealed class ReaderPrefs
 {
     public string Font { get; set; } = "serif";
@@ -89,6 +115,9 @@ public sealed class Settings
 
     /// Reading mode: "serif" or "sans", text size in pixels, "narrow" | "medium" | "wide".
     public ReaderPrefs Reader { get; set; } = new();
+
+    /// The wall behind a blank tab. Off until chosen.
+    public WallPrefs Wall { get; set; } = new();
 
     /// A tab not looked at for this many minutes sleeps: its page is let go, and
     /// reloads when chosen. 0 = never.

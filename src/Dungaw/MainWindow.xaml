@@ -316,6 +316,9 @@
               AllowDrop="True" DragOver="OnPageDragOver" Drop="OnPageDrop"
               CornerRadius="{StaticResource PageCorner}" Background="{ThemeResource PageSurfaceBrush}"
               BorderBrush="{ThemeResource PageBorderBrush}" BorderThickness="1">
+            <!-- The wall behind a blank tab, drawn at the screen's own pixels (unscaled). -->
+            <Image x:Name="WallImage" Stretch="None" HorizontalAlignment="Left" VerticalAlignment="Top"
+                   Visibility="Collapsed" IsHitTestVisible="False" />
             <Grid x:Name="PageHost" />
             <ProgressBar x:Name="LoadingBar" IsIndeterminate="True" VerticalAlignment="Top"
                          Visibility="Collapsed" Opacity="0.7" />

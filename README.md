@@ -36,6 +36,13 @@ Pages are drawn by **WebView2**, the Microsoft Edge engine that's already part o
 - **Tabs that sleep.** A tab you haven't looked at for 30 minutes (Settings) lets go of its page and loads it again when you choose it; it's dimmed meanwhile. When Windows runs short of memory, the longest-unused tab sleeps straight away. Tabs playing sound or downloading never sleep.
 - **The site card** (the shield in the address field): whether the connection is secure, the blocker for this site, **keep this site awake**, pop-ups, the permissions it has asked for (change any), and clearing just this site's cookies and data.
 - **Permissions, asked in Dungaw's own words.** When a site wants your camera, microphone, location or notifications, a bar above the page asks; the answer is remembered for the site (for a private tab, only while it's open).
+- **A wall behind the blank tab, if you like** (Settings › Blank tab). Pick a set background drawn in code (Dusk hills, Night sea, Aurora, Bloom), a colour, a gradient or a picture of your own, then a style to draw it in:
+  - **Dithered**, the way the Zeron app dithers wallpapers: one sample per dot on the screen's own pixel grid; the colour at full value where its brightest channel passes a 4×4 Bayer threshold, otherwise 8% of it.
+  - **Characters**: ASCII art from a few character sets, in the picture's colours or ink on paper.
+  - **Pixelated**, **Halftone**, **Diffused** (Floyd–Steinberg), **Atkinson** and **Scanlines**.
+
+  Each style shows a live preview, and dot size and contrast can be changed. The wall is drawn once at your screen's real pixel size and kept, so it costs nothing while you browse. It's off until you choose one. See `docs/wall-effects.png`.
+- **Your own shortcuts** (Settings › Shortcuts): every command, with its keys editable (two per command if you like) and clashes pointed out. Changes apply at once, in pages too.
 - **Light, dark, or the same as Windows**, for the window and the pages.
 - **History** (Ctrl+Y), searchable, with a way to remove entries or clear it all.
 - **Passwords and form entries** are saved by the engine, encrypted for your Windows account, but never for private tabs.
