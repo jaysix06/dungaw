@@ -7,8 +7,11 @@
 
     <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
-            <SolidColorBrush x:Key="TextBrush" Color="#1B1B1B" />
-            <SolidColorBrush x:Key="MutedTextBrush" Color="#6B6B6B" />
+            <!-- Text and icons get a little of the space's colour (Look.Palette.TintText). -->
+            <SolidColorBrush x:Key="TextBrush" Color="#121214" />
+            <SolidColorBrush x:Key="IconBrush" Color="#343438" />
+            <SolidColorBrush x:Key="MutedTextBrush" Color="#56565C" />
+            <SolidColorBrush x:Key="FieldFocusBorderBrush" Color="#26000000" />
             <SolidColorBrush x:Key="PageSurfaceBrush" Color="#FFFFFF" />
             <SolidColorBrush x:Key="PageBorderBrush" Color="#14000000" />
             <SolidColorBrush x:Key="FieldBrush" Color="#0A000000" />
@@ -22,8 +25,10 @@
             <SolidColorBrush x:Key="PanelBorderBrush" Color="#1A000000" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
-            <SolidColorBrush x:Key="TextBrush" Color="#EDEDED" />
-            <SolidColorBrush x:Key="MutedTextBrush" Color="#9A9A9A" />
+            <SolidColorBrush x:Key="TextBrush" Color="#F4F4F5" />
+            <SolidColorBrush x:Key="IconBrush" Color="#D8D8DC" />
+            <SolidColorBrush x:Key="MutedTextBrush" Color="#AEAEB4" />
+            <SolidColorBrush x:Key="FieldFocusBorderBrush" Color="#33FFFFFF" />
             <SolidColorBrush x:Key="PageSurfaceBrush" Color="#1E1E1E" />
             <SolidColorBrush x:Key="PageBorderBrush" Color="#1FFFFFFF" />
             <SolidColorBrush x:Key="FieldBrush" Color="#0FFFFFFF" />
@@ -42,6 +47,10 @@
     <CornerRadius x:Key="PageCorner">8</CornerRadius>
     <CornerRadius x:Key="PanelCorner">10</CornerRadius>
     <FontFamily x:Key="Icons">Segoe Fluent Icons,Segoe MDL2 Assets</FontFamily>
+    <!-- The window's typeface: Satoshi, round and quiet; Segoe UI for whatever it has no letters for. -->
+    <FontFamily x:Key="UiFont">ms-appx:///Assets/Fonts/Satoshi-Variable.ttf#Satoshi Variable, Segoe UI Variable Text, Segoe UI</FontFamily>
+    <!-- What WinUI's own controls, flyouts and tooltips are written in. -->
+    <FontFamily x:Key="ContentControlThemeFontFamily">ms-appx:///Assets/Fonts/Satoshi-Variable.ttf#Satoshi Variable, Segoe UI Variable Text, Segoe UI</FontFamily>
 
     <!-- Small quiet icon button used for back, forward, reload, settings... -->
     <Style x:Key="QuietButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
@@ -51,7 +60,7 @@
         <Setter Property="Width" Value="30" />
         <Setter Property="Height" Value="30" />
         <Setter Property="CornerRadius" Value="6" />
-        <Setter Property="Foreground" Value="{ThemeResource MutedTextBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource IconBrush}" />
         <Setter Property="FontFamily" Value="{StaticResource Icons}" />
         <Setter Property="FontSize" Value="13" />
     </Style>

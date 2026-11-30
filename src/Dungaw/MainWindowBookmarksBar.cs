@@ -55,7 +55,7 @@ public sealed partial class MainWindow
             {
                 Text = "Bookmarks you add (Ctrl+D) show here.", FontSize = 12, Margin = new Thickness(8, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center,
-                Foreground = (Brush)Application.Current.Resources["MutedTextBrush"],
+                Foreground = Look.Palette.Brush("MutedTextBrush"),
             });
     }
 

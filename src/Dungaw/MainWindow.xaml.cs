@@ -83,7 +83,11 @@ public sealed partial class MainWindow : Window
         SetTitleBar(TitleStrip);
         var icon = Path.Combine(AppContext.BaseDirectory, "Assets", "Dungaw.ico");
         if (File.Exists(icon)) AppWindow.SetIcon(icon);
-        Root.ActualThemeChanged += (_, _) => { UpdateCaptionColors(); UpdateWall(); ApplyBackdrop(); };
+        Root.ActualThemeChanged += (_, _) =>
+        {
+            Look.Palette.Theme = Root.ActualTheme;
+            UpdateCaptionColors(); UpdateWall(); ApplyBackdrop(); StyleAddressField(); UpdateStar();
+        };
         TabsView.ContainerContentChanging += (list, args) => StyleTabRow(list, args.ItemContainer as ListViewItem);
         PageFrame.SizeChanged += (_, _) => UpdateWallSoon();
 
@@ -123,7 +127,7 @@ public sealed partial class MainWindow : Window
 
     void UpdateCaptionColors()
     {
-        bool dark = Root.ActualTheme == ElementTheme.Dark;
+        bool dark = ChromeTheme == ElementTheme.Dark;
         var bar = AppWindow.TitleBar;
         bar.ButtonForegroundColor = dark ? Colors.White : Colors.Black;
         bar.ButtonHoverBackgroundColor = dark ? Windows.UI.Color.FromArgb(0x20, 0xFF, 0xFF, 0xFF) : Windows.UI.Color.FromArgb(0x14, 0, 0, 0);
@@ -140,6 +144,7 @@ public sealed partial class MainWindow : Window
             Theme.Dark => ElementTheme.Dark,
             _ => ElementTheme.Default,
         };
+        Look.Palette.Theme = Root.ActualTheme;
         _pages.ApplyTheme();
         UpdateCaptionColors();
     }
@@ -165,44 +170,110 @@ public sealed partial class MainWindow : Window
         PinnedView.ItemsSource = top ? null : _tabs.Pinned;
         ApplyLook(top, folded);
         SyncSelection();
+        // After layout: the field's room above the page, out of the drag area.
+        DispatcherQueue.TryEnqueue(SizeTitleAddress);
         // The field moved: show the start of the address again, unless you're typing in it.
         if (FindChild<TextBox>(AddressBox) is { } inner && !ReferenceEquals(FocusedElement(), inner))
             DispatcherQueue.TryEnqueue(() => inner.Select(0, 0));
     }
 
-    // Parent isn't reliable before the window has loaded, so the two places each
-    // control can live are checked by name.
+    // Parent isn't reliable before the window has loaded, so the places the
+    // field can live are checked by name.
     void MoveAddressField(Border slot)
     {
         if (slot.Child == AddressField) return;
-        foreach (var other in new[] { SideAddressSlot, TopAddressSlot, CenterAddressSlot })
+        foreach (var other in new[] { SideAddressSlot, TopAddressSlot, CenterAddressSlot, TitleAddressSlot })
             if (other != slot && other.Child == AddressField) other.Child = null;
         slot.Child = AddressField;
     }
 
-    bool _addressCentered;
+    enum AddressPlace { None, Side, Top, Title, Center }
+
+    AddressPlace _addressPlace;
+
+    /// With tabs down the side, the field sits above the page (Settings › Appearance).
+    bool AddressAbovePage => LookNow.AddressAbovePage && !_state.Settings.TabsOnTop;
 
     /// The one field's place: the middle of the page on a blank tab (bigger, as the
-    /// page's only thing), else the side or the top bar.
+    /// page's only thing), else above the page, the top bar or the side.
     void PlaceAddressField()
     {
         bool blank = _tabs.Selected is { Url.Length: 0, IsSplit: false };
-        var slot = blank ? CenterAddressSlot : _state.Settings.TabsOnTop ? TopAddressSlot : SideAddressSlot;
-        if (slot.Child == AddressField && blank == _addressCentered) return;
+        var place = blank ? AddressPlace.Center
+            : _state.Settings.TabsOnTop ? AddressPlace.Top
+            : AddressAbovePage ? AddressPlace.Title
+            : AddressPlace.Side;
+        var slot = place switch
+        {
+            AddressPlace.Center => CenterAddressSlot,
+            AddressPlace.Top => TopAddressSlot,
+            AddressPlace.Title => TitleAddressSlot,
+            _ => SideAddressSlot,
+        };
+        PageTitleText.Visibility = AddressAbovePage ? Visibility.Collapsed : Visibility.Visible;
+        if (slot.Child == AddressField && place == _addressPlace) return;
         bool hadFocus = FocusedElement() is TextBox box && IsInAddressBox(box);
         MoveAddressField(slot);
-        _addressCentered = blank;
-        CenterAddressSlot.Visibility = blank ? Visibility.Visible : Visibility.Collapsed;
-        AddressField.Height = blank ? 52 : double.NaN;
-        AddressField.CornerRadius = new CornerRadius(blank ? 14 : 8);
-        AddressField.BorderThickness = new Thickness(blank ? 1 : 0);
-        AddressField.BorderBrush = (Brush)Application.Current.Resources["PanelBorderBrush"];
-        AddressField.Padding = new Thickness(blank ? 8 : 0, 0, blank ? 6 : 0, 0);
-        AddressBox.FontSize = blank ? 17 : 14;
-        AddressBox.VerticalAlignment = blank ? VerticalAlignment.Center : VerticalAlignment.Stretch;
-        AddressBox.PlaceholderText = blank ? "Search or type an address" : "Address or search";
-        AddressField.Background = (Brush)Application.Current.Resources[blank ? "PanelBrush" : "FieldBrush"];
+        _addressPlace = place;
+        CenterAddressSlot.Visibility = place == AddressPlace.Center ? Visibility.Visible : Visibility.Collapsed;
+        TitleAddressSlot.Visibility = place == AddressPlace.Title ? Visibility.Visible : Visibility.Collapsed;
+        StyleAddressField();
+        SizeTitleAddress();
         if (hadFocus) DispatcherQueue.TryEnqueue(() => AddressBox.Focus(FocusState.Programmatic));
+    }
+
+    /// The field's look for where it is, whether it has the keyboard, and the mode.
+    void StyleAddressField()
+    {
+        bool center = _addressPlace == AddressPlace.Center, title = _addressPlace == AddressPlace.Title;
+        bool focused = FocusedElement() is TextBox box && IsInAddressBox(box);
+        var theme = center ? Root.ActualTheme : ChromeTheme;
+        AddressField.Height = center ? 52 : title ? 28 : double.NaN;
+        AddressField.CornerRadius = new CornerRadius(center ? 14 : 8);
+        AddressField.Padding = new Thickness(center ? 8 : 0, 0, center ? 6 : 0, 0);
+        // A soft outline while it has the keyboard, never a box inside a box.
+        AddressField.BorderBrush = focused ? Look.Palette.Brush("FieldFocusBorderBrush", theme)
+            : center ? Look.Palette.Brush("PanelBorderBrush", theme)
+            : new SolidColorBrush(Colors.Transparent);
+        AddressField.Background = Look.Palette.Brush(center ? "PanelBrush" : focused ? "FieldFocusedBrush" : "FieldBrush", theme);
+        AddressBox.FontSize = center ? 17 : title ? 13 : 14;
+        AddressBox.VerticalAlignment = center || title ? VerticalAlignment.Center : VerticalAlignment.Stretch;
+        AddressBox.PlaceholderText = center ? "Search or type an address" : "Address or search";
+    }
+
+    /// Above the page the field is as wide as Settings says, short of the window's
+    /// buttons on the right (and the same room on the left, to stay in the middle).
+    void SizeTitleAddress()
+    {
+        double room = TitleStrip.ActualWidth - 2 * 150;
+        double wanted = Math.Clamp(LookNow.AddressWidth, 200, 800);
+        TitleAddressSlot.Width = Math.Max(160, room > 0 ? Math.Min(wanted, room) : wanted);
+        UpdateTitleDragRegion();
+    }
+
+    void OnTitleStripSizeChanged(object sender, SizeChangedEventArgs e) => SizeTitleAddress();
+    void OnTitleAddressSizeChanged(object sender, SizeChangedEventArgs e) => UpdateTitleDragRegion();
+
+    /// The strip above the page is where the window is dragged from; the field in
+    /// it takes clicks instead.
+    void UpdateTitleDragRegion()
+    {
+        if (Root.XamlRoot is not { } xamlRoot) return;
+        var source = InputNonClientPointerSource.GetForWindowId(AppWindow.Id);
+        if (_addressPlace != AddressPlace.Title || TitleStrip.Visibility != Visibility.Visible
+            || TitleAddressSlot.ActualWidth <= 0)
+        {
+            source.ClearRegionRects(NonClientRegionKind.Passthrough);
+            return;
+        }
+        double scale = xamlRoot.RasterizationScale;
+        var bounds = TitleAddressSlot.TransformToVisual(null)
+            .TransformBounds(new Windows.Foundation.Rect(0, 0, TitleAddressSlot.ActualWidth, TitleAddressSlot.ActualHeight));
+        source.SetRegionRects(NonClientRegionKind.Passthrough,
+        [
+            new RectInt32((int)Math.Floor(bounds.X * scale), (int)Math.Floor(bounds.Y * scale),
+                (int)Math.Ceiling(bounds.Width * scale), (int)Math.Ceiling(bounds.Height * scale)),
+        ]);
     }
 
     void MoveNavButtons(Panel slot)
@@ -359,6 +430,7 @@ public sealed partial class MainWindow : Window
         SpaceNameText.Text = _space.Name;
         SpaceNameText.Visibility = many ? Visibility.Visible : Visibility.Collapsed;
         TabsView.Margin = new Thickness(0, many ? 18 : 0, 0, 0);
+        UpdateSwipeNeighbours();
     }
 
     void OnSpaceClick(object sender, RoutedEventArgs e)
@@ -565,6 +637,7 @@ public sealed partial class MainWindow : Window
     void OnTabDragStarting(object sender, DragItemsStartingEventArgs e)
     {
         _draggedTab = e.Items.FirstOrDefault() as Tab;
+        ShowPinDropZone(true);
         e.Data.SetText(_draggedTab?.Url ?? "");
         e.Data.RequestedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Move;
     }
@@ -692,6 +765,7 @@ public sealed partial class MainWindow : Window
     void OnTabsReordered(ListViewBase sender, DragItemsCompletedEventArgs args)
     {
         _draggedTab = null;
+        ShowPinDropZone(false);
         _tabs.Reordered();
     }
 
@@ -768,8 +842,8 @@ public sealed partial class MainWindow : Window
     void FocusAddress()
     {
         PlaceAddressField();
-        // On a blank tab the field is in the page; the side needn't come out for it.
-        if (_state.Settings.SidebarFolded && !_state.Settings.TabsOnTop && !_addressCentered)
+        // On a blank tab, or above the page, the field is in sight; the side needn't come out for it.
+        if (_state.Settings.SidebarFolded && !_state.Settings.TabsOnTop && _addressPlace == AddressPlace.Side)
         {
             // Folded away: the side comes back while you type, and folds again after.
             _foldedBeforeAddress = true;
@@ -790,13 +864,13 @@ public sealed partial class MainWindow : Window
 
     void OnAddressGotFocus(object sender, RoutedEventArgs e)
     {
-        AddressField.Background = (Brush)Application.Current.Resources[_addressCentered ? "PanelBrush" : "FieldFocusedBrush"];
+        StyleAddressField();
         SelectAllInAddress();
     }
 
     void OnAddressLostFocus(object sender, RoutedEventArgs e)
     {
-        AddressField.Background = (Brush)Application.Current.Resources[_addressCentered ? "PanelBrush" : "FieldBrush"];
+        StyleAddressField();
         _addressEdited = false;
         RefoldIfNeeded();
     }
@@ -919,7 +993,7 @@ public sealed partial class MainWindow : Window
         bool secure = tab.Url.StartsWith("https:", StringComparison.OrdinalIgnoreCase);
         ConnectionIcon.Glyph = secure ? "" : ""; // lock : warning
         ConnectionIcon.Foreground = secure
-            ? (Brush)Application.Current.Resources["ShieldBrush"]
+            ? Look.Palette.Brush("ShieldBrush")
             : new SolidColorBrush(Microsoft.UI.Colors.OrangeRed);
         ConnectionText.Text = secure ? "Secure connection (HTTPS)" : "Not secure: what you send here can be read on the way";
         KeepAwakeToggle.IsOn = tab.IsPrivate ? tab.KeepAwake : _state.Sites.KeepAwake(host);
@@ -935,7 +1009,7 @@ public sealed partial class MainWindow : Window
             PermissionsPanel.Children.Add(new TextBlock
             {
                 Text = "None asked for yet.", FontSize = 12,
-                Foreground = (Brush)Application.Current.Resources["MutedTextBrush"],
+                Foreground = Look.Palette.Brush("MutedTextBrush"),
             });
         foreach (var (kind, decision) in decided.OrderBy(kv => kv.Key).ToList())
         {
@@ -1306,9 +1380,7 @@ public sealed partial class MainWindow : Window
         if (!web) return;
         bool marked = _state.Bookmarks.Find(tab!.Url) is not null;
         StarButton.Content = marked ? "" : ""; // filled : outline star
-        StarButton.Foreground = marked
-            ? (Brush)Application.Current.Resources["ShieldBrush"]
-            : (Brush)Application.Current.Resources["MutedTextBrush"];
+        StarButton.Foreground = Look.Palette.Brush(marked ? "ShieldBrush" : "IconBrush", ChromeTheme);
         ToolTipService.SetToolTip(StarButton, marked ? "Remove bookmark (Ctrl+D)" : "Bookmark this page (Ctrl+D)");
     }
 

@@ -111,7 +111,7 @@ public sealed partial class SettingsPanel
         {
             Width = 30, Height = 30, CornerRadius = new CornerRadius(6), Padding = new Thickness(0), Background = fill,
             BorderThickness = new Thickness(Wall.Source == source ? 2 : 0),
-            BorderBrush = (Brush)Application.Current.Resources["ShieldBrush"],
+            BorderBrush = Look.Palette.Brush("ShieldBrush"),
         };
         b.Click += (_, _) => SetWallSource(source);
         return b;

@@ -14,9 +14,9 @@ Pages are drawn by **WebView2**, the Microsoft Edge engine that's already part o
 
 ## What it does
 
-- **One field.** Type an address to go there, or words to search. Suggestions come from your own history only, and nothing you type is sent anywhere until you press Enter. Addresses are shown readably (`?q=café crème`, not `%20` escapes), except for escapes that change what the address means.
+- **One field.** Type an address to go there, or words to search. Suggestions come from your own history only, and nothing you type is sent anywhere until you press Enter. Addresses are shown readably (`?q=café crème`, not `%20` escapes), except for escapes that change what the address means. It sits above the page, in the middle of the title bar (or at the top of the sidebar, in Settings › Appearance).
 - **Tabs that stay out of the way.**
-  - Pinned tabs shrink to their icon at the top.
+  - Pinned tabs shrink to their icon at the top. Drag a tab up among them to pin it, or a pin down among the tabs to unpin it.
   - Tabs from last time come back at launch but load nothing until you click them.
   - **Ctrl+K** lists your open tabs by name.
 - **Private tabs** (Ctrl+Shift+N). Each one has its own cookies and leaves nothing behind when it closes: no history, no saved session, no way to reopen it.
@@ -28,7 +28,7 @@ Pages are drawn by **WebView2**, the Microsoft Edge engine that's already part o
 - **Hide anything, for good** (Ctrl+Shift+H). Point at a cookie banner, a newsletter pop-up or a rail of "related" links and click: it's gone, and still gone on that site next time, before the page draws. ↑/↓ pick a bigger or smaller element. Ctrl+Shift+U lists what's hidden on the site, with Unhide.
 - **Reading mode** (Ctrl+Alt+R) shows the article alone, with text size, font and width you choose. It uses Mozilla's Readability.
 - **Video that follows you** (Ctrl+Shift+P): the page's video floats in a small window above everything, including other apps.
-- **Spaces.** Separate sets of tabs and pins (Home, Work...), each with its own icon and colour, at the foot of the sidebar. Alt+1 to Alt+9 jumps to one; Ctrl+Alt+PageUp/PageDown steps through them. Each comes back as you left it.
+- **Spaces.** Separate sets of tabs and pins (Home, Work...), each with its own icon and colour, at the foot of the sidebar. Alt+1 to Alt+9 jumps to one; Ctrl+Alt+PageUp/PageDown steps through them, and so does a sideways swipe over the tabs (two fingers on a touchpad). Each comes back as you left it.
 - **Two pages side by side.** Ctrl+Alt+\ splits the page with a new tab beside it, or drag a tab from the side onto the page. Drag the divider to resize; the outlined half has the keyboard, and Ctrl+Alt+←/→ switches halves. Pairs and widths come back after a restart. Right-click a tab to separate them.
 - **Peek.** Shift+click a link to preview it over the page. Esc puts it away; Open as tab (Ctrl+Enter) keeps it.
 - **Bookmarks** (Ctrl+D, or the star in the address field), searchable with Ctrl+Shift+O, in folders. They come up first in the address field's suggestions.
@@ -154,4 +154,4 @@ $env:DUNGAW_TEST_PAGES = "$PWD\tests\pages"; dotnet run --project src/Dungaw -- 
 
 ## License
 
-MIT, see [LICENSE](LICENSE). The filter lists the blocker downloads are their authors' work, under their own licences (EasyList: GPLv3 / CC BY-SA; uBlock's lists: GPLv3). They are fetched at run time, not shipped with the app. Reading mode bundles Mozilla's [Readability.js](https://github.com/mozilla/readability) 0.6.0 (Apache-2.0; its license is beside it in `src/Dungaw/Pages/Scripts`).
+MIT, see [LICENSE](LICENSE). The filter lists the blocker downloads are their authors' work, under their own licences (EasyList: GPLv3 / CC BY-SA; uBlock's lists: GPLv3). They are fetched at run time, not shipped with the app. Reading mode bundles Mozilla's [Readability.js](https://github.com/mozilla/readability) 0.6.0 (Apache-2.0; its license is beside it in `src/Dungaw/Pages/Scripts`). The window is set in [Satoshi](https://www.fontshare.com/fonts/satoshi) by Indian Type Foundry, from Fontshare, under the ITF Free Font License, which allows embedding it in an app but not sharing the file itself. So it isn't in this repository: the first build downloads it from Fontshare into `src/Dungaw/Assets/Fonts`, license beside it.

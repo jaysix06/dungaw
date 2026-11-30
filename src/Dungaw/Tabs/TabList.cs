@@ -106,12 +106,16 @@ public sealed class TabList
         return tab;
     }
 
-    public void SetPinned(Tab tab, bool pinned)
+    /// Pins or unpins a tab: at the end of the pinned ones or the top of the
+    /// others, or at a place it was dropped.
+    public void SetPinned(Tab tab, bool pinned, int at = -1)
     {
         if (tab.IsPinned == pinned) return;
         (pinned ? Normal : Pinned).Remove(tab);
         tab.IsPinned = pinned;
-        if (pinned) Pinned.Add(tab); else Normal.Insert(0, tab);
+        var list = pinned ? Pinned : Normal;
+        int index = at >= 0 ? Math.Min(at, list.Count) : pinned ? list.Count : 0;
+        list.Insert(index, tab);
         Changed?.Invoke();
     }
 

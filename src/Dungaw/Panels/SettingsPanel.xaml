@@ -143,7 +143,9 @@
                                       Toggled="OnLookToggled" />
                         <ToggleSwitch x:Name="LettersToggle" Header="Tabs show the site's first letter instead of its icon"
                                       Toggled="OnLookToggled" />
-                        <Slider x:Name="AddressWidthSlider" Header="Address width, with tabs across the top"
+                        <ToggleSwitch x:Name="AddressAbovePageToggle" Header="The address above the page, in the middle of the title bar"
+                                      Toggled="OnLookToggled" />
+                        <Slider x:Name="AddressWidthSlider" Header="Address width, above the page or with tabs across the top"
                                 Maximum="800" Minimum="200" StepFrequency="20" Width="340" HorizontalAlignment="Left"
                                 ValueChanged="OnAddressWidthChanged" />
                         <TextBlock Text="The page" Style="{StaticResource SectionHeader}" />

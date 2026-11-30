@@ -352,6 +352,6 @@ public sealed partial class MainWindow
 
     static TextBlock Muted(string text) => new()
     {
-        Text = text, FontSize = 12, Foreground = (Brush)Application.Current.Resources["MutedTextBrush"],
+        Text = text, FontSize = 12, Foreground = Look.Palette.Brush("MutedTextBrush"),
     };
 }

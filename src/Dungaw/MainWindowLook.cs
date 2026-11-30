@@ -44,6 +44,9 @@ public sealed partial class MainWindow
                 break;
         }
         PaintCorners(look.GroundNow, accent, dark);
+        Look.Palette.TintText(accent);
+        foreach (var space in _spaces) space.RefreshLook();
+        FollowGround();
         Grain.Opacity = LookPrefs.GrainOpacity(look.GlassGrain);
         Grain.Visibility = look.IsGlass && Grain.Opacity > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -84,10 +87,11 @@ public sealed partial class MainWindow
     {
         bool round = LookNow.PageCard && AppWindow.Presenter.Kind != Microsoft.UI.Windowing.AppWindowPresenterKind.FullScreen;
         PageEdge.Visibility = PageCorners.Visibility = round ? Visibility.Visible : Visibility.Collapsed;
+        if (round) DispatcherQueue.TryEnqueue(SampleGround);
     }
 
-    /// The caps' colour: what is beside the card. Exact for a solid ground; Mica's
-    /// own base colour; glass's tint (glass itself can't be laid over a page).
+    /// The caps' colour, to begin with: exact for a solid ground; for Mica and
+    /// glass a first guess, until SampleCorners has looked at what is really there.
     void PaintCorners(string ground, Windows.UI.Color accent, bool dark)
     {
         var colour = ground switch
@@ -96,9 +100,122 @@ public sealed partial class MainWindow
             "frosted" or "clear" => Look.Grounds.Mix(Look.Grounds.Base(dark), accent, dark ? 0.3 : 0.2),
             _ => dark ? Windows.UI.Color.FromArgb(255, 0x20, 0x20, 0x20) : Windows.UI.Color.FromArgb(255, 0xF3, 0xF3, 0xF3),
         };
-        var fill = new SolidColorBrush(colour);
-        CornerTopLeft.Fill = CornerTopRight.Fill = CornerBottomLeft.Fill = CornerBottomRight.Fill = fill;
+        foreach (var cap in new[] { CornerTopLeft, CornerTopRight, CornerBottomLeft, CornerBottomRight })
+            cap.Fill = new SolidColorBrush(colour);
     }
+
+    /// Mica and glass aren't one colour (what is behind the window shows through),
+    /// so each cap takes the colour on screen just outside its corner, in the
+    /// margin around the card, where there is only the ground.
+    void SampleCorners(nint hwnd, double scale)
+    {
+        if (PageCorners.Visibility != Visibility.Visible || PageFrame.ActualWidth <= 16) return;
+        var frame = PageFrame.TransformToVisual(null)
+            .TransformBounds(new Windows.Foundation.Rect(0, 0, PageFrame.ActualWidth, PageFrame.ActualHeight));
+        var origin = new NativePoint();
+        ClientToScreen(hwnd, ref origin);
+        double l = frame.Left, t = frame.Top, r = frame.Right, b = frame.Bottom;
+        // Above the top corners is the strip above the page (or the gap under the
+        // tabs); to the right and below, the card's margin.
+        Sample(CornerTopLeft, l + 4, t - 2);
+        Sample(CornerTopRight, r + 3, t + 4);
+        Sample(CornerBottomLeft, l + 4, b + 3);
+        Sample(CornerBottomRight, r - 4, b + 3);
+
+        void Sample(Microsoft.UI.Xaml.Shapes.Path cap, double x, double y)
+        {
+            var colour = Look.GroundSampler.Colour(origin.X + (int)Math.Round(x * scale), origin.Y + (int)Math.Round(y * scale), 2, 2);
+            if (colour is not { } c) return;
+            if (cap.Fill is SolidColorBrush { Color: var now } && now == c) return;
+            cap.Fill = new SolidColorBrush(c);
+        }
+    }
+
+    // ------------------------------------------------------------ text that suits the ground
+
+    /// The mode the column and the frame are drawn in: the window's own, except on
+    /// glass, where it is whichever reads on what actually shows through (dark
+    /// text over a light desk, light text over a dark one).
+    ElementTheme _chromeTheme;
+    Microsoft.UI.Dispatching.DispatcherQueueTimer? _groundTimer;
+    Microsoft.UI.Dispatching.DispatcherQueueTimer? _movedTimer;
+
+    ElementTheme ChromeTheme => _chromeTheme == ElementTheme.Default ? Root.ActualTheme : _chromeTheme;
+
+    /// On Mica and glass, looks at the ground now and then (only while the window
+    /// is in front, so nothing on top of it is mistaken for it), for the corners'
+    /// caps and, on glass, the column's text. On a solid ground there's no need.
+    void FollowGround()
+    {
+        if (!LookNow.IsGlass) SetChromeTheme(Root.ActualTheme);
+        if (LookNow.GroundNow == "solid")
+        {
+            _groundTimer?.Stop();
+            return;
+        }
+        if (_groundTimer is null)
+        {
+            _groundTimer = DispatcherQueue.CreateTimer();
+            _groundTimer.Interval = TimeSpan.FromSeconds(1.5);
+            _groundTimer.Tick += (_, _) => SampleGround();
+            // Moved or resized: what is behind has changed; look again once it settles.
+            var moved = _movedTimer = DispatcherQueue.CreateTimer();
+            moved.Interval = TimeSpan.FromMilliseconds(250);
+            moved.IsRepeating = false;
+            moved.Tick += (_, _) => SampleGround();
+            AppWindow.Changed += (_, e) =>
+            {
+                if (e.DidPositionChange || e.DidSizeChange) { moved.Stop(); moved.Start(); }
+            };
+            Activated += (_, e) =>
+            {
+                if (e.WindowActivationState != WindowActivationState.Deactivated) moved.Start();
+            };
+        }
+        _groundTimer.Start();
+        DispatcherQueue.TryEnqueue(SampleGround);
+    }
+
+    void SampleGround()
+    {
+        if (LookNow.GroundNow == "solid" || Root.XamlRoot is not { } xamlRoot) return;
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        if (GetForegroundWindow() != hwnd) return;
+        double scale = xamlRoot.RasterizationScale;
+        SampleCorners(hwnd, scale);
+        if (!LookNow.IsGlass) return;
+        // The column if it's out, else the strip above the page: where the text is.
+        FrameworkElement area = Sidebar.Visibility == Visibility.Visible && Sidebar.ActualWidth > 0 ? Sidebar
+            : TopBar.Visibility == Visibility.Visible ? TopBar : TitleStrip;
+        if (area.ActualWidth <= 0 || area.ActualHeight <= 0) return;
+        var bounds = area.TransformToVisual(null).TransformBounds(new Windows.Foundation.Rect(0, 0, area.ActualWidth, area.ActualHeight));
+        var origin = new NativePoint();
+        ClientToScreen(hwnd, ref origin);
+        var luminance = Look.GroundSampler.Luminance(origin.X + (int)(bounds.X * scale), origin.Y + (int)(bounds.Y * scale),
+            (int)(bounds.Width * scale), (int)(bounds.Height * scale));
+        if (luminance is not { } y) return;
+        // Black and white text read equally well at 0.18; a margin either side, so
+        // a ground near the middle doesn't flick between the two.
+        var now = ChromeTheme;
+        if (now == ElementTheme.Dark && y > 0.26) SetChromeTheme(ElementTheme.Light);
+        else if (now == ElementTheme.Light && y < 0.12) SetChromeTheme(ElementTheme.Dark);
+    }
+
+    void SetChromeTheme(ElementTheme theme)
+    {
+        if (theme == ChromeTheme && _chromeTheme != ElementTheme.Default) return;
+        _chromeTheme = theme;
+        Sidebar.RequestedTheme = TitleStrip.RequestedTheme = TopBar.RequestedTheme = BookmarksBar.RequestedTheme = theme;
+        StyleAddressField();
+        UpdateCaptionColors();
+        UpdateStar();
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    struct NativePoint { public int X, Y; }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern nint GetForegroundWindow();
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool ClientToScreen(nint hwnd, ref NativePoint point);
 
     // ------------------------------------------------------------ tab rows
 

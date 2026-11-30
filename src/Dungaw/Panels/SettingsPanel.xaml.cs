@@ -187,6 +187,7 @@ public sealed partial class SettingsPanel : UserControl
         ButtonsAtTopToggle.IsOn = look.ButtonsAtTop;
         NowPlayingToggleSwitch.IsOn = look.NowPlaying;
         LettersToggle.IsOn = look.Letters;
+        AddressAbovePageToggle.IsOn = look.AddressAbovePage;
         AddressWidthSlider.Value = look.AddressWidth;
         DarkenPagesToggle.IsOn = look.DarkenPages;
         FadeScrollbarsToggle.IsOn = look.FadeScrollbars;
@@ -251,6 +252,7 @@ public sealed partial class SettingsPanel : UserControl
         look.ButtonsAtTop = ButtonsAtTopToggle.IsOn;
         look.NowPlaying = NowPlayingToggleSwitch.IsOn;
         look.Letters = LettersToggle.IsOn;
+        look.AddressAbovePage = AddressAbovePageToggle.IsOn;
         look.DarkenPages = DarkenPagesToggle.IsOn;
         look.FadeScrollbars = FadeScrollbarsToggle.IsOn;
         look.BookmarksBar = BookmarksBarToggle.IsOn;
@@ -296,7 +298,7 @@ public sealed partial class SettingsPanel : UserControl
                     {
                         Text = updated is { } u ? "Updated " + Ago(u) : "Not downloaded yet",
                         FontSize = 11,
-                        Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["MutedTextBrush"],
+                        Foreground = Look.Palette.Brush("MutedTextBrush"),
                     },
                 },
             },
@@ -394,7 +396,7 @@ public sealed partial class SettingsPanel : UserControl
             {
                 Text = "None. Turn it off for a site with the shield in the address field.",
                 FontSize = 12,
-                Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["MutedTextBrush"],
+                Foreground = Look.Palette.Brush("MutedTextBrush"),
             });
             return;
         }

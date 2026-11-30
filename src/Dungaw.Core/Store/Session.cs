@@ -115,7 +115,10 @@ public sealed class LookPrefs
     /// What another tab is playing, at the foot of the column: pause it, play it
     /// again or go to it.
     public bool NowPlaying { get; set; } = true;
-    /// The address field's width with the tabs across the top.
+    /// With tabs down the side, the address field sits above the page, in the
+    /// middle of the title bar; off, it is at the top of the column.
+    public bool AddressAbovePage { get; set; } = true;
+    /// The address field's width above the page, or with the tabs across the top.
     public double AddressWidth { get; set; } = 320;
 
     /// How much of the colour lies on the glass: the most there can be and the

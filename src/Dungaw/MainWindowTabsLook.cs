@@ -26,7 +26,8 @@ public sealed partial class MainWindow
             SidebarColumn.Width = new GridLength(IconsOnlyWidth);
         }
         var full = _iconsOnly ? Visibility.Collapsed : Visibility.Visible;
-        SideAddressSlot.Visibility = NavButtons.Visibility = TopButtonsSlot.Visibility = SidebarFoot.Visibility = full;
+        NavButtons.Visibility = TopButtonsSlot.Visibility = SidebarFoot.Visibility = full;
+        SideAddressSlot.Visibility = _iconsOnly || look.AddressAbovePage && !top ? Visibility.Collapsed : Visibility.Visible;
         if (_iconsOnly) SpaceNameText.Visibility = Visibility.Collapsed;
 
         // Downloads, bookmarks, history and settings: at the top, or at the foot.
@@ -62,15 +63,20 @@ public sealed partial class MainWindow
             else if (tab == _nowPlaying) _nowPlayingPaused = true; // stopped: play it again from the card
             ShowNowPlaying();
         });
+        _tabs.Closed += _ => ShowNowPlaying();
     }
 
-    /// The card shows while another tab in this space plays (or was paused from it);
-    /// going to the tab puts it away.
+    /// The card shows while another tab in this space plays (or was paused from it).
+    /// Going to that tab puts the card away until you leave it again; a tab that
+    /// closes, or is paused while you're on it, is forgotten.
     void ShowNowPlaying()
     {
-        if (_nowPlaying is { } tab && (tab == _tabs.Selected || !_tabs.All.Contains(tab) && !_spaces.Any(s => s.All.Contains(tab))))
+        if (_nowPlaying is { } gone && !_tabs.All.Contains(gone) && !_spaces.Any(s => s.All.Contains(gone)))
             _nowPlaying = null;
-        bool show = LookNow.NowPlaying && _nowPlaying is { } t && _tabs.All.Contains(t);
+        var front = _tabs.Selected;
+        bool onIt = _nowPlaying is { } p && (p == front || p == front?.Partner);
+        if (onIt && _nowPlayingPaused) _nowPlaying = null;
+        bool show = LookNow.NowPlaying && _nowPlaying is { } t && !onIt && _tabs.All.Contains(t);
         NowPlaying.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         if (!show) return;
         var playing = _nowPlaying!;

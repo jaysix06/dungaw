@@ -17,7 +17,7 @@ public static class Program
 
         WinRT.ComWrappersSupport.InitializeComWrappers();
 
-        var main = AppInstance.FindOrRegisterForKey("main");
+        var main = AppInstance.FindOrRegisterForKey(AppInfo.DevProfile is null ? "main" : "main-" + AppInfo.DevProfile);
         if (!main.IsCurrent)
         {
             var activation = AppInstance.GetCurrent().GetActivatedEventArgs();

@@ -45,12 +45,40 @@
     <Content Include="Assets\Dungaw.ico" CopyToOutputDirectory="PreserveNewest" />
     <!-- The photos behind a blank tab, from Wikimedia Commons (credits in Assets\Walls\CREDITS.md). -->
     <Content Include="Assets\Walls\*.jpg;Assets\Walls\CREDITS.md" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The window's typeface: Satoshi by Indian Type Foundry, from Fontshare, under the
+         ITF Free Font License (beside it), which allows embedding it in an app but not
+         handing the file out, a public repository included. So it isn't in git: the
+         first build fetches it from Fontshare (FetchSatoshi, below). -->
+    <Content Include="Assets\Fonts\Satoshi-Variable.ttf;Assets\Fonts\Satoshi-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- The window grounds pictured in Settings › Window, drawn from the lavender photo. -->
     <Content Include="Assets\Look\*.png" CopyToOutputDirectory="PreserveNewest" />
     <!-- Scripts run in pages; Readability.js is Mozilla's (Apache-2.0, see its LICENSE beside it). -->
     <EmbeddedResource Include="Pages\Scripts\*.js" />
     <None Remove="Assets\Dungaw.png" />
   </ItemGroup>
+
+  <!-- Fetches Satoshi from Fontshare once, before the first build on a machine, and
+       keeps the variable font and its license in Assets\Fonts (ignored by git). -->
+  <PropertyGroup>
+    <SatoshiFolder>$(MSBuildProjectDirectory)\Assets\Fonts</SatoshiFolder>
+    <SatoshiDownload>$(MSBuildProjectDirectory)\obj\satoshi</SatoshiDownload>
+  </PropertyGroup>
+  <Target Name="FetchSatoshi" BeforeTargets="BeforeBuild;AssignTargetPaths"
+          Condition="!Exists('$(SatoshiFolder)\Satoshi-Variable.ttf') Or !Exists('$(SatoshiFolder)\Satoshi-LICENSE.txt')">
+    <Message Importance="high" Text="Fetching the Satoshi font from Fontshare..." />
+    <DownloadFile SourceUrl="https://api.fontshare.com/v2/fonts/download/satoshi"
+                  DestinationFolder="$(SatoshiDownload)" DestinationFileName="satoshi.zip" Retries="2" />
+    <Unzip SourceFiles="$(SatoshiDownload)\satoshi.zip" DestinationFolder="$(SatoshiDownload)\unpacked" OverwriteReadOnlyFiles="true" />
+    <ItemGroup>
+      <SatoshiFont Include="$(SatoshiDownload)\unpacked\**\Satoshi-Variable.ttf" />
+      <SatoshiLicense Include="$(SatoshiDownload)\unpacked\**\License\FFL.txt" />
+    </ItemGroup>
+    <Error Condition="'@(SatoshiFont)' == '' Or '@(SatoshiLicense)' == ''"
+           Text="Fontshare's Satoshi download didn't hold Satoshi-Variable.ttf and its license. Put them in $(SatoshiFolder) by hand (as Satoshi-Variable.ttf and Satoshi-LICENSE.txt), from https://www.fontshare.com/fonts/satoshi." />
+    <Copy SourceFiles="@(SatoshiFont)" DestinationFolder="$(SatoshiFolder)" />
+    <Copy SourceFiles="@(SatoshiLicense)" DestinationFiles="$(SatoshiFolder)\Satoshi-LICENSE.txt" />
+    <RemoveDir Directories="$(SatoshiDownload)" />
+  </Target>
 
   <ItemGroup>
     <ProjectReference Include="..\Dungaw.Core\Dungaw.Core.csproj" />

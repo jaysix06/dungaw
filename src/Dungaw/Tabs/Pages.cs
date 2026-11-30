@@ -209,7 +209,7 @@ public sealed class Pages
         _host.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0) });
         _host.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0) });
         Grid.SetColumn(_divider, 1);
-        _outline.BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["ShieldBrush"];
+        _outline.BorderBrush = Look.Palette.Brush("ShieldBrush");
         Canvas.SetZIndex(_outline, 10);
         Canvas.SetZIndex(_divider, 11);
         _host.Children.Add(_divider);
@@ -218,7 +218,7 @@ public sealed class Pages
         _divider.Child = new Border
         {
             Width = 2, CornerRadius = new CornerRadius(1), Margin = new Thickness(0, 40, 0, 40),
-            Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["PageBorderBrush"],
+            Background = Look.Palette.Brush("PageBorderBrush"),
         };
         _divider.PointerEntered += (_, _) => SetCursor(true);
         _divider.PointerExited += (_, _) => { if (!_dragging) SetCursor(false); };

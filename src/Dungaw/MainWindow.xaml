@@ -8,6 +8,8 @@
     xmlns:look="using:Dungaw.Look"
     xmlns:store="using:Dungaw.Store">
 
+    <!-- Only there to give everything in the window its typeface (text inherits it from a control). -->
+    <UserControl FontFamily="{StaticResource UiFont}" IsTabStop="False">
     <Grid x:Name="Root" KeyboardAcceleratorPlacementMode="Hidden">
         <Grid.Resources>
             <!-- A pinned tab: its icon (or first letter) on a small tile. -->
@@ -173,7 +175,8 @@
 
             <!-- The one field: address or words; suggestions only from your own history. -->
             <Border x:Name="SideAddressSlot" Grid.Row="1">
-                <Grid x:Name="AddressField" CornerRadius="8" Background="{ThemeResource FieldBrush}">
+                <Grid x:Name="AddressField" CornerRadius="8" Background="{ThemeResource FieldBrush}"
+                      BorderThickness="1" BorderBrush="Transparent">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
@@ -187,7 +190,21 @@
                                     GotFocus="OnAddressGotFocus"
                                     LostFocus="OnAddressLostFocus"
                                     KeyDown="OnAddressKeyDown"
-                                    BorderThickness="0" Background="Transparent" />
+                                    BorderThickness="0" Background="Transparent">
+                        <!-- The text box inside draws no box of its own, at rest, under the
+                             pointer or focused: the field around it is the box. -->
+                        <AutoSuggestBox.Resources>
+                            <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
+                            <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+                            <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+                            <SolidColorBrush x:Key="TextControlBorderBrush" Color="Transparent" />
+                            <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent" />
+                            <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
+                            <Thickness x:Key="TextControlBorderThemeThickness">0</Thickness>
+                            <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
+                            <x:Double x:Key="TextControlThemeMinHeight">26</x:Double>
+                        </AutoSuggestBox.Resources>
+                    </AutoSuggestBox>
                     <!-- Filled when the page is bookmarked; click (or Ctrl+D) to toggle. -->
                     <Button x:Name="StarButton" Grid.Column="1" Style="{StaticResource QuietButton}"
                             Width="26" Content="&#xE734;" FontSize="12" Click="OnStarClick"
@@ -199,7 +216,7 @@
                             <FontIcon x:Name="ShieldIcon" Glyph="&#xEA18;" FontSize="12"
                                       Foreground="{ThemeResource ShieldBrush}" />
                             <TextBlock x:Name="BlockedCountText" FontSize="11" VerticalAlignment="Center"
-                                       FontFamily="Segoe UI Variable Text" />
+                                       FontFamily="{StaticResource UiFont}" />
                         </StackPanel>
                         <Button.Flyout>
                             <Flyout x:Name="ShieldFlyout" Opening="OnShieldFlyoutOpening">
@@ -233,33 +250,77 @@
                 </Grid>
             </Border>
 
-            <GridView x:Name="PinnedView" Grid.Row="2" SelectionMode="None" IsItemClickEnabled="True"
-                      ItemClick="OnTabItemClick" ItemTemplate="{StaticResource PinTemplate}"
-                      CanReorderItems="True" AllowDrop="True" DragItemsCompleted="OnTabsReordered"
-                      Margin="0,2,0,0" Padding="0">
-                <GridView.ItemContainerStyle>
-                    <Style TargetType="GridViewItem" BasedOn="{StaticResource DefaultGridViewItemStyle}">
-                        <Setter Property="Margin" Value="0,0,4,4" />
-                    </Style>
-                </GridView.ItemContainerStyle>
-            </GridView>
+            <!-- Swipe sideways here (two fingers on a touchpad) for the next or previous space:
+                 the space in the middle, a glimpse of its neighbours either side. -->
+            <ScrollViewer x:Name="SpaceSwiper" Grid.Row="2" Grid.RowSpan="2" Margin="0,2,0,0"
+                          HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Hidden"
+                          VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled"
+                          ZoomMode="Disabled" IsHorizontalRailEnabled="True"
+                          HorizontalSnapPointsType="MandatorySingle" HorizontalSnapPointsAlignment="Near"
+                          ViewChanged="OnSpaceSwiperViewChanged" SizeChanged="OnSpaceSwiperSizeChanged">
+                <StackPanel x:Name="SwipePages" Orientation="Horizontal">
+                    <Grid x:Name="SwipePrevious" Padding="6,4,0,0">
+                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+                            <FontIcon x:Name="SwipePreviousIcon" FontSize="14" />
+                            <TextBlock x:Name="SwipePreviousName" FontSize="13" FontWeight="SemiBold" />
+                        </StackPanel>
+                    </Grid>
+                    <Grid x:Name="SpacePage">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <!-- While a tab is dragged and nothing is pinned yet: drop it here to pin it. -->
+                        <Border x:Name="PinDropZone" Grid.Row="1" Height="38" Margin="0,0,0,6" CornerRadius="8"
+                                BorderThickness="1" BorderBrush="{ThemeResource FieldFocusBorderBrush}"
+                                Background="{ThemeResource PinTileBrush}" Visibility="Collapsed"
+                                AllowDrop="True" DragOver="OnPinDragOver" Drop="OnPinDrop">
+                            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center"
+                                        VerticalAlignment="Center" IsHitTestVisible="False">
+                                <FontIcon Glyph="&#xE718;" FontSize="12" Foreground="{ThemeResource IconBrush}" />
+                                <TextBlock Text="Drop here to pin" FontSize="12" Foreground="{ThemeResource MutedTextBrush}" />
+                            </StackPanel>
+                        </Border>
+                        <GridView x:Name="PinnedView" SelectionMode="None" IsItemClickEnabled="True"
+                                  ItemClick="OnTabItemClick" ItemTemplate="{StaticResource PinTemplate}"
+                                  CanReorderItems="True" AllowDrop="True" DragItemsCompleted="OnTabsReordered"
+                                  CanDragItems="True" DragItemsStarting="OnTabDragStarting"
+                                  DragOver="OnPinDragOver" Drop="OnPinDrop"
+                                  Margin="0,2,0,0" Padding="0">
+                            <GridView.ItemContainerStyle>
+                                <Style TargetType="GridViewItem" BasedOn="{StaticResource DefaultGridViewItemStyle}">
+                                    <Setter Property="Margin" Value="0,0,4,4" />
+                                </Style>
+                            </GridView.ItemContainerStyle>
+                        </GridView>
 
-            <!-- The space's name, when there's more than one. -->
-            <TextBlock x:Name="SpaceNameText" Grid.Row="3" FontSize="11" FontWeight="SemiBold" Margin="6,0,0,0"
-                       VerticalAlignment="Top" Foreground="{ThemeResource MutedTextBrush}" Visibility="Collapsed" />
-            <ListView x:Name="TabsView" Grid.Row="3" SelectionMode="Single"
-                      SelectionChanged="OnTabSelectionChanged" ItemTemplate="{StaticResource TabTemplate}"
-                      CanReorderItems="True" AllowDrop="True" DragItemsCompleted="OnTabsReordered"
-                      CanDragItems="True" DragItemsStarting="OnTabDragStarting"
-                      Padding="0">
-                <ListView.ItemContainerStyle>
-                    <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
-                        <Setter Property="MinHeight" Value="34" />
-                        <Setter Property="Padding" Value="8,0,4,0" />
-                        <Setter Property="Margin" Value="0,1" />
-                    </Style>
-                </ListView.ItemContainerStyle>
-            </ListView>
+                        <!-- The space's name, when there's more than one. -->
+                        <TextBlock x:Name="SpaceNameText" Grid.Row="2" FontSize="11" FontWeight="SemiBold" Margin="6,0,0,0"
+                                   VerticalAlignment="Top" Foreground="{ThemeResource MutedTextBrush}" Visibility="Collapsed" />
+                        <ListView x:Name="TabsView" Grid.Row="2" SelectionMode="Single"
+                                  SelectionChanged="OnTabSelectionChanged" ItemTemplate="{StaticResource TabTemplate}"
+                                  CanReorderItems="True" AllowDrop="True" DragItemsCompleted="OnTabsReordered"
+                                  CanDragItems="True" DragItemsStarting="OnTabDragStarting"
+                                  DragOver="OnTabsDragOver" Drop="OnTabsDrop"
+                                  Padding="0">
+                            <ListView.ItemContainerStyle>
+                                <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                                    <Setter Property="MinHeight" Value="34" />
+                                    <Setter Property="Padding" Value="8,0,4,0" />
+                                    <Setter Property="Margin" Value="0,1" />
+                                </Style>
+                            </ListView.ItemContainerStyle>
+                        </ListView>
+                    </Grid>
+                    <Grid x:Name="SwipeNext" Padding="6,4,0,0">
+                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+                            <FontIcon x:Name="SwipeNextIcon" FontSize="14" />
+                            <TextBlock x:Name="SwipeNextName" FontSize="13" FontWeight="SemiBold" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </ScrollViewer>
 
             <StackPanel x:Name="SidebarFoot" Grid.Row="4" Spacing="4">
             <!-- What another tab is playing: pause it, play it again, or go to it. -->
@@ -277,7 +338,7 @@
                 <Button Grid.Column="1" Style="{StaticResource QuietButton}" Width="Auto" Padding="4,0"
                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Click="OnNowPlayingGoClick"
                         ToolTipService.ToolTip="Go to this tab">
-                    <TextBlock x:Name="NowPlayingText" FontSize="12" FontFamily="Segoe UI Variable Text"
+                    <TextBlock x:Name="NowPlayingText" FontSize="12" FontFamily="{StaticResource UiFont}"
                                TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextBrush}" />
                 </Button>
                 <Button x:Name="NowPlayingToggle" Grid.Column="2" Style="{StaticResource QuietButton}"
@@ -318,7 +379,7 @@
                         ToolTipService.ToolTip="New tab (Ctrl+T)">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon Glyph="&#xE710;" FontSize="12" />
-                        <TextBlock Text="New tab" FontFamily="Segoe UI Variable Text" FontSize="13" />
+                        <TextBlock Text="New tab" FontFamily="{StaticResource UiFont}" FontSize="13" />
                     </StackPanel>
                 </Button>
                 <StackPanel x:Name="FootButtons" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="2">
@@ -347,10 +408,15 @@
         </Grid>
 
         <!-- Above the page: where the window is dragged from, and the page's title. -->
-        <Grid x:Name="TitleStrip" Grid.Column="1" Height="{StaticResource TitleBarHeight}" Background="Transparent">
+        <Grid x:Name="TitleStrip" Grid.Column="1" Height="{StaticResource TitleBarHeight}" Background="Transparent"
+              SizeChanged="OnTitleStripSizeChanged">
             <TextBlock x:Name="PageTitleText" HorizontalAlignment="Center" VerticalAlignment="Center"
                        Margin="12,0,150,0" FontSize="12" TextTrimming="CharacterEllipsis"
                        Foreground="{ThemeResource MutedTextBrush}" />
+            <!-- The one field, here when it sits above the page (Settings > Appearance). Its
+                 room is left out of the area the window is dragged by. -->
+            <Border x:Name="TitleAddressSlot" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Height="28" Visibility="Collapsed" SizeChanged="OnTitleAddressSizeChanged" />
         </Grid>
 
         <!-- Bookmarks in a row above the page (Settings › Appearance › Bookmarks bar). -->
@@ -388,9 +454,10 @@
                     Visibility="Collapsed" IsHitTestVisible="False">
                 <TextBlock x:Name="NoticeText" FontSize="13" TextWrapping="Wrap" MaxWidth="520" />
             </Border>
-            <!-- The card's round corners. A web page can't be clipped (WinUI draws it on a
-                 layer of its own, which no CornerRadius or clip reaches), but what is laid
-                 over it shows: so each corner is covered in the window's ground colour. -->
+            <!-- The card's round corners. A web page can't be clipped: the engine draws a
+                 copy of it under the window's own drawing, which no CornerRadius or clip
+                 reaches. What is laid over it shows, though: so each corner is covered in
+                 the colour that is on screen just outside it (MainWindowLook.PaintCorners). -->
             <Grid x:Name="PageCorners" IsHitTestVisible="False">
                 <Path x:Name="CornerTopLeft" HorizontalAlignment="Left" VerticalAlignment="Top"
                       Data="M0,0 H8 A8,8 0 0 0 0,8 Z" />
@@ -469,4 +536,5 @@
         <local:BookmarksPanel x:Name="BookmarksView" Grid.ColumnSpan="2" Grid.RowSpan="2" Visibility="Collapsed" />
         <local:DownloadsPanel x:Name="DownloadsView" Grid.ColumnSpan="2" Grid.RowSpan="2" Visibility="Collapsed" />
     </Grid>
+    </UserControl>
 </Window>

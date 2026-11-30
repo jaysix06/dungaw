@@ -6,3 +6,5 @@ obj/
 TestResults/
 publish/
 artifacts/
+# Fetched from Fontshare by the first build; its license doesn't allow sharing the file (src/Dungaw/Dungaw.csproj).
+src/Dungaw/Assets/Fonts/Satoshi-*

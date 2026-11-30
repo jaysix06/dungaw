@@ -51,7 +51,10 @@ public sealed class Space : INotifyPropertyChanged
 
     public Brush IconBrush => IsActive
         ? new SolidColorBrush(ColorOf(Accent))
-        : (Brush)Application.Current.Resources["MutedTextBrush"];
+        : Look.Palette.Brush("IconBrush");
+
+    /// The mode or the colours changed: the brushes are looked up again.
+    public void RefreshLook() => Notify(nameof(IconBrush), nameof(BackBrush));
 
     public Brush BackBrush
     {
