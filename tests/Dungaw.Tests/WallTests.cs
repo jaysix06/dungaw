@@ -81,14 +81,14 @@ public class WallTests
     }
 
     [Fact]
-    public void Built_in_sources_draw_at_any_size()
+    public void Built_in_sources_are_photos_and_colours()
     {
-        foreach (var (id, _) in Sources.BuiltIn)
-        {
-            var p = Sources.Draw(id, 40, 24);
-            Assert.Equal(40 * 24, p.Data.Length);
-            Assert.True(p.Data.Distinct().Count() > 4, id);
-        }
+        // Each photo is bundled, and the scenes once drawn in code find a photo.
+        var walls = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "Dungaw", "Assets", "Walls");
+        foreach (var photo in Sources.Photos)
+            Assert.True(File.Exists(Path.Combine(walls, photo.Id + ".jpg")), photo.Id);
+        foreach (var old in new[] { "hills", "sea", "aurora", "bloom", "gone" })
+            Assert.Contains(Sources.PhotoFor(old), Sources.Photos);
         Assert.Equal(Pixels.Parse("#336699"), Sources.Solid("#336699", 2, 2)[1, 1]);
         var g = Sources.Gradient("#000000", "#FFFFFF", 1, 3);
         Assert.Equal(Pixels.Rgb(128, 128, 128), g[0, 1]);

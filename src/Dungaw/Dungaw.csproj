@@ -43,6 +43,10 @@
   <ItemGroup>
     <!-- Drawn by tools/make-icon.ps1. The window shows it from the output folder. -->
     <Content Include="Assets\Dungaw.ico" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The photos behind a blank tab, from Wikimedia Commons (credits in Assets\Walls\CREDITS.md). -->
+    <Content Include="Assets\Walls\*.jpg;Assets\Walls\CREDITS.md" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The window grounds pictured in Settings › Window, drawn from the lavender photo. -->
+    <Content Include="Assets\Look\*.png" CopyToOutputDirectory="PreserveNewest" />
     <!-- Scripts run in pages; Readability.js is Mozilla's (Apache-2.0, see its LICENSE beside it). -->
     <EmbeddedResource Include="Pages\Scripts\*.js" />
     <None Remove="Assets\Dungaw.png" />

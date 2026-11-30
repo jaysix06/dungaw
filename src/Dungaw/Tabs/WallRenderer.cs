@@ -21,7 +21,9 @@ public static class WallRenderer
     {
         var s = prefs.Source;
         if (!prefs.IsOn) return null;
-        if (s.StartsWith("builtin:", StringComparison.Ordinal)) return Sources.Draw(s[8..], width, height);
+        if (s.StartsWith("builtin:", StringComparison.Ordinal))
+            return (await PictureAsync(Path.Combine(AppContext.BaseDirectory, "Assets", "Walls",
+                Sources.PhotoFor(s[8..]).Id + ".jpg")))?.Cover(width, height);
         if (s.StartsWith("color:", StringComparison.Ordinal)) return Sources.Solid(s[6..], width, height);
         if (s.StartsWith("gradient:", StringComparison.Ordinal))
         {
@@ -29,16 +31,19 @@ public static class WallRenderer
             return Sources.Gradient(parts[0], parts.Length > 1 ? parts[1] : parts[0], width, height);
         }
         if (s.StartsWith("picture:", StringComparison.Ordinal))
-        {
-            var path = s[8..];
-            if (_pictureKey != path || _picture is null)
-            {
-                _picture = await LoadPictureAsync(path);
-                _pictureKey = path;
-            }
-            return _picture?.Cover(width, height);
-        }
+            return (await PictureAsync(s[8..]))?.Cover(width, height);
         return null;
+    }
+
+    /// A picture read once and kept, for the wall and its previews.
+    static async Task<Pixels?> PictureAsync(string path)
+    {
+        if (_pictureKey != path || _picture is null)
+        {
+            _picture = await LoadPictureAsync(path);
+            _pictureKey = path;
+        }
+        return _picture;
     }
 
     /// The finished wall, cached for the same settings, size and theme.

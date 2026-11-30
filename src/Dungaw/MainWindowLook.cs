@@ -13,25 +13,39 @@ namespace Dungaw;
 public sealed partial class MainWindow
 {
     LookPrefs LookNow => _state.Settings.Look;
-    Look.GlassBackdrop? _glass;
 
-    /// Glass or Mica, the grain on the glass, and the space's colour in it.
+    /// The ground under the column and the page (Settings › Window): solid,
+    /// Mica, frosted glass or clear glass, the grain on glass, and the space's
+    /// colour in it.
     void ApplyBackdrop()
     {
         var look = LookNow;
-        if (look.Glass)
+        var accent = Space.ColorOf(_space.Accent);
+        bool dark = Root.ActualTheme == ElementTheme.Dark;
+        switch (look.GroundNow)
         {
-            if (_glass is null) SystemBackdrop = _glass = new Look.GlassBackdrop();
-            _glass.Tint(Space.ColorOf(_space.Accent), look.GlassClear, Root.ActualTheme == ElementTheme.Dark);
-            Grain.Opacity = LookPrefs.GrainOpacity(look.GlassGrain);
-            Grain.Visibility = Grain.Opacity > 0 ? Visibility.Visible : Visibility.Collapsed;
+            case "solid":
+                if (SystemBackdrop is not null) SystemBackdrop = null;
+                Root.Background = new SolidColorBrush(Look.Grounds.Solid(accent, dark));
+                break;
+            case "frosted":
+                if (SystemBackdrop is not Look.FrostedBackdrop frosted) SystemBackdrop = frosted = new Look.FrostedBackdrop();
+                frosted.Tint(accent, look.GlassClear, dark);
+                Root.Background = null;
+                break;
+            case "clear":
+                if (SystemBackdrop is not Look.ClearBackdrop clear) SystemBackdrop = clear = new Look.ClearBackdrop();
+                clear.Tint(accent, look.GlassClear, dark);
+                Root.Background = null;
+                break;
+            default:
+                if (SystemBackdrop is not MicaBackdrop) SystemBackdrop = new MicaBackdrop();
+                Root.Background = null;
+                break;
         }
-        else
-        {
-            if (_glass is not null || SystemBackdrop is null) SystemBackdrop = new MicaBackdrop();
-            _glass = null;
-            Grain.Visibility = Visibility.Collapsed;
-        }
+        PaintCorners(look.GroundNow, accent, dark);
+        Grain.Opacity = LookPrefs.GrainOpacity(look.GlassGrain);
+        Grain.Visibility = look.IsGlass && Grain.Opacity > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// The parts of the layout the look decides (ApplyLayout calls this).
@@ -40,18 +54,8 @@ public sealed partial class MainWindow
         var look = LookNow;
 
         // The page as a card, with room around it and round corners, or edge to edge.
-        if (look.PageCard)
-        {
-            PageFrame.Margin = top ? new Thickness(8, 4, 8, 8) : folded ? new Thickness(8, 0, 8, 8) : new Thickness(0, 0, 8, 8);
-            PageFrame.BorderThickness = new Thickness(1);
-            PageFrame.CornerRadius = (CornerRadius)Application.Current.Resources["PageCorner"];
-        }
-        else
-        {
-            PageFrame.Margin = new Thickness(0);
-            PageFrame.BorderThickness = new Thickness(0);
-            PageFrame.CornerRadius = new CornerRadius(0);
-        }
+        PageFrame.Margin = !look.PageCard ? new Thickness(0)
+            : top ? new Thickness(8, 4, 8, 8) : folded ? new Thickness(8, 0, 8, 8) : new Thickness(0, 0, 8, 8);
         PeekOverlay.Margin = PageFrame.Margin;
 
         TopBar.Height = look.CompactTabBar ? 36 : 44;
@@ -64,6 +68,32 @@ public sealed partial class MainWindow
         EdgeStrip.Width = look.PageCard ? 8 : 4;
         PutSidebarAway();
         RestyleTabRows();
+        ClipPage();
+    }
+
+    // ------------------------------------------------------------ round corners
+
+    /// The page as a card has round corners: its outline, and over the page's own
+    /// square corners a cap each in the colour around the card (PageCorners in
+    /// MainWindow.xaml says why). Square in full screen.
+    void ClipPage()
+    {
+        bool round = LookNow.PageCard && AppWindow.Presenter.Kind != Microsoft.UI.Windowing.AppWindowPresenterKind.FullScreen;
+        PageEdge.Visibility = PageCorners.Visibility = round ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// The caps' colour: what is beside the card. Exact for a solid ground; Mica's
+    /// own base colour; glass's tint (glass itself can't be laid over a page).
+    void PaintCorners(string ground, Windows.UI.Color accent, bool dark)
+    {
+        var colour = ground switch
+        {
+            "solid" => Look.Grounds.Solid(accent, dark),
+            "frosted" or "clear" => Look.Grounds.Mix(Look.Grounds.Base(dark), accent, dark ? 0.3 : 0.2),
+            _ => dark ? Windows.UI.Color.FromArgb(255, 0x20, 0x20, 0x20) : Windows.UI.Color.FromArgb(255, 0xF3, 0xF3, 0xF3),
+        };
+        var fill = new SolidColorBrush(colour);
+        CornerTopLeft.Fill = CornerTopRight.Fill = CornerBottomLeft.Fill = CornerBottomRight.Fill = fill;
     }
 
     // ------------------------------------------------------------ tab rows

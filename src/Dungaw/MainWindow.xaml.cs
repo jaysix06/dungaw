@@ -752,8 +752,7 @@ public sealed partial class MainWindow : Window
             Sidebar.Visibility = TopBar.Visibility = TitleStrip.Visibility = Visibility.Collapsed;
             SidebarColumn.Width = new GridLength(0);
             PageFrame.Margin = new Thickness(0);
-            PageFrame.BorderThickness = new Thickness(0);
-            PageFrame.CornerRadius = new CornerRadius(0);
+            ClipPage();
         }
         else
         {

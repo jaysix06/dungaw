@@ -63,9 +63,18 @@ public enum Theme { System, Light, Dark }
 /// How the window looks (Settings › Window), as Search has it.
 public sealed class LookPrefs
 {
-    /// The ground the column and the page sit on: Windows' Mica (a soft tint
-    /// of the wallpaper), or glass (what is behind the window, blurred).
+    /// The ground the column and the page sit on: "solid" (an opaque colour),
+    /// "mica" (Windows' soft tint of the wallpaper), "frosted" (glass: what is
+    /// behind the window, blurred) or "clear" (glass: what is behind the
+    /// window, as it is, under the space's colour).
+    public string? Ground { get; set; }
+    /// Before Ground: true was frosted glass.
     public bool Glass { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string GroundNow => Ground is "solid" or "mica" or "frosted" or "clear" ? Ground : Glass ? "frosted" : "mica";
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsGlass => GroundNow is "frosted" or "clear";
+    public static readonly string[] Grounds = ["solid", "mica", "frosted", "clear"];
     /// Glass only: from the space's colour on the glass (0) to clear glass (1).
     public double GlassClear { get; set; } = 0.5;
     /// Glass only: a fine speckle over it, from none (0) to as much as still
@@ -96,7 +105,7 @@ public sealed class WallPrefs
 {
     /// "none", "builtin:hills", "color:#RRGGBB", "gradient:#RRGGBB,#RRGGBB" or "picture:C:\path".
     public string Source { get; set; } = "none";
-    public Wall.Effect Effect { get; set; } = Wall.Effect.Dithered;
+    public Wall.Effect Effect { get; set; } = Wall.Effect.None;
     public int Size { get; set; } = 4;
     public double Contrast { get; set; } = 1.0;
     /// Characters and halftone in the picture's colours (true) or ink on paper.

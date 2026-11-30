@@ -332,8 +332,7 @@
         <!-- The page, and nothing else. -->
         <Grid x:Name="PageFrame" Grid.Column="1" Grid.Row="1" Margin="0,0,8,8"
               AllowDrop="True" DragOver="OnPageDragOver" Drop="OnPageDrop"
-              CornerRadius="{StaticResource PageCorner}" Background="{ThemeResource PageSurfaceBrush}"
-              BorderBrush="{ThemeResource PageBorderBrush}" BorderThickness="1">
+              Background="{ThemeResource PageSurfaceBrush}">
             <!-- The wall behind a blank tab, drawn at the screen's own pixels (unscaled). -->
             <Image x:Name="WallImage" Stretch="None" HorizontalAlignment="Left" VerticalAlignment="Top"
                    Visibility="Collapsed" IsHitTestVisible="False" />
@@ -358,6 +357,22 @@
                     Visibility="Collapsed" IsHitTestVisible="False">
                 <TextBlock x:Name="NoticeText" FontSize="13" TextWrapping="Wrap" MaxWidth="520" />
             </Border>
+            <!-- The card's round corners. A web page can't be clipped (WinUI draws it on a
+                 layer of its own, which no CornerRadius or clip reaches), but what is laid
+                 over it shows: so each corner is covered in the window's ground colour. -->
+            <Grid x:Name="PageCorners" IsHitTestVisible="False">
+                <Path x:Name="CornerTopLeft" HorizontalAlignment="Left" VerticalAlignment="Top"
+                      Data="M0,0 H8 A8,8 0 0 0 0,8 Z" />
+                <Path x:Name="CornerTopRight" HorizontalAlignment="Right" VerticalAlignment="Top"
+                      Data="M8,0 H0 A8,8 0 0 1 8,8 Z" />
+                <Path x:Name="CornerBottomLeft" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                      Data="M0,8 V0 A8,8 0 0 0 8,8 Z" />
+                <Path x:Name="CornerBottomRight" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                      Data="M8,8 H0 A8,8 0 0 0 8,0 Z" />
+            </Grid>
+            <!-- The card's edge, over the page and its corners. -->
+            <Border x:Name="PageEdge" BorderBrush="{ThemeResource PageBorderBrush}" BorderThickness="1"
+                    CornerRadius="{StaticResource PageCorner}" IsHitTestVisible="False" />
         </Grid>
 
         <!-- With the side folded away: the pointer at the window's left edge brings it out. -->

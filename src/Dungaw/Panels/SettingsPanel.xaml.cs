@@ -89,7 +89,12 @@ public sealed partial class SettingsPanel : UserControl
         OpenShortcuts();
         _loading = false;
         Visibility = Visibility.Visible;
-        DispatcherQueue.TryEnqueue(() => EngineBox.Focus(FocusState.Programmatic));
+        // Back to the section you were last in.
+        var section = SectionList.Items.OfType<ListViewItem>().FirstOrDefault(i => (string)i.Tag == _section)
+            ?? (ListViewItem)SectionList.Items[0];
+        SectionList.SelectedItem = section;
+        ShowSection(_section);
+        DispatcherQueue.TryEnqueue(() => section.Focus(FocusState.Programmatic));
     }
 
     void Changed()
@@ -131,13 +136,47 @@ public sealed partial class SettingsPanel : UserControl
 
     // ------------------------------------------------------------ window
 
+    // ------------------------------------------------------------ sections
+
+    string _section = "General";
+
+    void OnSectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (SectionList.SelectedItem is ListViewItem { Tag: string tag }) ShowSection(tag);
+    }
+
+    void ShowSection(string tag)
+    {
+        _section = tag;
+        GeneralSection.Visibility = tag == "General" ? Visibility.Visible : Visibility.Collapsed;
+        AppearanceSection.Visibility = tag == "Appearance" ? Visibility.Visible : Visibility.Collapsed;
+        WindowSection.Visibility = tag == "Window" ? Visibility.Visible : Visibility.Collapsed;
+        WallSection.Visibility = tag == "Wall" ? Visibility.Visible : Visibility.Collapsed;
+        ShortcutsSection.Visibility = tag == "Shortcuts" ? Visibility.Visible : Visibility.Collapsed;
+        PrivacySection.Visibility = tag == "Privacy" ? Visibility.Visible : Visibility.Collapsed;
+        AboutSection.Visibility = tag == "About" ? Visibility.Visible : Visibility.Collapsed;
+        SectionTitle.Text = tag switch
+        {
+            "Appearance" => "Appearance",
+            "Window" => "Window and glass",
+            "Wall" => "Blank tab",
+            "Shortcuts" => "Shortcuts",
+            "Privacy" => "Privacy and blocking",
+            "About" => "About and updates",
+            _ => "General",
+        };
+        SectionScroller.ChangeView(null, 0, null, disableAnimation: true);
+    }
+
+    // ------------------------------------------------------------ window and glass
+
     void OpenLook()
     {
         var look = _state.Settings.Look;
-        GroundChoice.SelectedIndex = look.Glass ? 1 : 0;
+        GroundChoice.SelectedItem = GroundChoice.Items.OfType<GridViewItem>().FirstOrDefault(i => (string)i.Tag == look.GroundNow);
         GlassClearSlider.Value = look.GlassClear;
         GlassGrainSlider.Value = look.GlassGrain;
-        GlassOptions.Visibility = look.Glass ? Visibility.Visible : Visibility.Collapsed;
+        ShowGroundParts();
         PageCardToggle.IsOn = look.PageCard;
         RoomyTabsToggle.IsOn = look.RoomyTabs;
         CompactTabBarToggle.IsOn = look.CompactTabBar;
@@ -147,11 +186,25 @@ public sealed partial class SettingsPanel : UserControl
 
     void OnGroundChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_loading || GroundChoice.SelectedIndex < 0) return;
-        _state.Settings.Look.Glass = GroundChoice.SelectedIndex == 1;
-        GlassOptions.Visibility = _state.Settings.Look.Glass ? Visibility.Visible : Visibility.Collapsed;
+        if (_loading || GroundChoice.SelectedItem is not GridViewItem { Tag: string ground }) return;
+        _state.Settings.Look.Ground = ground;
+        _state.Settings.Look.Glass = false;
+        ShowGroundParts();
         Changed();
         GlassChanged?.Invoke();
+    }
+
+    void ShowGroundParts()
+    {
+        var look = _state.Settings.Look;
+        GlassOptions.Visibility = look.IsGlass ? Visibility.Visible : Visibility.Collapsed;
+        GroundText.Text = look.GroundNow switch
+        {
+            "solid" => "An opaque colour, the mode's own with a touch of the space's.",
+            "frosted" => "What is behind the window, blurred, as through frosted glass. If Windows' transparency effects are off (Settings › Personalization › Colors) or battery saver is on, Windows shows it as a plain colour.",
+            "clear" => "What is behind the window, as it is, with only the space's colour over it. Transparency sets how much.",
+            _ => "Windows' Mica: a soft tint of your wallpaper. Nothing behind the window shows.",
+        };
     }
 
     void OnGlassSliderChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
