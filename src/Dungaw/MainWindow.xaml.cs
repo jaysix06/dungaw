@@ -537,7 +537,7 @@ public sealed partial class MainWindow : Window
         bool wantOn = ShieldSiteToggle.IsOn;
         if (wantOn == !_shield.IsOffFor(tab.Url)) return;
         _shield.SetOffFor(tab.Url, !wantOn);
-        _pages.CoreOf(tab)?.Reload();
+        Run(ReloadWithNewRules(tab));
         OnShieldFlyoutOpening(sender, e);
         UpdateShield();
     }
@@ -629,14 +629,24 @@ public sealed partial class MainWindow : Window
         CloseOverlays();
         if (WebTab() is not { } tab) { ShowNotice("Open a page first, then pick what to hide."); return; }
         _pages.Focus(tab);
-        await _pages.TogglePickerAsync(tab);
+        var result = await _pages.TogglePickerAsync(tab);
+        if (result.StartsWith("error", StringComparison.Ordinal)) ShowNotice("Couldn't start picking here (" + result + ").");
+    }
+
+    /// The site's rules changed: rebuild its page script first, then reload, so the
+    /// reload can't pick up the old one.
+    async Task ReloadWithNewRules(Tab tab)
+    {
+        await _pages.RefreshPageScriptAsync(tab);
+        _pages.CoreOf(tab)?.Reload();
     }
 
     void OnHidePicked(Tab tab, string selector)
     {
         var host = Domains.HostOf(tab.PageUrl);
-        if (_state.Hidden.Add(host, selector, DateTime.UtcNow))
-            ShowNotice($"Hidden on {HiddenElements.Key(host)}, now and next time. Ctrl+Shift+U to undo.");
+        if (!_state.Hidden.Add(host, selector, DateTime.UtcNow)) return;
+        _pages.ApplyHidden(tab);
+        ShowNotice($"Hidden on {HiddenElements.Key(host)}, now and next time. Ctrl+Shift+U to undo.");
     }
 
     void OpenHidden()
@@ -653,6 +663,8 @@ public sealed partial class MainWindow : Window
         if (WebTab() is not { } tab) return;
         var result = await _pages.ToggleReaderAsync(tab, _state.Settings.Reader);
         if (result == "none") ShowNotice("There's no article on this page to read.");
+        else if (result.StartsWith("error", StringComparison.Ordinal) || result.Length == 0)
+            ShowNotice("Reading mode couldn't start on this page (" + (result.Length == 0 ? "no result" : result) + ").");
         _pages.Focus(tab);
     }
 

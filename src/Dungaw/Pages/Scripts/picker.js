@@ -1,7 +1,7 @@
 // Ctrl+Shift+H: pick something on the page to hide for good.
 // Hover to outline, Up/Down to take the bigger or smaller element, click to hide,
 // Esc to stop. The chosen selector goes to Dungaw, which keeps it for the site.
-// __TOKEN__ is replaced by Dungaw; it only lets this script report a pick.
+// Dungaw fills in the token below; it only lets this script report a pick.
 (() => {
   if (window.__dungawPicker) { window.__dungawPicker.stop(); return 'stopped'; }
   const TOKEN = '__TOKEN__';
@@ -10,7 +10,9 @@
   const host = document.createElement('div');
   host.style.cssText = 'all:initial;position:fixed;inset:0;pointer-events:none;z-index:2147483647';
   const root = host.attachShadow({ mode: 'closed' });
-  root.innerHTML = `<style>
+  // Constructed, not a <style> tag, which pages with a strict security policy drop.
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(`
     .box{position:fixed;border:2px solid #e5484d;background:rgba(229,72,77,.14);border-radius:4px;
          pointer-events:none;transition:left 60ms,top 60ms,width 60ms,height 60ms;box-sizing:border-box}
     .tip{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);max-width:80vw;
@@ -19,12 +21,18 @@
          white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .tip b{font-weight:600}
     .sel{opacity:.65;margin-left:10px;font-family:"Cascadia Mono",Consolas,monospace;font-size:12px}
-  </style><div class="box"></div><div class="tip"></div>`;
+  `);
+  root.adoptedStyleSheets = [sheet];
+  root.innerHTML = '<div class="box"></div><div class="tip"></div>';
   const box = root.querySelector('.box');
   const tip = root.querySelector('.tip');
   (document.body || document.documentElement).appendChild(host);
 
-  const stableId = id => /^[A-Za-z][\w-]*$/.test(id) && !/\d{4,}|[a-f0-9]{8,}/i.test(id);
+  // Ids a site chose (cookie-banner, newsletterModal) rather than generated ones
+  // (Wikipedia's mwCQ, React's :r1:, hashes), which change between visits.
+  const stableId = id => /^[A-Za-z][\w-]*$/.test(id) && id.length >= 3
+    && !/\d{3,}|[a-f0-9]{8,}/i.test(id)
+    && !(id.length < 8 && /[a-z][A-Z]|[A-Z]{2}/.test(id));
   const stableClass = c => /^[A-Za-z_-][\w-]*$/.test(c) && c.length < 32
     && !/\d{3,}|[a-f0-9]{6,}|__[a-z0-9]{4,}|--[a-z0-9]{5,}/i.test(c);
 

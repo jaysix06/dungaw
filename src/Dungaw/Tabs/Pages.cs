@@ -233,7 +233,10 @@ public sealed class Pages
               const keys = {{json}};
               const editing = el => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
               addEventListener('keydown', e => {
-                if (!(e.ctrlKey || e.altKey) || e.metaKey || e.getModifierState('AltGraph')) return;
+                // Windows reports Ctrl+Alt as AltGr. Leave it to the page only when it
+                // types a character there (an accented letter on many layouts).
+                const altGrTyping = e.getModifierState('AltGraph') && e.key.length === 1 && e.key.charCodeAt(0) > 127;
+                if (!(e.ctrlKey || e.altKey) || e.metaKey || altGrTyping) return;
                 const k = keys[(e.ctrlKey ? 'c' : '') + (e.shiftKey ? 's' : '') + (e.altKey ? 'a' : '') + ':' + e.code];
                 if (!k || (k.t && editing(document.activeElement))) return;
                 e.preventDefault();
@@ -301,39 +304,65 @@ public sealed class Pages
     readonly string _actionNonce = Guid.NewGuid().ToString("N");
 
     /// Ctrl+Shift+H: start (or stop) picking something to hide. False if the tab has no page.
-    public async Task<bool> TogglePickerAsync(Tab tab)
+    public async Task<string> TogglePickerAsync(Tab tab)
     {
-        if (CoreOf(tab) is not { } core) return false;
-        await core.ExecuteScriptAsync(PageScripts.Get("picker.js").Replace("__TOKEN__", _actionNonce));
-        return true;
+        if (CoreOf(tab) is not { } core) return "";
+        var picker = PageScripts.Get("picker.js").Replace("__TOKEN__", _actionNonce);
+        return await EvaluateAsync(core, Guarded("", picker));
+    }
+
+    /// Runs a script in the page through DevTools' Runtime.evaluate: it returns the
+    /// value, or the exception's text, where ExecuteScriptAsync can lose both.
+    /// userGesture lets the script do what needs a click (picture-in-picture).
+    static async Task<string> EvaluateAsync(CoreWebView2 core, string expression, bool userGesture = false)
+    {
+        var request = JsonSerializer.Serialize(new
+        {
+            expression,
+            userGesture,
+            awaitPromise = true,
+            returnByValue = true,
+        });
+        string reply;
+        try { reply = await core.CallDevToolsProtocolMethodAsync("Runtime.evaluate", request); }
+        catch (Exception e) { return "error: " + e.Message; }
+        using var doc = JsonDocument.Parse(reply);
+        var root = doc.RootElement;
+        if (root.TryGetProperty("exceptionDetails", out var ex))
+        {
+            // For whoever is fixing it: with DUNGAW_DEBUG set, keep the script that failed.
+            if (Environment.GetEnvironmentVariable("DUNGAW_DEBUG") is { Length: > 0 })
+                try { File.WriteAllText(AppInfo.PathFor("failed-script.js"), expression); } catch (IOException) { }
+            var text = ex.TryGetProperty("exception", out var exc) && exc.TryGetProperty("description", out var d)
+                ? d.GetString() : ex.TryGetProperty("text", out var t) ? t.GetString() : "script failed";
+            return "error: " + (text ?? "script failed").Split('\n')[0];
+        }
+        return root.TryGetProperty("result", out var r) && r.TryGetProperty("value", out var v)
+               && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
     }
 
     /// Ctrl+Alt+R: reading mode on or off. "open", "closed", "none" (no article) or "" (no page).
     public async Task<string> ToggleReaderAsync(Tab tab, ReaderPrefs prefs)
     {
         if (CoreOf(tab) is not { } core) return "";
-        var script = PageScripts.Get("Readability.js") + "\n" + PageScripts.Get("reader.js")
+        var reader = PageScripts.Get("reader.js")
             .Replace("__TOKEN__", _actionNonce)
             .Replace("__PREFS__", JsonSerializer.Serialize(prefs, JsonStore.Options));
-        return ResultString(await core.ExecuteScriptAsync(script));
+        return await EvaluateAsync(core, Guarded(PageScripts.Get("Readability.js"), reader));
     }
+
+    /// Runs prelude, then the expression script, in one function; an exception comes
+    /// back as "error: ..." instead of vanishing.
+    static string Guarded(string prelude, string expression) =>
+        "(() => { try {\n" + prelude + "\nvar __dungawResult =\n" + expression +
+        "\nreturn __dungawResult; } catch (e) { return 'error: ' + (e && e.message || e); } })()";
 
     /// Ctrl+Shift+P: float the page's video, or bring it back. Run as if from a
     /// click, since picture-in-picture needs one.
     public async Task<string> TogglePictureInPictureAsync(Tab tab)
     {
         if (CoreOf(tab) is not { } core) return "";
-        var request = JsonSerializer.Serialize(new
-        {
-            expression = PageScripts.Get("pip.js"),
-            userGesture = true,
-            awaitPromise = true,
-            returnByValue = true,
-        });
-        var reply = await core.CallDevToolsProtocolMethodAsync("Runtime.evaluate", request);
-        using var doc = JsonDocument.Parse(reply);
-        return doc.RootElement.TryGetProperty("result", out var r) && r.TryGetProperty("value", out var v)
-            ? v.GetString() ?? "" : "";
+        return await EvaluateAsync(core, PageScripts.Get("pip.js"), userGesture: true);
     }
 
     /// Ctrl+F5: reload, fetching everything from the site again.
@@ -343,18 +372,27 @@ public sealed class Pages
             await core.CallDevToolsProtocolMethodAsync("Page.reload", """{"ignoreCache":true}""");
     }
 
-    /// After Unhide: what's hidden on the open page, updated in place.
+    /// After hiding or unhiding: what's hidden on the open page, updated in place,
+    /// and its page script rebuilt so a reload gets the new list (a quick reload
+    /// can run the registered script before NavigationStarting replaces it).
     public void ApplyHidden(Tab tab)
     {
-        if (CoreOf(tab) is { } core && tab.PageUrl.Length > 0)
-            _ = core.ExecuteScriptAsync(_shield.UserCssScript(Domains.HostOf(tab.PageUrl)));
+        if (CoreOf(tab) is not { } core || tab.PageUrl.Length == 0) return;
+        _ = core.ExecuteScriptAsync(_shield.UserCssScript(Domains.HostOf(tab.PageUrl)));
+        _ = RefreshPageScriptAsync(tab);
     }
 
-    static string ResultString(string json)
+    /// Re-registers the tab's per-page script for its current page (after a
+    /// per-site change: hidden elements, the blocker switched off or on).
+    public async Task RefreshPageScriptAsync(Tab tab)
     {
-        try { return JsonSerializer.Deserialize<string>(json) ?? ""; }
-        catch (JsonException) { return ""; }
+        if (CoreOf(tab) is not { } core || tab.PageUrl.Length == 0) return;
+        var previous = tab.PageScriptId;
+        tab.PageScriptId = await core.AddScriptToExecuteOnDocumentCreatedAsync(
+            _shield.PageScript(tab.PageUrl, tab.Exemption));
+        if (previous is not null) core.RemoveScriptToExecuteOnDocumentCreated(previous);
     }
+
 
     // ------------------------------------------------------------ app-wide changes
 

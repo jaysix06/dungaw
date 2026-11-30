@@ -25,6 +25,9 @@ Pages are drawn by **WebView2**, the Microsoft Edge engine that's already part o
   - Requests are stopped inside the engine's networking, before they are sent.
   - Ad elements are hidden with a stylesheet added before the page draws, so you never see them appear and disappear.
   - The blocker is on by default. The shield in the address field turns it off for one site.
+- **Hide anything, for good** (Ctrl+Shift+H). Point at a cookie banner, a newsletter pop-up or a rail of "related" links and click: it's gone, and still gone on that site next time, before the page draws. ↑/↓ pick a bigger or smaller element. Ctrl+Shift+U lists what's hidden on the site, with Unhide.
+- **Reading mode** (Ctrl+Alt+R) shows the article alone, with text size, font and width you choose. It uses Mozilla's Readability.
+- **Video that follows you** (Ctrl+Shift+P): the page's video floats in a small window above everything, including other apps.
 - **Light, dark, or the same as Windows**, for the window and the pages.
 - **History** (Ctrl+Y), searchable, with a way to remove entries or clear it all.
 - **Passwords and form entries** are saved by the engine, encrypted for your Windows account, but never for private tabs.
@@ -60,6 +63,8 @@ History, open tabs, settings, site icons and the downloaded lists are small file
 | Ctrl+L address · Ctrl+K switch tab · Ctrl+T new tab · Ctrl+W close · Ctrl+Shift+T reopen | Alt+Left / Alt+Right back, forward · Ctrl+Tab / Ctrl+Shift+Tab next, previous tab · Ctrl+1 to Ctrl+8 jump · Ctrl+9 last tab |
 | Ctrl+Shift+N private tab · Ctrl+D duplicate · Ctrl+Shift+C copy address | Ctrl+Shift+S tabs on the left or along the top · Ctrl+S fold the sidebar away |
 | Ctrl+Y / Ctrl+H history · Ctrl+, settings · Ctrl+F find · Ctrl+R / F5 reload | Esc puts away whatever is open · middle-click a tab to close it |
+| Ctrl+Alt+R / Ctrl+Shift+R reading mode · Ctrl+Shift+P float the video | Ctrl+Shift+H hide something · Ctrl+Shift+U what's hidden here |
+| Ctrl+Shift+V paste and go · Ctrl+F5 / Shift+F5 reload from origin | Ctrl+[ / Ctrl+] back, forward |
 
 Ctrl+W on a pinned tab unpins it first, so a pin is never lost by accident.
 
@@ -126,4 +131,4 @@ $env:DUNGAW_TEST_PAGES = "$PWD\tests\pages"; dotnet run --project src/Dungaw -- 
 
 ## License
 
-MIT, see [LICENSE](LICENSE). The filter lists the blocker downloads are their authors' work, under their own licences (EasyList: GPLv3 / CC BY-SA; uBlock's lists: GPLv3). They are fetched at run time, not shipped with the app.
+MIT, see [LICENSE](LICENSE). The filter lists the blocker downloads are their authors' work, under their own licences (EasyList: GPLv3 / CC BY-SA; uBlock's lists: GPLv3). They are fetched at run time, not shipped with the app. Reading mode bundles Mozilla's [Readability.js](https://github.com/mozilla/readability) 0.6.0 (Apache-2.0; its license is beside it in `src/Dungaw/Pages/Scripts`).
