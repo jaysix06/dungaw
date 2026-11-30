@@ -5,6 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:Dungaw"
     xmlns:tabs="using:Dungaw.Tabs"
+    xmlns:look="using:Dungaw.Look"
     xmlns:store="using:Dungaw.Store">
 
     <Grid x:Name="Root" KeyboardAcceleratorPlacementMode="Hidden">
@@ -74,7 +75,7 @@
                                    Foreground="{ThemeResource ShieldBrush}" VerticalAlignment="Center"
                                    Visibility="{x:Bind IsSplit, Mode=OneWay}" />
                         <TextBlock Text="{x:Bind DisplayTitle, Mode=OneWay}" TextTrimming="CharacterEllipsis"
-                                   MaxLines="1" FontSize="13" />
+                                   MaxLines="1" FontSize="13" Tag="title" />
                     </StackPanel>
                     <Button Grid.Column="2" Style="{StaticResource QuietButton}" Width="24" Height="24"
                             Content="&#xE711;" FontSize="10" Click="OnCloseTabClick"
@@ -100,6 +101,9 @@
             <RowDefinition x:Name="TopRow" Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
+
+        <!-- Glass's grain (Settings › Window), under everything; the page covers it. -->
+        <look:GrainLayer x:Name="Grain" Grid.ColumnSpan="2" Grid.RowSpan="2" Visibility="Collapsed" />
 
         <!-- Tabs across the top (Ctrl+Shift+S); hidden while they run down the side. -->
         <Grid x:Name="TopBar" Grid.ColumnSpan="2" Height="44" Padding="8,4,8,0" ColumnSpacing="6"
@@ -141,7 +145,8 @@
         </Grid>
 
         <!-- The side: navigation, the one field, pinned tabs, tabs. -->
-        <Grid x:Name="Sidebar" Grid.RowSpan="2" Padding="8,0,6,8" RowSpacing="6">
+        <Grid x:Name="Sidebar" Grid.RowSpan="2" Padding="8,0,6,8" RowSpacing="6"
+              PointerEntered="OnSidebarPointerEntered" PointerExited="OnSidebarPointerExited">
             <Grid.RowDefinitions>
                 <RowDefinition Height="36" />
                 <RowDefinition Height="Auto" />
@@ -149,6 +154,10 @@
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
+            <!-- Its own ground, only while it is out over the page from the window's edge. -->
+            <Border x:Name="SidebarGround" Grid.RowSpan="5" Margin="-8,0,-6,-8" Visibility="Collapsed"
+                    Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource PanelBorderBrush}"
+                    BorderThickness="0,0,1,0" CornerRadius="0,8,8,0" />
 
             <StackPanel x:Name="NavButtons" Orientation="Horizontal" Spacing="2" VerticalAlignment="Bottom">
                 <Button x:Name="BackButton" Style="{StaticResource QuietButton}" Content="&#xE72B;"
@@ -350,6 +359,10 @@
                 <TextBlock x:Name="NoticeText" FontSize="13" TextWrapping="Wrap" MaxWidth="520" />
             </Border>
         </Grid>
+
+        <!-- With the side folded away: the pointer at the window's left edge brings it out. -->
+        <Border x:Name="EdgeStrip" Grid.Column="1" Grid.RowSpan="2" Width="8" HorizontalAlignment="Left"
+                Background="Transparent" Visibility="Collapsed" PointerEntered="OnEdgeStripEntered" />
 
         <!-- Peek: a link previewed over the page (Alt+click); Esc closes, Open as tab keeps it. -->
         <Grid x:Name="PeekOverlay" Grid.Column="1" Grid.Row="1" Margin="0,0,8,8" Visibility="Collapsed"

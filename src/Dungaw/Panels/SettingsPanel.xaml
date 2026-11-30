@@ -44,6 +44,33 @@
                     <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{ThemeResource MutedTextBrush}"
                                Text="A sleeping tab lets go of its page to save memory and loads it again when you choose it. Tabs playing sound, downloading, or on sites you keep awake (site card) never sleep." />
 
+                    <TextBlock Text="Window" Style="{StaticResource SectionHeader}" />
+                    <RadioButtons x:Name="GroundChoice" Header="Behind the tabs and the page" MaxColumns="2"
+                                  SelectionChanged="OnGroundChanged">
+                        <x:String>Mica</x:String>
+                        <x:String>Glass</x:String>
+                    </RadioButtons>
+                    <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{ThemeResource MutedTextBrush}"
+                               Text="Glass lets what is behind the window show through the tabs and the frame, blurred, in the space's colour. The page stays as it is." />
+                    <StackPanel x:Name="GlassOptions" Spacing="2" Margin="0,4,0,0">
+                        <Slider x:Name="GlassClearSlider" Header="Transparency: from the space's colour to clear glass"
+                                Minimum="0" Maximum="1" StepFrequency="0.05" Width="300" HorizontalAlignment="Left"
+                                IsThumbToolTipEnabled="False" ValueChanged="OnGlassSliderChanged" />
+                        <Slider x:Name="GlassGrainSlider" Header="Grain"
+                                Minimum="0" Maximum="1" StepFrequency="0.05" Width="300" HorizontalAlignment="Left"
+                                IsThumbToolTipEnabled="False" ValueChanged="OnGlassSliderChanged" />
+                    </StackPanel>
+                    <ToggleSwitch x:Name="PageCardToggle" Header="The page as a card, with a little room and round corners"
+                                  Toggled="OnLookToggled" />
+                    <ToggleSwitch x:Name="RoomyTabsToggle" Header="Roomier tabs: taller rows and larger titles"
+                                  Toggled="OnLookToggled" />
+                    <ToggleSwitch x:Name="CompactTabBarToggle" Header="Shorter tab bar, with tabs across the top"
+                                  Toggled="OnLookToggled" />
+                    <ToggleSwitch x:Name="NavButtonsToggle" Header="Back, forward and reload buttons"
+                                  Toggled="OnLookToggled" />
+                    <ToggleSwitch x:Name="SidebarAtEdgeToggle" Header="With the sidebar folded away (Ctrl+S), show it when the pointer reaches the window's left edge"
+                                  Toggled="OnLookToggled" />
+
                     <TextBlock Text="Blank tab" Style="{StaticResource SectionHeader}" />
                     <ComboBox x:Name="WallSourceBox" Header="Behind a blank tab" MinWidth="240"
                               DisplayMemberPath="Name" SelectionChanged="OnWallSourceChanged" />

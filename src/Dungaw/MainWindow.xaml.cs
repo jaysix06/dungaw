@@ -75,7 +75,7 @@ public sealed partial class MainWindow : Window
 
     void SetUpWindow()
     {
-        SystemBackdrop = new Microsoft.UI.Xaml.Media.MicaBackdrop();
+        ApplyBackdrop();
         ExtendsContentIntoTitleBar = true;
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Standard;
         AppWindow.TitleBar.ButtonBackgroundColor = Colors.Transparent;
@@ -83,7 +83,8 @@ public sealed partial class MainWindow : Window
         SetTitleBar(TitleStrip);
         var icon = Path.Combine(AppContext.BaseDirectory, "Assets", "Dungaw.ico");
         if (File.Exists(icon)) AppWindow.SetIcon(icon);
-        Root.ActualThemeChanged += (_, _) => { UpdateCaptionColors(); UpdateWall(); };
+        Root.ActualThemeChanged += (_, _) => { UpdateCaptionColors(); UpdateWall(); ApplyBackdrop(); };
+        TabsView.ContainerContentChanging += (list, args) => StyleTabRow(list, args.ItemContainer as ListViewItem);
         PageFrame.SizeChanged += (_, _) => UpdateWallSoon();
 
         if (_state.Settings.Window is { } w && w.Width > 200 && w.Height > 200 && IsOnScreen(w))
@@ -156,13 +157,13 @@ public sealed partial class MainWindow : Window
         Sidebar.Visibility = top || folded ? Visibility.Collapsed : Visibility.Visible;
         SidebarColumn.Width = top || folded ? new GridLength(0) : new GridLength(_state.Settings.SidebarWidth);
         TitleStrip.Visibility = top ? Visibility.Collapsed : Visibility.Visible;
-        PageFrame.Margin = top ? new Thickness(8, 4, 8, 8) : folded ? new Thickness(8, 0, 8, 8) : new Thickness(0, 0, 8, 8);
         SetTitleBar(top ? TopDragArea : TitleStrip);
 
         TopTabsView.ItemsSource = top ? _tabs.Normal : null;
         TopPinnedView.ItemsSource = top ? _tabs.Pinned : null;
         TabsView.ItemsSource = top ? null : _tabs.Normal;
         PinnedView.ItemsSource = top ? null : _tabs.Pinned;
+        ApplyLook(top, folded);
         SyncSelection();
         // The field moved: show the start of the address again, unless you're typing in it.
         if (FindChild<TextBox>(AddressBox) is { } inner && !ReferenceEquals(FocusedElement(), inner))
@@ -275,6 +276,7 @@ public sealed partial class MainWindow : Window
         foreach (var url in startUrls) _tabs.Add(new Tab(url));
         if (_tabs.Count == 0) NewTab();
         UpdateSpaceName();
+        ApplyBackdrop();
     }
 
     /// Two tabs of a saved space, paired again (TabList.Split, for tabs not yet loaded).
@@ -325,6 +327,7 @@ public sealed partial class MainWindow : Window
         _tabs.Load(_space.Pinned, _space.Normal, _space.Selected);
         if (_tabs.Count == 0) NewTab();
         UpdateSpaceName();
+        ApplyBackdrop();
         ShowNotice(_space.Name);
     }
 
@@ -409,7 +412,7 @@ public sealed partial class MainWindow : Window
                 Width = 24, Height = 24, CornerRadius = new CornerRadius(12), Padding = new Thickness(0),
                 Background = new SolidColorBrush(Space.ColorOf(hex)), BorderThickness = new Thickness(0),
             };
-            swatch.Click += (_, _) => { space.Accent = hex; _state.SessionChanged(); };
+            swatch.Click += (_, _) => { space.Accent = hex; _state.SessionChanged(); ApplyBackdrop(); };
             colours.Children.Add(swatch);
         }
         var panel = new StackPanel
@@ -754,8 +757,6 @@ public sealed partial class MainWindow : Window
         }
         else
         {
-            PageFrame.BorderThickness = new Thickness(1);
-            PageFrame.CornerRadius = (CornerRadius)Application.Current.Resources["PageCorner"];
             ApplyLayout();
         }
     }
@@ -1401,7 +1402,8 @@ public sealed partial class MainWindow : Window
         SettingsView.Initialize(_state, _shield, _pages, _updater);
         SettingsView.RestartToUpdateRequested += RestartToUpdate;
         SettingsView.Dismissed += CloseOverlays;
-        SettingsView.AppearanceChanged += () => { ApplyTheme(); ApplyLayout(); };
+        SettingsView.AppearanceChanged += () => { ApplyTheme(); ApplyLayout(); ApplyBackdrop(); };
+        SettingsView.GlassChanged += ApplyBackdrop;
         SettingsView.WallChanged += UpdateWall;
         SettingsView.WindowHandle = () => WinRT.Interop.WindowNative.GetWindowHandle(this);
         SettingsView.ShortcutsChanged += () => { SetUpShortcuts(); Run(_pages.RefreshShortcutsAsync()); };

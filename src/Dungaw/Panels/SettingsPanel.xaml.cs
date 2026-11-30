@@ -20,6 +20,8 @@ public sealed partial class SettingsPanel : UserControl
 
     public event Action? Dismissed;
     public event Action? AppearanceChanged;
+    /// Glass's transparency or grain moved: only the backdrop needs doing again.
+    public event Action? GlassChanged;
     public event Action? RestartToUpdateRequested;
 
     public SettingsPanel()
@@ -77,6 +79,7 @@ public sealed partial class SettingsPanel : UserControl
         EngineBox.SelectedItem = Omnibox.EngineById(s.SearchEngine);
         ThemeChoice.SelectedIndex = (int)s.Theme;
         TabsOnTopToggle.IsOn = s.TabsOnTop;
+        OpenLook();
         SleepBox.SelectedIndex = Array.IndexOf(SleepChoices, s.SleepAfterMinutes) is var i and >= 0 ? i : 2;
         BlockerToggle.IsOn = s.BlockerOn;
         ShowLists();
@@ -122,6 +125,53 @@ public sealed partial class SettingsPanel : UserControl
     {
         if (_loading) return;
         _state.Settings.TabsOnTop = TabsOnTopToggle.IsOn;
+        Changed();
+        AppearanceChanged?.Invoke();
+    }
+
+    // ------------------------------------------------------------ window
+
+    void OpenLook()
+    {
+        var look = _state.Settings.Look;
+        GroundChoice.SelectedIndex = look.Glass ? 1 : 0;
+        GlassClearSlider.Value = look.GlassClear;
+        GlassGrainSlider.Value = look.GlassGrain;
+        GlassOptions.Visibility = look.Glass ? Visibility.Visible : Visibility.Collapsed;
+        PageCardToggle.IsOn = look.PageCard;
+        RoomyTabsToggle.IsOn = look.RoomyTabs;
+        CompactTabBarToggle.IsOn = look.CompactTabBar;
+        NavButtonsToggle.IsOn = look.NavButtons;
+        SidebarAtEdgeToggle.IsOn = look.SidebarAtEdge;
+    }
+
+    void OnGroundChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || GroundChoice.SelectedIndex < 0) return;
+        _state.Settings.Look.Glass = GroundChoice.SelectedIndex == 1;
+        GlassOptions.Visibility = _state.Settings.Look.Glass ? Visibility.Visible : Visibility.Collapsed;
+        Changed();
+        GlassChanged?.Invoke();
+    }
+
+    void OnGlassSliderChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    {
+        if (_loading) return;
+        _state.Settings.Look.GlassClear = GlassClearSlider.Value;
+        _state.Settings.Look.GlassGrain = GlassGrainSlider.Value;
+        Changed();
+        GlassChanged?.Invoke();
+    }
+
+    void OnLookToggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        var look = _state.Settings.Look;
+        look.PageCard = PageCardToggle.IsOn;
+        look.RoomyTabs = RoomyTabsToggle.IsOn;
+        look.CompactTabBar = CompactTabBarToggle.IsOn;
+        look.NavButtons = NavButtonsToggle.IsOn;
+        look.SidebarAtEdge = SidebarAtEdgeToggle.IsOn;
         Changed();
         AppearanceChanged?.Invoke();
     }

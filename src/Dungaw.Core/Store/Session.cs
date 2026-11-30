@@ -60,6 +60,37 @@ public static class SpaceLook
 
 public enum Theme { System, Light, Dark }
 
+/// How the window looks (Settings › Window), as Search has it.
+public sealed class LookPrefs
+{
+    /// The ground the column and the page sit on: Windows' Mica (a soft tint
+    /// of the wallpaper), or glass (what is behind the window, blurred).
+    public bool Glass { get; set; }
+    /// Glass only: from the space's colour on the glass (0) to clear glass (1).
+    public double GlassClear { get; set; } = 0.5;
+    /// Glass only: a fine speckle over it, from none (0) to as much as still
+    /// reads as glass (1).
+    public double GlassGrain { get; set; } = 0.35;
+    /// The page with a little room around it and rounded corners; off, it
+    /// goes edge to edge.
+    public bool PageCard { get; set; } = true;
+    /// Tabs across the top: only a few pixels above and below them.
+    public bool CompactTabBar { get; set; }
+    /// Taller rows and larger titles in the column.
+    public bool RoomyTabs { get; set; }
+    /// Back, forward and reload; off, the keys still work and the tabs get the room.
+    public bool NavButtons { get; set; } = true;
+    /// With the column folded away, the pointer at the window's left edge
+    /// brings it out over the page.
+    public bool SidebarAtEdge { get; set; } = true;
+
+    /// How much of the colour lies on the glass: the most there can be and the
+    /// window still reads as glass, down to none.
+    public static double TintOpacity(double clear) => (1 - Math.Clamp(clear, 0, 1)) * 0.7;
+    /// The grain's opacity: no further than still reads as glass, not noise.
+    public static double GrainOpacity(double grain) => Math.Clamp(grain, 0, 1) * 0.11;
+}
+
 /// The wall behind a blank tab (Settings › Blank tab).
 public sealed class WallPrefs
 {
@@ -123,6 +154,9 @@ public sealed class Settings
 
     /// The wall behind a blank tab. Off until chosen.
     public WallPrefs Wall { get; set; } = new();
+
+    /// How the window looks (Settings › Window).
+    public LookPrefs Look { get; set; } = new();
 
     /// A tab not looked at for this many minutes sleeps: its page is let go, and
     /// reloads when chosen. 0 = never.
