@@ -111,6 +111,11 @@ public sealed class ShieldService
         if (page.Length == 0 || IsOffFor(page)) return;
         if ((tab.Exemption & PageExemption.Document) != 0) return;
 
+        // YouTube tests for a blocker with this one-line script: let it run on its
+        // pages, so its ad-blocker wall has no reason to go up (the ads are taken
+        // out of the player's data instead: YouTubeScript).
+        if (uri.Contains("static.doubleclick.net/instream/ad_status.js", StringComparison.Ordinal)
+            && YouTubeHosts.Contains(Domains.HostOf(page))) return;
         var result = _set.Network.Match(Request.Create(uri, page, TypeOf(context)));
         if (!result.Blocked) return;
         e.Response = environment.CreateWebResourceResponse(null, 403, "Blocked", "");
@@ -204,8 +209,85 @@ public sealed class ShieldService
                 document.adoptedStyleSheets = [...document.adoptedStyleSheets, u];
               }
             })();
+            {{(IsOffFor(pageUrl) || !IsWeb(pageUrl) ? "" : YouTubeScript)}}
             """;
     }
+
+    // ------------------------------------------------------------ YouTube
+
+    /// YouTube's own hosts, where its ads are announced in the player's data.
+    static readonly string[] YouTubeHosts =
+        ["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtube-nocookie.com", "www.youtube-nocookie.com"];
+
+    /// YouTube's ads, which no network rule stops: YouTube announces them in the
+    /// player's own data (the page's ytInitialPlayerResponse, then each player
+    /// answer) and plays them from the same servers as the video. So on its
+    /// hosts, in every frame, this takes the ad schedule (adPlacements, adSlots,
+    /// playerAds, adBreakHeartbeatParams) out of anything shaped like a player
+    /// answer, as the page parses it, before the player reads it. Anything of
+    /// another shape is handed on as it came, so a change at YouTube leaves the
+    /// video playing, with its ads, rather than broken.
+    ///
+    /// An ad that plays all the same is muted, its Skip pressed as soon as
+    /// YouTube offers it, and the sound given back after; and the ad slots in
+    /// YouTube's pages are hidden. Dungaw's own, after the approach Search
+    /// (github.com/driceroland/Search) documents; it sends nothing anywhere and
+    /// runs nothing it is given.
+    static readonly string YouTubeScript = $$"""
+        (() => {
+          if (!{{JsonSerializer.Serialize(YouTubeHosts)}}.includes(location.hostname) || window.__dungawYouTube) return;
+          Object.defineProperty(window, '__dungawYouTube', { value: true });
+          const adKeys = ['adPlacements', 'adSlots', 'playerAds', 'adBreakHeartbeatParams'];
+          const isPlayer = o => !!o && typeof o === 'object' && !Array.isArray(o)
+            && ('streamingData' in o || 'videoDetails' in o || 'playabilityStatus' in o);
+          const strip = o => {
+            try {
+              if (!o || typeof o !== 'object') return o;
+              for (const answer of [o, o.playerResponse])
+                if (isPlayer(answer)) for (const key of adKeys) if (key in answer) delete answer[key];
+            } catch (e) { }
+            return o;
+          };
+          // The first page's player data, as the page sets it.
+          let initial;
+          try {
+            Object.defineProperty(window, 'ytInitialPlayerResponse', {
+              configurable: true, get: () => initial, set: v => { initial = strip(v); },
+            });
+          } catch (e) { }
+          // Every later player answer, however the page reads it.
+          const parse = JSON.parse;
+          JSON.parse = function (...args) { return strip(parse.apply(this, args)); };
+          const json = Response.prototype.json;
+          Response.prototype.json = function (...args) { return json.apply(this, args).then(strip); };
+
+          // An ad playing all the same: muted, skipped as soon as YouTube lets it be,
+          // and the sound given back after.
+          let mutedHere = false;
+          setInterval(() => {
+            const player = document.querySelector('#movie_player, .html5-video-player');
+            const video = player && player.querySelector('video');
+            if (!video) return;
+            if (player.classList.contains('ad-showing')) {
+              if (!video.muted) { video.muted = true; mutedHere = true; }
+              const skip = player.querySelector('.ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern');
+              if (skip) skip.click();
+            } else if (mutedHere) { video.muted = false; mutedHere = false; }
+          }, 300);
+
+          // The ad slots in YouTube's own pages.
+          const sheet = new CSSStyleSheet();
+          sheet.replaceSync(`
+            ytd-ad-slot-renderer, ytd-in-feed-ad-layout-renderer, ytd-banner-promo-renderer,
+            ytd-statement-banner-renderer, ytd-promoted-sparkles-web-renderer, ytd-promoted-video-renderer,
+            ytd-display-ad-renderer, ytd-companion-slot-renderer, ytd-player-legacy-desktop-watch-ads-renderer,
+            #player-ads, #masthead-ad, .ytp-ad-overlay-container, .ytp-featured-product,
+            ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-ads"],
+            ytd-rich-item-renderer:has(ytd-ad-slot-renderer), ytm-promoted-sparkles-web-renderer
+            { display: none !important; }`);
+          document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+        })();
+        """;
 
     /// Replaces what's hidden on an open page (after Unhide), without reloading it.
     public string UserCssScript(string host)

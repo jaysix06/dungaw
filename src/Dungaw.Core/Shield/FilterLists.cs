@@ -69,7 +69,17 @@ public sealed class FilterLists
     }
 
     public bool NeedsRefresh(FilterListInfo list, DateTime utcNow) =>
-        LastUpdated(list) is not { } updated || utcNow - updated > RefreshAfter;
+        LastUpdated(list) is not { } updated || utcNow - updated > RefreshAfter || !Resolved(list);
+
+    /// The first line of a list saved with its includes and conditions read
+    /// (PreprocessAsync): one saved before that is downloaded again at once.
+    public const string ResolvedMark = "! Dungaw: includes and conditions read";
+
+    bool Resolved(FilterListInfo list)
+    {
+        try { return File.ReadLines(PathOf(list)).FirstOrDefault() == ResolvedMark; }
+        catch (IOException) { return false; }
+    }
 
     /// Downloads a list and replaces the copy on disk. Returns false and keeps the
     /// old copy when the download fails or doesn't look like a filter list.
@@ -79,6 +89,17 @@ public sealed class FilterLists
         {
             var text = await _http.GetStringAsync(list.Url, cancel).ConfigureAwait(false);
             if (!LooksLikeFilterList(text)) return false;
+            // uBlock's lists are mostly "!#include" lines now: their filters are in the files they name.
+            text = await PreprocessAsync(text, new Uri(list.Url), async uri =>
+            {
+                try
+                {
+                    var part = await _http.GetStringAsync(uri, cancel).ConfigureAwait(false);
+                    return LooksLikeFilterList(part) ? part : null;
+                }
+                catch (HttpRequestException) { return null; }
+            }).ConfigureAwait(false);
+            text = ResolvedMark + "\n" + text;
             var path = PathOf(list);
             var temp = path + ".tmp";
             await File.WriteAllTextAsync(temp, text, cancel).ConfigureAwait(false);
@@ -90,6 +111,65 @@ public sealed class FilterLists
             return false;
         }
     }
+
+    /// The list as uBlock Origin on a Chromium browser reads it: each "!#include
+    /// file" replaced by that file (from the same place as the list, three deep
+    /// at most), and "!#if condition" ... "!#else" ... "!#endif" blocks kept or
+    /// dropped by their condition (Environment).
+    public static async Task<string> PreprocessAsync(string text, Uri source, Func<Uri, Task<string?>> fetch, int depth = 0)
+    {
+        var output = new System.Text.StringBuilder(text.Length);
+        // One entry per open !#if: whether its lines are kept, and whether the block around it is.
+        var open = new Stack<(bool Keep, bool Outer)>();
+        bool keeping = true;
+        foreach (var raw in text.Split('\n'))
+        {
+            var line = raw.TrimEnd('\r');
+            if (line.StartsWith("!#if ", StringComparison.Ordinal))
+            {
+                bool outer = keeping;
+                open.Push((keeping = outer && Holds(line[5..]), outer));
+                continue;
+            }
+            if (line.StartsWith("!#else", StringComparison.Ordinal) && open.Count > 0)
+            {
+                var (keep, outer) = open.Pop();
+                open.Push((keeping = outer && !keep, outer));
+                continue;
+            }
+            if (line.StartsWith("!#endif", StringComparison.Ordinal))
+            {
+                if (open.Count > 0) keeping = open.Pop().Outer;
+                continue;
+            }
+            if (!keeping) continue;
+            if (line.StartsWith("!#include ", StringComparison.Ordinal))
+            {
+                var name = line[10..].Trim();
+                // Only beside the list itself: a file of the same site and folder, not anywhere.
+                if (depth < 3 && Uri.TryCreate(source, name, out var part)
+                    && part.Scheme == source.Scheme && part.Host == source.Host
+                    && await fetch(part).ConfigureAwait(false) is { } included)
+                    output.Append(await PreprocessAsync(included, part, fetch, depth + 1).ConfigureAwait(false)).Append('\n');
+                continue;
+            }
+            output.Append(line).Append('\n');
+        }
+        return output.ToString();
+    }
+
+    /// What uBlock Origin on a Chromium browser says yes to in "!#if": a condition
+    /// of these names, "!", "&&" and "||". Anything else is no.
+    static readonly HashSet<string> Environment = ["env_chromium", "env_edge", "ext_ublock", "cap_user_stylesheet"];
+
+    static bool Holds(string condition) =>
+        condition.Replace("(", "").Replace(")", "").Split("||").Any(any =>
+            any.Split("&&").All(term =>
+            {
+                var t = term.Trim();
+                bool not = t.StartsWith('!');
+                return Environment.Contains(t.TrimStart('!').Trim()) != not;
+            }));
 
     /// Guards against saving an error page in place of a list.
     static bool LooksLikeFilterList(string text)
