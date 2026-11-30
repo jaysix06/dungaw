@@ -116,6 +116,11 @@ public sealed class Settings
     /// Reading mode: "serif" or "sans", text size in pixels, "narrow" | "medium" | "wide".
     public ReaderPrefs Reader { get; set; } = new();
 
+    /// Extensions with their own button beside the puzzle (by id), in order.
+    public List<string> PinnedExtensions { get; set; } = [];
+    /// Extensions loaded from a folder you're working on (id to folder), for Reload.
+    public Dictionary<string, string> UnpackedExtensions { get; set; } = [];
+
     /// The wall behind a blank tab. Off until chosen.
     public WallPrefs Wall { get; set; } = new();
 

@@ -35,6 +35,14 @@ public partial class App : Application
     }
 
     /// Kept on this computer only, in the data folder, for whoever is fixing it.
+    /// With DUNGAW_DEBUG set: one line in debug.log in the data folder, for whoever is fixing something.
+    internal static void Debug(string message)
+    {
+        if (Environment.GetEnvironmentVariable("DUNGAW_DEBUG") is not { Length: > 0 }) return;
+        try { File.AppendAllText(AppInfo.PathFor("debug.log"), $"{DateTime.Now:T} {message}\n"); }
+        catch (IOException) { }
+    }
+
     internal static void WriteCrash(Exception e)
     {
         try { File.AppendAllText(AppInfo.PathFor("crash.log"), $"{DateTime.Now:u}\n{e}\n\n"); }

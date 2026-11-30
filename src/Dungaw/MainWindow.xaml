@@ -251,6 +251,7 @@
 
             <StackPanel Grid.Row="4" Spacing="4">
             <!-- Spaces: one button each (Alt+1 to Alt+9), the active one in its colour; + adds one. -->
+            <Grid>
             <StackPanel x:Name="SpacesStrip" Orientation="Horizontal" Spacing="2" Padding="2,0">
                 <ItemsControl x:Name="SpacesView">
                     <ItemsControl.ItemsPanel>
@@ -270,6 +271,14 @@
                 <Button Style="{StaticResource QuietButton}" Width="28" Height="28" Content="&#xE710;"
                         FontSize="11" Click="OnNewSpaceClick" ToolTipService.ToolTip="New space (Ctrl+Alt+Shift+N)" />
             </StackPanel>
+            <!-- Extensions: pinned ones get a button (their popup opens in a flyout); the puzzle lists them all. -->
+            <StackPanel x:Name="ExtensionsStrip" Orientation="Horizontal" Spacing="2" HorizontalAlignment="Right">
+                <StackPanel x:Name="PinnedExtensionsPanel" Orientation="Horizontal" Spacing="2" />
+                <Button x:Name="ExtensionsButton" Style="{StaticResource QuietButton}" Width="28" Height="28"
+                        Content="&#xEA86;" FontSize="13" Click="OnExtensionsClick"
+                        ToolTipService.ToolTip="Extensions" />
+            </StackPanel>
+            </Grid>
             <Grid>
                 <Button x:Name="NewTabButton" Style="{StaticResource QuietButton}" Width="Auto"
                         Padding="8,0" HorizontalAlignment="Left" Click="OnNewTabClick"

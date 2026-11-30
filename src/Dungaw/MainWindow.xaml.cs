@@ -206,6 +206,7 @@ public sealed partial class MainWindow : Window
         _pages.PeekRequested += (opener, url) => Run(Peek(opener, url));
         _pages.PermissionAsked += OnPermissionAsked;
         StartSleepTimer();
+        Root.Loaded += (_, _) => RefreshPinnedExtensions();
         _pages.SplitRatioChanged += (left, ratio) =>
         {
             left.SplitRatio = ratio;

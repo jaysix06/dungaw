@@ -183,9 +183,36 @@ public sealed class Pages
         Grid.SetColumn(_outline, tab.IsSplitLeft ? 0 : 2);
     }
 
-    Task<CoreWebView2Environment> EnvironmentAsync() =>
+    public Task<CoreWebView2Environment> EnvironmentAsync() =>
         _environment ??= CoreWebView2Environment.CreateWithOptionsAsync(
-            null, AppInfo.PathFor("WebView"), new CoreWebView2EnvironmentOptions()).AsTask();
+            null, AppInfo.PathFor("WebView"),
+            new CoreWebView2EnvironmentOptions { AreBrowserExtensionsEnabled = true }).AsTask();
+
+    WebView2? _profileView;
+
+    /// The everyday (not private) profile, where extensions live. Taken from an
+    /// open page if there is one, else from a page view nobody sees.
+    public async Task<CoreWebView2Profile> DefaultProfileAsync()
+    {
+        foreach (var (t, v) in _views)
+            if (!t.IsPrivate && v.CoreWebView2 is { } core) return core.Profile;
+        if (_profileView?.CoreWebView2 is { } helper) return helper.Profile;
+        var environment = await EnvironmentAsync();
+        _profileView = new WebView2 { Visibility = Visibility.Collapsed };
+        _host.Children.Add(_profileView);
+        var options = environment.CreateCoreWebView2ControllerOptions();
+        options.ProfileName = "default";
+        await _profileView.EnsureCoreWebView2Async(environment, options);
+        return _profileView.CoreWebView2.Profile;
+    }
+
+    /// An extension's popup page, in a page view inside host (the popup flyout).
+    public async Task<WebView2> ExtensionPopupAsync(Panel host, string url)
+    {
+        var view = await BuildViewAsync(new Tab(url), host, visible: true);
+        view.CoreWebView2.Navigate(url);
+        return view;
+    }
 
     public WebView2? ViewOf(Tab tab) => _views.GetValueOrDefault(tab);
     public CoreWebView2? CoreOf(Tab tab) => ViewOf(tab)?.CoreWebView2;
