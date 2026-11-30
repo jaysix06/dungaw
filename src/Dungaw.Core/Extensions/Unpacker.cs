@@ -32,6 +32,7 @@ public static class Unpacker
             documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true })!.AsObject();
         manifest["key"] = Convert.ToBase64String(publicKey);
         File.WriteAllText(manifestPath, manifest.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+        Compat.Apply(folder);
     }
 
     /// Name, version, popup page and a toolbar-sized icon, read from the folder.
@@ -48,7 +49,8 @@ public static class Unpacker
         }
         catch (JsonException) { return null; }
         string name = Localize(folder, m, m["name"]?.GetValue<string>() ?? Path.GetFileName(folder));
-        string version = m["version"]?.GetValue<string>() ?? "";
+        // version_name first: the extension's own, where Dungaw marked the version (Compat).
+        string version = m["version_name"]?.GetValue<string>() ?? m["version"]?.GetValue<string>() ?? "";
         var action = m["action"] ?? m["browser_action"] ?? m["page_action"];
         string? popup = action?["default_popup"]?.GetValue<string>();
         string? icon = BestIcon(action?["default_icon"]) ?? BestIcon(m["icons"]);

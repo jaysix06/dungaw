@@ -21,6 +21,28 @@ public sealed class ExtensionManager(Pages pages, AppState state)
         return client;
     }
 
+    /// Adds Dungaw's compatibility script to the extensions added from the store
+    /// (not folders you work on), before the engine loads them: for those added
+    /// before it existed, and in case it changed since.
+    public static void PrepareInstalled()
+    {
+        try
+        {
+            foreach (var folder in Directory.EnumerateDirectories(Root))
+                if (Compat.Apply(folder))
+                {
+                    Changed.Add(folder);
+                    App.Debug($"extensions: compatibility script added to {Path.GetFileName(folder)}");
+                }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { App.WriteCrash(ex); }
+    }
+
+    /// Folders PrepareInstalled changed. The engine keeps running an extension's
+    /// background as it was when added, so these are added again (over the top,
+    /// not removed first, which would wipe the extension's data, Bitwarden's vault).
+    static readonly List<string> Changed = [];
+
     string FolderOf(string id) =>
         state.Settings.UnpackedExtensions.TryGetValue(id, out var dev) ? dev : Path.Combine(Root, id);
 
@@ -29,7 +51,16 @@ public sealed class ExtensionManager(Pages pages, AppState state)
     public async void Start()
     {
         if (state.Settings.UnpackedExtensions.Count == 0 && !Directory.EnumerateDirectories(Root).Any()) return;
-        try { await pages.DefaultProfileAsync(); }
+        try
+        {
+            var profile = await pages.DefaultProfileAsync();
+            foreach (var folder in Changed.ToList())
+            {
+                Changed.Remove(folder);
+                var added = await profile.AddBrowserExtensionAsync(folder);
+                App.Debug($"extensions: added {added.Id} again, with the compatibility script");
+            }
+        }
         catch (Exception ex) { App.WriteCrash(ex); }
     }
 

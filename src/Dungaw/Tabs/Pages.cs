@@ -51,6 +51,72 @@ public sealed class Pages
         return true;
     }
 
+    /// Debugging only (DUNGAW_DEBUG_SW): attaches to extensions' background service
+    /// workers through DevTools and copies their console and errors to debug.log,
+    /// since extensions' own logic (Bitwarden's passkeys, say) runs there, out of sight.
+    static async Task WatchExtensionWorkersAsync(CoreWebView2 core)
+    {
+        var attached = new HashSet<string>();
+        var names = new Dictionary<string, string>();
+        async void Consider(CoreWebView2DevToolsProtocolEventReceivedEventArgs a)
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(a.ParameterObjectAsJson);
+                var info = doc.RootElement.GetProperty("targetInfo");
+                string type = info.GetProperty("type").GetString() ?? "", url = info.GetProperty("url").GetString() ?? "";
+                string id = info.GetProperty("targetId").GetString() ?? "";
+                if (type != "service_worker" || !url.StartsWith("chrome-extension://") || !attached.Add(id)) return;
+                App.Debug($"sw seen: {url}");
+                await Task.Delay(3000); // not while it's starting up
+                var result = await core.CallDevToolsProtocolMethodAsync("Target.attachToTarget",
+                    JsonSerializer.Serialize(new { targetId = id, flatten = true }));
+                var session = JsonDocument.Parse(result).RootElement.GetProperty("sessionId").GetString()!;
+                names[session] = url.Split('/')[2][..6];
+                await core.CallDevToolsProtocolMethodForSessionAsync(session, "Runtime.enable", "{}");
+                await core.CallDevToolsProtocolMethodForSessionAsync(session, "Log.enable", "{}");
+                App.Debug($"sw attached: {url}");
+            }
+            catch (Exception ex) { App.Debug("sw attach: " + ex.Message); }
+        }
+        string Who(CoreWebView2DevToolsProtocolEventReceivedEventArgs a) =>
+            names.TryGetValue(a.SessionId ?? "", out var n) ? n : "page";
+        core.GetDevToolsProtocolEventReceiver("Target.targetCreated").DevToolsProtocolEventReceived += (_, a) => Consider(a);
+        core.GetDevToolsProtocolEventReceiver("Target.targetInfoChanged").DevToolsProtocolEventReceived += (_, a) => Consider(a);
+        core.GetDevToolsProtocolEventReceiver("Runtime.consoleAPICalled").DevToolsProtocolEventReceived +=
+            (_, a) => { if (!string.IsNullOrEmpty(a.SessionId)) App.Debug($"sw [{Who(a)}] " + ConsoleText(a.ParameterObjectAsJson)); };
+        core.GetDevToolsProtocolEventReceiver("Runtime.exceptionThrown").DevToolsProtocolEventReceived +=
+            (_, a) => { if (!string.IsNullOrEmpty(a.SessionId)) App.Debug($"sw [{Who(a)}] EXCEPTION " + ConsoleText(a.ParameterObjectAsJson)); };
+        core.GetDevToolsProtocolEventReceiver("Log.entryAdded").DevToolsProtocolEventReceived +=
+            (_, a) => { if (!string.IsNullOrEmpty(a.SessionId)) App.Debug($"sw [{Who(a)}] LOG " + ConsoleText(a.ParameterObjectAsJson)); };
+        try { await core.CallDevToolsProtocolMethodAsync("Target.setDiscoverTargets", "{\"discover\":true}"); }
+        catch (Exception ex) { App.Debug("sw discover: " + ex.Message); }
+    }
+
+    /// A DevTools console or exception event, as one readable line.
+    internal static string ConsoleText(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            string Value(JsonElement v) =>
+                v.TryGetProperty("value", out var x) ? (x.ValueKind == JsonValueKind.String ? x.GetString()! : x.GetRawText())
+                : v.TryGetProperty("description", out var d) ? d.GetString()! : v.TryGetProperty("type", out var t) ? t.GetString()! : "";
+            string text;
+            if (root.TryGetProperty("args", out var args))
+                text = root.GetProperty("type").GetString() + ": " + string.Join(" ", args.EnumerateArray().Select(Value));
+            else if (root.TryGetProperty("exceptionDetails", out var ex))
+                text = (ex.TryGetProperty("exception", out var e) ? Value(e) : ex.GetProperty("text").GetString()) ?? "";
+            else if (root.TryGetProperty("entry", out var entry))
+                text = entry.GetProperty("level").GetString() + ": " + entry.GetProperty("text").GetString();
+            else text = json;
+            text = text.Replace("\n", " ");
+            return text.Length > 600 ? text[..600] + "…" : text;
+        }
+        catch (Exception) { return json.Length > 600 ? json[..600] + "…" : json; }
+    }
+
     /// Lets a tab's page go and leaves it a blank tab.
     void MakeBlank(Tab tab)
     {
@@ -224,6 +290,8 @@ public sealed class Pages
         var options = environment.CreateCoreWebView2ControllerOptions();
         options.ProfileName = "default";
         await _profileView.EnsureCoreWebView2Async(environment, options);
+        if (App.Debugging && Environment.GetEnvironmentVariable("DUNGAW_DEBUG_SW") is { Length: > 0 })
+            _ = WatchExtensionWorkersAsync(_profileView.CoreWebView2);
         _profileView.CoreWebView2.NewWindowRequested += (sender, e) =>
         {
             App.Debug($"new window (helper): {e.Uri}");
@@ -602,6 +670,27 @@ public sealed class Pages
             DownloadOnlyTab?.Invoke(tab);
         };
         core.WebMessageReceived += (_, e) => OnMessage(tab, core, e);
+        if (App.Debugging && Environment.GetEnvironmentVariable("DUNGAW_DEBUG_PAGES") is { Length: > 0 })
+        {
+            // Debugging only: every page's console and errors (content scripts' too) to debug.log.
+            // Never throws: an exception here would take the whole app down (the page
+            // may be closed by the time its last message arrives).
+            void Log(string kind, string json)
+            {
+                try
+                {
+                    string host;
+                    try { host = Domains.HostOf(core.Source); } catch (Exception) { host = "closed"; }
+                    App.Debug($"page [{host}] {kind}" + ConsoleText(json));
+                }
+                catch (Exception) { }
+            }
+            core.GetDevToolsProtocolEventReceiver("Runtime.consoleAPICalled").DevToolsProtocolEventReceived +=
+                (_, a) => Log("", a.ParameterObjectAsJson);
+            core.GetDevToolsProtocolEventReceiver("Runtime.exceptionThrown").DevToolsProtocolEventReceived +=
+                (_, a) => Log("EXCEPTION ", a.ParameterObjectAsJson);
+            _ = core.CallDevToolsProtocolMethodAsync("Runtime.enable", "{}").AsTask().ContinueWith(_ => { });
+        }
         core.ProcessFailed += (sender, e) =>
         {
             if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) core.Reload();

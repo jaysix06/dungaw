@@ -197,44 +197,99 @@ public sealed partial class MainWindow
 
     // ------------------------------------------------------------ extension windows
 
-    Microsoft.UI.Xaml.Controls.WebView2? _extensionWindow;
+    /// The extension windows open in the panel, the newest last (and on top). An
+    /// extension can have more than one going: a passkey sign-in can ask for two
+    /// Bitwarden windows at once, and Bitwarden then closes the one it gave up on.
+    readonly List<Microsoft.UI.Xaml.Controls.WebView2> _extensionWindows = [];
     Flyout? _extensionPopup;
 
     /// An extension's pop-up window, in a panel sized as it asked (within the window).
     async void OnExtensionWindowRequested(Tab opener,
         Microsoft.Web.WebView2.Core.CoreWebView2NewWindowRequestedEventArgs e, Windows.Foundation.Deferral deferral)
     {
-        CloseExtensionWindow();
         var f = e.WindowFeatures;
         double maxW = Math.Max(320, Root.ActualWidth - 80), maxH = Math.Max(300, Root.ActualHeight - 80);
-        ExtensionWindowCard.Width = Math.Clamp(f.HasSize && f.Width > 0 ? f.Width : 420, 320, maxW);
-        ExtensionWindowCard.Height = Math.Clamp(f.HasSize && f.Height > 0 ? f.Height + 40 : 620, 300, maxH);
-        ExtensionWindowTitle.Text = "";
-        ExtensionWindowOverlay.Visibility = Visibility.Visible;
-        var view = await _pages.HostExtensionWindowAsync(opener, ExtensionWindowHost, e, deferral,
-            () => DispatcherQueue.TryEnqueue(CloseExtensionWindow));
-        if (view is null) { ExtensionWindowOverlay.Visibility = Visibility.Collapsed; return; }
-        _extensionWindow = view;
+        if (ExtensionWindowOverlay.Visibility != Visibility.Visible)
+        {
+            ExtensionWindowCard.Width = Math.Clamp(f.HasSize && f.Width > 0 ? f.Width : 420, 320, maxW);
+            ExtensionWindowCard.Height = Math.Clamp(f.HasSize && f.Height > 0 ? f.Height + 40 : 620, 300, maxH);
+            ExtensionWindowTitle.Text = "";
+            ExtensionWindowOverlay.Visibility = Visibility.Visible;
+        }
+        Microsoft.UI.Xaml.Controls.WebView2? view = null;
+        bool closedEarly = false;
+        void Closed() => DispatcherQueue.TryEnqueue(() =>
+        {
+            if (view is null) closedEarly = true;
+            else CloseExtensionWindow(view, "by the extension");
+        });
+        view = await _pages.HostExtensionWindowAsync(opener, ExtensionWindowHost, e, deferral, Closed);
+        if (view is null || closedEarly)
+        {
+            if (view is not null) { ExtensionWindowHost.Children.Remove(view); view.Close(); }
+            if (_extensionWindows.Count == 0) ExtensionWindowOverlay.Visibility = Visibility.Collapsed;
+            return;
+        }
+        _extensionWindows.Add(view);
+        App.Debug($"extension window opened ({_extensionWindows.Count} open)");
         // Popping out of the toolbar popup: the popup goes, as in Chrome.
         _extensionPopup?.Hide();
-        view.CoreWebView2.DocumentTitleChanged += (_, _) => ExtensionWindowTitle.Text = view.CoreWebView2.DocumentTitle;
+        if (App.Debugging && Environment.GetEnvironmentVariable("DUNGAW_DEBUG_CONSOLE") is { Length: > 0 }) LogConsole(view);
+        view.CoreWebView2.DocumentTitleChanged += (_, _) => ShowTopExtensionWindow();
+        ShowTopExtensionWindow();
         FitToPage(view, ExtensionWindowCard, maxW, maxH);
         view.Focus(FocusState.Programmatic);
     }
 
-    void CloseExtensionWindow()
+    /// The newest window shows; the ones under it wait their turn.
+    void ShowTopExtensionWindow()
     {
-        ExtensionWindowOverlay.Visibility = Visibility.Collapsed;
-        if (_extensionWindow is null) return;
-        ExtensionWindowHost.Children.Remove(_extensionWindow);
-        _extensionWindow.Close();
-        _extensionWindow = null;
+        if (_extensionWindows.Count == 0) return;
+        var top = _extensionWindows[^1];
+        foreach (var w in _extensionWindows) w.Visibility = w == top ? Visibility.Visible : Visibility.Collapsed;
+        try { ExtensionWindowTitle.Text = top.CoreWebView2?.DocumentTitle ?? ""; }
+        catch (Exception) { ExtensionWindowTitle.Text = ""; }
     }
 
-    void OnExtensionWindowCloseClick(object sender, RoutedEventArgs e) => CloseExtensionWindow();
+    /// Closes one extension window (the newest if none is named); the panel goes
+    /// with the last one.
+    void CloseExtensionWindow(Microsoft.UI.Xaml.Controls.WebView2? view = null, string why = "")
+    {
+        view ??= _extensionWindows.Count > 0 ? _extensionWindows[^1] : null;
+        if (view is not null && _extensionWindows.Remove(view))
+        {
+            ExtensionWindowHost.Children.Remove(view);
+            try { view.Close(); } catch (Exception) { /* its page is already gone */ }
+            App.Debug($"extension window closed {why} ({_extensionWindows.Count} open)");
+        }
+        if (_extensionWindows.Count == 0) ExtensionWindowOverlay.Visibility = Visibility.Collapsed;
+        else ShowTopExtensionWindow();
+    }
 
-    // Clicking outside it puts it away, like the extension's popup.
-    void OnExtensionWindowBackgroundTapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e) => CloseExtensionWindow();
+    void OnExtensionWindowCloseClick(object sender, RoutedEventArgs e) => CloseExtensionWindow(why: "with its close button");
+
+    // Clicking outside it leaves it be. In Chrome it's a window of its own, which
+    // a click on the page doesn't close, and extensions take closing it as a
+    // choice: Bitwarden hands a waiting passkey request to Windows Security.
+    void OnExtensionWindowBackgroundTapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e) =>
+        _extensionWindows.LastOrDefault()?.Focus(FocusState.Programmatic);
+
+    /// With DUNGAW_DEBUG set, an extension page's console and errors go to debug.log.
+    static async void LogConsole(Microsoft.UI.Xaml.Controls.WebView2 view)
+    {
+        try
+        {
+            var core = view.CoreWebView2;
+            var name = core.Source.Split('#')[0];
+            name = name[(name.IndexOf("singleActionPopout=", StringComparison.Ordinal) is var i and >= 0 ? i + 19 : 0)..];
+            core.GetDevToolsProtocolEventReceiver("Runtime.consoleAPICalled").DevToolsProtocolEventReceived +=
+                (_, a) => App.Debug($"ext console [{name}]: " + Pages.ConsoleText(a.ParameterObjectAsJson));
+            core.GetDevToolsProtocolEventReceiver("Runtime.exceptionThrown").DevToolsProtocolEventReceived +=
+                (_, a) => App.Debug($"ext error [{name}]: " + Pages.ConsoleText(a.ParameterObjectAsJson));
+            await core.CallDevToolsProtocolMethodAsync("Runtime.enable", "{}");
+        }
+        catch (Exception ex) { App.Debug("ext console: " + ex.Message); }
+    }
 
     /// Sizes box (which holds view) to the page, as Chrome does for extension popups:
     /// wider for a page made for a set width (Bitwarden's can be 480 or more, which
@@ -249,13 +304,17 @@ public sealed partial class MainWindow
             string json;
             try
             {
-                // How wide the page wants to be: past the edge if it overflows, or where
-                // its body ends if that's a set width short of the edge.
+                // The size the page itself asks for: a min-width on the page or its
+                // body, or a body set wider (or narrower) than the window. Not what
+                // spills past the edge: pages with decorations hanging off the side
+                // (Bitwarden's full-page layout) would grow without end.
                 json = await view.CoreWebView2.ExecuteScriptAsync("""
                     (() => { const d = document.documentElement, b = document.body;
-                      const r = b ? b.getBoundingClientRect() : { right: d.clientWidth };
-                      const m = b ? parseFloat(getComputedStyle(b).marginRight) || 0 : 0;
-                      return [Math.max(d.scrollWidth > d.clientWidth ? d.scrollWidth : 0, r.right + m), d.scrollHeight]; })()
+                      if (!b) return [0, 0];
+                      const cd = getComputedStyle(d), cb = getComputedStyle(b), r = b.getBoundingClientRect();
+                      const px = v => parseFloat(v) || 0;
+                      return [Math.max(px(cd.minWidth), px(cb.minWidth), r.right + px(cb.marginRight)),
+                              Math.max(px(cd.minHeight), px(cb.minHeight), r.bottom + px(cb.marginBottom))]; })()
                     """);
             }
             catch (Exception) { return; } // closed meanwhile
@@ -264,8 +323,9 @@ public sealed partial class MainWindow
             double moreW = Math.Ceiling(size[0] - view.ActualWidth), moreH = Math.Ceiling(size[1] - view.ActualHeight);
             double width = double.IsNaN(box.Width) ? box.ActualWidth : box.Width;
             double height = double.IsNaN(box.Height) ? box.ActualHeight : box.Height;
-            if (Math.Abs(moreW) > 2) box.Width = Math.Clamp(width + moreW, 300, maxW);
-            if (moreH > 0) box.Height = Math.Min(height + moreH, maxH);
+            // As Chrome does for popups: no wider than 800.
+            if (Math.Abs(moreW) > 2) box.Width = Math.Clamp(width + moreW, 300, Math.Min(800, maxW));
+            if (moreH > 2) box.Height = Math.Min(height + moreH, maxH);
         }
         async void Again()
         {

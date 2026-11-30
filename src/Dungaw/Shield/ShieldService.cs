@@ -148,6 +148,8 @@ public sealed class ShieldService
         var css = JsonSerializer.Serialize(_set.Cosmetic.SharedCss);
         return $$"""
             (() => {
+              // Once a page: a pop-up's view can be given it twice.
+              if (document.__dungawShared) return;
               const s = new CSSStyleSheet();
               s.replaceSync({{css}});
               Object.defineProperty(document, '__dungawShared', { value: s });

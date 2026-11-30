@@ -36,9 +36,11 @@ public partial class App : Application
 
     /// Kept on this computer only, in the data folder, for whoever is fixing it.
     /// With DUNGAW_DEBUG set: one line in debug.log in the data folder, for whoever is fixing something.
+    internal static bool Debugging => Environment.GetEnvironmentVariable("DUNGAW_DEBUG") is { Length: > 0 };
+
     internal static void Debug(string message)
     {
-        if (Environment.GetEnvironmentVariable("DUNGAW_DEBUG") is not { Length: > 0 }) return;
+        if (!Debugging) return;
         try { File.AppendAllText(AppInfo.PathFor("debug.log"), $"{DateTime.Now:T} {message}\n"); }
         catch (IOException) { }
     }

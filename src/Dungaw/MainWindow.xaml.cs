@@ -33,6 +33,8 @@ public sealed partial class MainWindow : Window
         Title = AppInfo.Name;
         _state = new AppState(DispatcherQueue);
         _shield = new ShieldService(_state, DispatcherQueue);
+        // Before any page view starts the engine, which loads the extensions.
+        ExtensionManager.PrepareInstalled();
         _pages = new Pages(PageHost, _state, _shield);
         _updater = new Updates.Updater(_state, DispatcherQueue);
         _state.CaptureSession = CaptureSession;
