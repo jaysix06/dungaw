@@ -232,6 +232,7 @@ public sealed partial class MainWindow : Window
         _pages.PermissionAsked += OnPermissionAsked;
         _pages.ExtensionWindowRequested += OnExtensionWindowRequested;
         _pages.IsExtensionPopupPage = address => Extensions.IsPopupPage(address);
+        _pages.PageClosedByExtension += tab => { if (_tabs.All.Contains(tab)) CloseTab(tab); };
         StartSleepTimer();
         Root.Loaded += (_, _) => { RefreshPinnedExtensions(); Extensions.Start(); };
         _pages.SplitRatioChanged += (left, ratio) =>

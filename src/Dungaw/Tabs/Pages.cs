@@ -261,6 +261,12 @@ public sealed class Pages
             var tab = new Tab(e.Uri, "", false, opener.IsPrivate, opener.ProfileName);
             var view = await BuildViewAsync(tab, host, visible: true);
             view.CoreWebView2.WindowCloseRequested += (_, _) => closed();
+            // Closed by the extension itself (chrome.windows.remove, as Bitwarden does
+            // after you unlock): the engine just drops this view's page.
+            view.CoreWebView2.ProcessFailed += (_, a) =>
+            {
+                if (a.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) closed();
+            };
             Attach(opener, view, e, tab.Url);
             return view;
         }
@@ -596,10 +602,29 @@ public sealed class Pages
             DownloadOnlyTab?.Invoke(tab);
         };
         core.WebMessageReceived += (_, e) => OnMessage(tab, core, e);
-        core.ProcessFailed += (_, e) =>
+        core.ProcessFailed += (sender, e) =>
         {
             if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) core.Reload();
+            else if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) _ = LostPageAsync(tab);
         };
+    }
+
+    /// Raised when an extension closed a tab (chrome.tabs.remove): its page is gone.
+    public event Action<Tab>? PageClosedByExtension;
+
+    /// A view whose page went with no close request: an extension removed it, or
+    /// the engine itself stopped. Only in the first case (the extensions' own page
+    /// view still answers a moment later) is the tab closed; an engine that stopped
+    /// takes every page with it, and those tabs must stay.
+    async Task LostPageAsync(Tab tab)
+    {
+        if (_profileView is null) return;
+        await Task.Delay(500);
+        bool engineAlive;
+        try { engineAlive = _profileView.CoreWebView2?.Source is { Length: > 0 }; }
+        catch (Exception) { engineAlive = false; }
+        App.Debug($"page lost: {tab.Title}, engine {(engineAlive ? "alive" : "gone")}");
+        if (engineAlive) PageClosedByExtension?.Invoke(tab);
     }
 
     async Task AttachPopupAsync(Tab opener, Tab popup, CoreWebView2NewWindowRequestedEventArgs e, Windows.Foundation.Deferral deferral)

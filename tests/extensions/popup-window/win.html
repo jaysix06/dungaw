@@ -1,3 +1,7 @@
 <!doctype html><title>Test pop-up window</title><body style="font:16px sans-serif;padding:24px">
-<h2>Pop-up window</h2><p>Opened with chrome.windows.create, so it should be in the panel.</p><button id=c>Close me</button>
+<h2>Pop-up window</h2><p>Opened with chrome.windows.create, so it should be in the panel.</p>
+<p>Each button closes it a different way; the panel should go each time.</p>
+<p><button id=c>window.close()</button></p>
+<p><button id=w>chrome.windows.remove</button></p>
+<p><button id=t>chrome.tabs.remove</button></p>
 <script src="win.js"></script></body>
