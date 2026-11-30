@@ -183,6 +183,11 @@ public sealed partial class SettingsPanel : UserControl
         NavButtonsToggle.IsOn = look.NavButtons;
         SidebarAtEdgeToggle.IsOn = look.SidebarAtEdge;
         LoadingLineToggle.IsOn = look.LoadingLine;
+        FoldToIconsToggle.IsOn = look.FoldToIcons;
+        ButtonsAtTopToggle.IsOn = look.ButtonsAtTop;
+        NowPlayingToggleSwitch.IsOn = look.NowPlaying;
+        LettersToggle.IsOn = look.Letters;
+        AddressWidthSlider.Value = look.AddressWidth;
         DarkenPagesToggle.IsOn = look.DarkenPages;
         FadeScrollbarsToggle.IsOn = look.FadeScrollbars;
         BookmarksBarToggle.IsOn = look.BookmarksBar;
@@ -216,11 +221,20 @@ public sealed partial class SettingsPanel : UserControl
 
     void OnGlassSliderChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
     {
-        if (_loading) return;
+        if (_loading || _state is null) return;
         _state.Settings.Look.GlassClear = GlassClearSlider.Value;
         _state.Settings.Look.GlassGrain = GlassGrainSlider.Value;
         Changed();
         GlassChanged?.Invoke();
+    }
+
+    void OnAddressWidthChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    {
+        // Also fires while the panel is built (the value moves up to Minimum), before Initialize.
+        if (_loading || _state is null) return;
+        _state.Settings.Look.AddressWidth = AddressWidthSlider.Value;
+        Changed();
+        AppearanceChanged?.Invoke();
     }
 
     void OnLookToggled(object sender, RoutedEventArgs e)
@@ -233,6 +247,10 @@ public sealed partial class SettingsPanel : UserControl
         look.NavButtons = NavButtonsToggle.IsOn;
         look.SidebarAtEdge = SidebarAtEdgeToggle.IsOn;
         look.LoadingLine = LoadingLineToggle.IsOn;
+        look.FoldToIcons = FoldToIconsToggle.IsOn;
+        look.ButtonsAtTop = ButtonsAtTopToggle.IsOn;
+        look.NowPlaying = NowPlayingToggleSwitch.IsOn;
+        look.Letters = LettersToggle.IsOn;
         look.DarkenPages = DarkenPagesToggle.IsOn;
         look.FadeScrollbars = FadeScrollbarsToggle.IsOn;
         look.BookmarksBar = BookmarksBarToggle.IsOn;

@@ -68,8 +68,13 @@ public sealed class Tab : INotifyPropertyChanged
         get => _icon;
         set { if (Set(ref _icon, value)) Notify(nameof(HasIcon), nameof(ShowLetter)); }
     }
-    public bool HasIcon => _icon is not null;
-    public bool ShowLetter => _icon is null;
+    public bool HasIcon => _icon is not null && !PreferLetters;
+    public bool ShowLetter => !HasIcon;
+
+    /// Settings › Appearance › Tabs show a letter: every tab shows its site's first
+    /// letter instead of its icon (RefreshGlyph after changing it).
+    public static bool PreferLetters { get; set; }
+    public void RefreshGlyph() => Notify(nameof(HasIcon), nameof(ShowLetter));
 
     bool _pinned;
     public bool IsPinned { get => _pinned; set => Set(ref _pinned, value); }

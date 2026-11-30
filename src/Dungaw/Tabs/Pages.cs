@@ -34,6 +34,32 @@ public sealed class Pages
     /// A page asked for the camera, location, notifications...: answer, then complete the deferral.
     public event Action<Tab, CoreWebView2PermissionRequestedEventArgs, Windows.Foundation.Deferral>? PermissionAsked;
 
+    /// A tab's page started (true) or stopped (false) making sound.
+    public event Action<Tab, bool>? AudioChanged;
+
+    /// Pauses what a tab is playing, or plays again what it paused: true when it
+    /// now plays, false when paused, null when it has nothing to play.
+    public async Task<bool?> TogglePlayAsync(Tab tab)
+    {
+        if (!_views.TryGetValue(tab, out var view) || view.CoreWebView2 is null) return null;
+        string result;
+        try
+        {
+            result = await view.CoreWebView2.ExecuteScriptAsync("""
+                (() => {
+                  const media = [...document.querySelectorAll('video, audio')];
+                  const playing = media.filter(m => !m.paused);
+                  if (playing.length) { playing.forEach(m => m.pause()); return 'paused'; }
+                  const last = media.find(m => m.currentTime > 0) || media[0];
+                  if (last) { last.play(); return 'playing'; }
+                  return 'none';
+                })()
+                """);
+        }
+        catch (Exception) { return null; } // closed meanwhile
+        return result.Contains("paused") ? false : result.Contains("playing") ? true : null;
+    }
+
     // ------------------------------------------------------------ sleep
 
     /// Lets a tab's page go to save memory; it reloads from its address when shown.
@@ -676,6 +702,7 @@ public sealed class Pages
             _ = AttachPopupAsync(tab, popup, e, deferral);
         };
         core.ContainsFullScreenElementChanged += (_, _) => FullScreenChanged?.Invoke(core.ContainsFullScreenElement);
+        core.IsDocumentPlayingAudioChanged += (_, _) => AudioChanged?.Invoke(tab, core.IsDocumentPlayingAudio);
         core.ContentLoading += (_, _) => tab.HasContent = true;
         core.DownloadStarting += (_, e) =>
         {

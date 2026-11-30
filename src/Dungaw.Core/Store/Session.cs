@@ -105,6 +105,18 @@ public sealed class LookPrefs
     public bool BookmarksBar { get; set; }
     public bool BookmarksBarIconsOnly { get; set; }
     public bool BookmarksBarNewTabOnly { get; set; }
+    /// Ctrl+S leaves the column as a narrow strip of icons instead of folding it away.
+    public bool FoldToIcons { get; set; }
+    /// Tabs show the site's first letter instead of its icon.
+    public bool Letters { get; set; }
+    /// Downloads, bookmarks, history and settings at the top of the column, beside
+    /// back, forward and reload, instead of at its foot.
+    public bool ButtonsAtTop { get; set; }
+    /// What another tab is playing, at the foot of the column: pause it, play it
+    /// again or go to it.
+    public bool NowPlaying { get; set; } = true;
+    /// The address field's width with the tabs across the top.
+    public double AddressWidth { get; set; } = 320;
 
     /// How much of the colour lies on the glass: the most there can be and the
     /// window still reads as glass, down to none.

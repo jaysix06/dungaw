@@ -54,8 +54,11 @@ public sealed partial class MainWindow
         var look = LookNow;
 
         // The page as a card, with room around it and round corners, or edge to edge.
+        // The column as a strip of icons takes its room like the full column.
+        bool iconsOnly = ApplyTabsLook(top, folded);
+        bool away = folded && !iconsOnly;
         _pageMargin = !look.PageCard ? new Thickness(0)
-            : top ? new Thickness(8, 4, 8, 8) : folded ? new Thickness(8, 0, 8, 8) : new Thickness(0, 0, 8, 8);
+            : top ? new Thickness(8, 4, 8, 8) : away ? new Thickness(8, 0, 8, 8) : new Thickness(0, 0, 8, 8);
         FillBookmarksBar();
         ShowBookmarksBar();
 
@@ -65,7 +68,7 @@ public sealed partial class MainWindow
         var nav = look.NavButtons ? Visibility.Visible : Visibility.Collapsed;
         BackButton.Visibility = ForwardButton.Visibility = ReloadButton.Visibility = nav;
 
-        EdgeStrip.Visibility = folded && look.SidebarAtEdge ? Visibility.Visible : Visibility.Collapsed;
+        EdgeStrip.Visibility = away && look.SidebarAtEdge ? Visibility.Visible : Visibility.Collapsed;
         EdgeStrip.Width = look.PageCard ? 8 : 4;
         PutSidebarAway();
         RestyleTabRows();
@@ -104,9 +107,20 @@ public sealed partial class MainWindow
     {
         if (item?.ContentTemplateRoot is not Grid row) return;
         bool roomy = LookNow.RoomyTabs && list == TabsView;
+        bool iconsOnly = _iconsOnly && list == TabsView;
         row.Height = roomy ? 42 : 34;
         item.MinHeight = roomy ? 42 : 34;
-        if (FindTagged(row, "title") is TextBlock title) title.FontSize = roomy ? 14.5 : 13;
+        if (FindTagged(row, "title") is TextBlock title)
+        {
+            title.FontSize = roomy ? 14.5 : 13;
+            // A strip of icons: the title (and what goes with it) and the close button go.
+            if (title.Parent is UIElement titleRow) titleRow.Visibility = iconsOnly ? Visibility.Collapsed : Visibility.Visible;
+        }
+        if (row.ColumnDefinitions.Count == 3)
+        {
+            row.ColumnDefinitions[2].Width = iconsOnly ? new GridLength(0) : GridLength.Auto;
+            row.ColumnSpacing = iconsOnly ? 0 : 8;
+        }
     }
 
     void RestyleTabRows()

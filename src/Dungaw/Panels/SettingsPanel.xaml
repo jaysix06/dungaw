@@ -135,6 +135,17 @@
                                       Toggled="OnLookToggled" />
                         <ToggleSwitch x:Name="SidebarAtEdgeToggle" Header="With the sidebar folded away (Ctrl+S), show it when the pointer reaches the window's left edge"
                                       Toggled="OnLookToggled" />
+                        <ToggleSwitch x:Name="FoldToIconsToggle" Header="Ctrl+S makes the sidebar a strip of icons instead of folding it away"
+                                      Toggled="OnLookToggled" />
+                        <ToggleSwitch x:Name="ButtonsAtTopToggle" Header="Downloads, bookmarks, history and settings at the top of the sidebar"
+                                      Toggled="OnLookToggled" />
+                        <ToggleSwitch x:Name="NowPlayingToggleSwitch" Header="What's playing in other tabs, at the foot of the sidebar, to pause it or go to it"
+                                      Toggled="OnLookToggled" />
+                        <ToggleSwitch x:Name="LettersToggle" Header="Tabs show the site's first letter instead of its icon"
+                                      Toggled="OnLookToggled" />
+                        <Slider x:Name="AddressWidthSlider" Header="Address width, with tabs across the top"
+                                Maximum="800" Minimum="200" StepFrequency="20" Width="340" HorizontalAlignment="Left"
+                                ValueChanged="OnAddressWidthChanged" />
                         <TextBlock Text="The page" Style="{StaticResource SectionHeader}" />
                         <ToggleSwitch x:Name="PageCardToggle" Header="The page as a card, with a little room and round corners"
                                       Toggled="OnLookToggled" />

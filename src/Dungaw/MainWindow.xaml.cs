@@ -635,6 +635,7 @@ public sealed partial class MainWindow : Window
         ForwardButton.IsEnabled = tab?.CanGoForward == true;
         LoadingBar.Visibility = tab?.IsLoading == true && LookNow.LoadingLine ? Visibility.Visible : Visibility.Collapsed;
         ShowBookmarksBar();
+        ShowNowPlaying();
         ReloadButton.Content = tab?.IsLoading == true ? "" : ""; // stop : reload
         if (FocusedElement() is not TextBox box || !IsInAddressBox(box))
         {
@@ -1384,6 +1385,7 @@ public sealed partial class MainWindow : Window
         BookmarksView.Dismissed += CloseOverlays;
         _state.Bookmarks.Changed += UpdateStar;
         _state.Bookmarks.Changed += FillBookmarksBar;
+        SetUpNowPlaying();
 
         DownloadsView.Dismissed += CloseOverlays;
         // A download that can't resume starts again; the page in front stays put.

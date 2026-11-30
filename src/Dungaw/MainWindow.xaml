@@ -112,7 +112,7 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" MinWidth="120" />
-                <ColumnDefinition Width="320" />
+                <ColumnDefinition x:Name="TopAddressColumn" Width="320" />
                 <ColumnDefinition x:Name="TopCaptionSpace" Width="140" />
             </Grid.ColumnDefinitions>
             <StackPanel x:Name="TopNavSlot" Orientation="Horizontal" VerticalAlignment="Center" />
@@ -159,6 +159,9 @@
                     Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource PanelBorderBrush}"
                     BorderThickness="0,0,1,0" CornerRadius="0,8,8,0" />
 
+            <!-- Downloads, bookmarks, history and settings, when they're at the top (Settings › Appearance). -->
+            <StackPanel x:Name="TopButtonsSlot" Orientation="Horizontal" HorizontalAlignment="Right"
+                        VerticalAlignment="Bottom" />
             <StackPanel x:Name="NavButtons" Orientation="Horizontal" Spacing="2" VerticalAlignment="Bottom">
                 <Button x:Name="BackButton" Style="{StaticResource QuietButton}" Content="&#xE72B;"
                         Click="OnBackClick" ToolTipService.ToolTip="Back (Alt+Left)" />
@@ -258,7 +261,28 @@
                 </ListView.ItemContainerStyle>
             </ListView>
 
-            <StackPanel Grid.Row="4" Spacing="4">
+            <StackPanel x:Name="SidebarFoot" Grid.Row="4" Spacing="4">
+            <!-- What another tab is playing: pause it, play it again, or go to it. -->
+            <Grid x:Name="NowPlaying" Visibility="Collapsed" ColumnSpacing="4" Padding="6,2,2,2" CornerRadius="8"
+                  Background="{ThemeResource PinTileBrush}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid Width="16" Height="16" VerticalAlignment="Center">
+                    <Image x:Name="NowPlayingIcon" />
+                    <FontIcon x:Name="NowPlayingNote" Glyph="&#xE8D6;" FontSize="13" />
+                </Grid>
+                <Button Grid.Column="1" Style="{StaticResource QuietButton}" Width="Auto" Padding="4,0"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Click="OnNowPlayingGoClick"
+                        ToolTipService.ToolTip="Go to this tab">
+                    <TextBlock x:Name="NowPlayingText" FontSize="12" FontFamily="Segoe UI Variable Text"
+                               TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextBrush}" />
+                </Button>
+                <Button x:Name="NowPlayingToggle" Grid.Column="2" Style="{StaticResource QuietButton}"
+                        Content="&#xE769;" Click="OnNowPlayingToggleClick" ToolTipService.ToolTip="Pause" />
+            </Grid>
             <!-- Spaces: one button each (Alt+1 to Alt+9), the active one in its colour; + adds one. -->
             <Grid>
             <StackPanel x:Name="SpacesStrip" Orientation="Horizontal" Spacing="2" Padding="2,0">
@@ -288,7 +312,7 @@
                         ToolTipService.ToolTip="Extensions" />
             </StackPanel>
             </Grid>
-            <Grid>
+            <Grid x:Name="FootRow">
                 <Button x:Name="NewTabButton" Style="{StaticResource QuietButton}" Width="Auto"
                         Padding="8,0" HorizontalAlignment="Left" Click="OnNewTabClick"
                         ToolTipService.ToolTip="New tab (Ctrl+T)">
@@ -297,7 +321,7 @@
                         <TextBlock Text="New tab" FontFamily="Segoe UI Variable Text" FontSize="13" />
                     </StackPanel>
                 </Button>
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="2">
+                <StackPanel x:Name="FootButtons" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="2">
                     <!-- Downloads, with a ring while something is downloading. -->
                     <Grid>
                         <Button Style="{StaticResource QuietButton}" Content="&#xE896;" Click="OnDownloadsClick"
