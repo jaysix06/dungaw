@@ -1,0 +1,355 @@
+using System.Numerics;
+using Microsoft.UI.Composition;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
+
+namespace Dungaw.Look;
+
+/// Motion for the welcome, on the composition thread: an element's Opacity,
+/// Translation and Scale, as UIElement offers them to composition animations, so
+/// it stays smooth however busy the window is. A new animation on a property
+/// replaces the one running, so quick clicks never stack. With Windows' animation
+/// effects off (Accessibility › Visual effects), everything lands where it ends.
+public static class Motion
+{
+    static readonly Windows.UI.ViewManagement.UISettings Ui = new();
+
+    public static bool On
+    {
+        get
+        {
+            try { return Ui.AnimationsEnabled; }
+            catch (Exception) { return true; }
+        }
+    }
+
+    static Compositor C => CompositionTarget.GetCompositorForCurrentThread();
+
+    /// Fast out, long settle: things arrive and come to rest.
+    static CompositionEasingFunction Out() => C.CreateCubicBezierEasingFunction(new(0.2f, 0.8f), new(0.2f, 1f));
+    /// Slow start, quick finish: things leaving.
+    static CompositionEasingFunction In() => C.CreateCubicBezierEasingFunction(new(0.4f, 0f), new(1f, 1f));
+    /// Ease in and out, for things that drift.
+    static CompositionEasingFunction InOut() => C.CreateCubicBezierEasingFunction(new(0.45f, 0f), new(0.55f, 1f));
+
+    static int Ms(int ms) => On ? ms : 1;
+    static TimeSpan T(int ms) => TimeSpan.FromMilliseconds(Math.Max(1, Ms(ms)));
+
+    static ScalarKeyFrameAnimation Scalar(string target, float from, float to, int ms, int delay, CompositionEasingFunction ease)
+    {
+        var a = C.CreateScalarKeyFrameAnimation();
+        a.Target = target;
+        a.InsertKeyFrame(0, from);
+        a.InsertKeyFrame(1, to, ease);
+        a.Duration = T(ms);
+        a.DelayTime = TimeSpan.FromMilliseconds(On ? delay : 0);
+        a.DelayBehavior = AnimationDelayBehavior.SetInitialValueBeforeDelay;
+        return a;
+    }
+
+    static Vector3KeyFrameAnimation Vector(string target, Vector3 from, Vector3 to, int ms, int delay, CompositionEasingFunction ease)
+    {
+        var a = C.CreateVector3KeyFrameAnimation();
+        a.Target = target;
+        a.InsertKeyFrame(0, from);
+        a.InsertKeyFrame(1, to, ease);
+        a.Duration = T(ms);
+        a.DelayTime = TimeSpan.FromMilliseconds(On ? delay : 0);
+        a.DelayBehavior = AnimationDelayBehavior.SetInitialValueBeforeDelay;
+        return a;
+    }
+
+    /// Scale about the element's middle, whatever its size becomes.
+    public static void CenterScale(UIElement e)
+    {
+        var center = C.CreateExpressionAnimation("Vector3(this.Target.ActualSize.X * 0.5, this.Target.ActualSize.Y * 0.5, 0)");
+        center.Target = "CenterPoint";
+        e.StartAnimation(center);
+    }
+
+    static Task Done(int delay, int ms) => On ? Task.Delay(delay + ms) : Task.CompletedTask;
+
+    // ------------------------------------------------------------ arriving and leaving
+
+    /// Fades in while rising into place.
+    public static Task FadeUp(UIElement e, int delay = 0, float distance = 16, int ms = 420)
+    {
+        e.StartAnimation(Scalar("Opacity", 0, 1, ms, delay, Out()));
+        e.StartAnimation(Vector("Translation", new(0, distance, 0), Vector3.Zero, ms, delay, Out()));
+        return Done(delay, ms);
+    }
+
+    /// FadeUp on each in turn: card grids, tiles and chips come in as a wave.
+    public static int Stagger(IEnumerable<UIElement> elements, int delay = 0, int step = 45, float distance = 16, int ms = 420)
+    {
+        int i = 0;
+        foreach (var e in elements) _ = FadeUp(e, delay + step * i++, distance, ms);
+        return delay + step * Math.Max(0, i - 1) + ms;
+    }
+
+    /// Slides in sideways from dx, fading in: the incoming half of moving between screens.
+    public static Task SlideIn(UIElement e, float dx, int ms = 320, int delay = 0)
+    {
+        e.StartAnimation(Scalar("Opacity", 0, 1, ms, delay, Out()));
+        e.StartAnimation(Vector("Translation", new(dx, 0, 0), Vector3.Zero, ms, delay, Out()));
+        return Done(delay, ms);
+    }
+
+    /// Slides out by dx, dy, fading out: the outgoing half.
+    public static Task SlideOut(UIElement e, float dx, float dy = 0, int ms = 180)
+    {
+        e.StartAnimation(Scalar("Opacity", 1, 0, ms, 0, In()));
+        e.StartAnimation(Vector("Translation", Vector3.Zero, new(dx, dy, 0), ms, 0, In()));
+        return Done(0, ms);
+    }
+
+    public static Task FadeIn(UIElement e, int ms = 280, int delay = 0, float from = 0, float to = 1)
+    {
+        e.StartAnimation(Scalar("Opacity", from, to, ms, delay, Out()));
+        return Done(delay, ms);
+    }
+
+    public static Task FadeOut(UIElement e, int ms = 200, int delay = 0)
+    {
+        e.StartAnimation(Scalar("Opacity", 1, 0, ms, delay, In()));
+        return Done(delay, ms);
+    }
+
+    /// Fades to an opacity from wherever it is now.
+    public static void FadeTo(UIElement e, float to, int ms = 420)
+    {
+        var a = C.CreateScalarKeyFrameAnimation();
+        a.Target = "Opacity";
+        a.InsertExpressionKeyFrame(0, "this.StartingValue");
+        a.InsertKeyFrame(1, to, Out());
+        a.Duration = T(ms);
+        e.StartAnimation(a);
+    }
+
+    /// Moves to a translation from wherever it is now.
+    public static void MoveTo(UIElement e, Vector3 to, int ms = 600)
+    {
+        var a = C.CreateVector3KeyFrameAnimation();
+        a.Target = "Translation";
+        a.InsertExpressionKeyFrame(0, "this.StartingValue");
+        a.InsertKeyFrame(1, to, Out());
+        a.Duration = T(ms);
+        e.StartAnimation(a);
+    }
+
+    /// Where an element rests: fully shown, in place, at its size.
+    public static void Rest(UIElement e)
+    {
+        e.StartAnimation(Scalar("Opacity", 1, 1, 1, 0, Out()));
+        e.StartAnimation(Vector("Translation", Vector3.Zero, Vector3.Zero, 1, 0, Out()));
+        e.StartAnimation(Vector("Scale", Vector3.One, Vector3.One, 1, 0, Out()));
+    }
+
+    /// Hidden, ready for an entrance.
+    public static void Hide(UIElement e) => e.StartAnimation(Scalar("Opacity", 0, 0, 1, 0, Out()));
+
+    // ------------------------------------------------------------ springs
+
+    /// Springs to a scale from wherever it is: hover and press.
+    public static void SpringScale(UIElement e, float to, float damping = 0.6f, int periodMs = 50)
+    {
+        CenterScale(e);
+        if (!On) { e.StartAnimation(Vector("Scale", new(to), new(to), 1, 0, Out())); return; }
+        var s = C.CreateSpringVector3Animation();
+        s.Target = "Scale";
+        s.FinalValue = new Vector3(to, to, 1);
+        s.DampingRatio = damping;
+        s.Period = TimeSpan.FromMilliseconds(periodMs);
+        e.StartAnimation(s);
+    }
+
+    /// Grows from `from` to full size with a little overshoot, fading in: badges,
+    /// icons and buttons that arrive.
+    public static Task Pop(UIElement e, int delay = 0, float from = 0.6f, float damping = 0.55f, int periodMs = 55)
+    {
+        CenterScale(e);
+        e.StartAnimation(Scalar("Opacity", 0, 1, 200, delay, Out()));
+        if (!On) { e.StartAnimation(Vector("Scale", Vector3.One, Vector3.One, 1, 0, Out())); return Task.CompletedTask; }
+        var s = C.CreateSpringVector3Animation();
+        s.Target = "Scale";
+        s.InitialValue = new Vector3(from, from, 1);
+        s.FinalValue = Vector3.One;
+        s.DampingRatio = damping;
+        s.Period = TimeSpan.FromMilliseconds(periodMs);
+        s.DelayTime = TimeSpan.FromMilliseconds(delay);
+        s.DelayBehavior = AnimationDelayBehavior.SetInitialValueBeforeDelay;
+        e.StartAnimation(s);
+        return Done(delay, 450);
+    }
+
+    /// Shrinks away and fades: a badge un-chosen.
+    public static Task Unpop(UIElement e, int ms = 160)
+    {
+        CenterScale(e);
+        e.StartAnimation(Scalar("Opacity", 1, 0, ms, 0, In()));
+        e.StartAnimation(Vector("Scale", Vector3.One, new(0.6f, 0.6f, 1), ms, 0, In()));
+        return Done(0, ms);
+    }
+
+    /// The card rising into view: from a little lower and smaller, settling with a spring.
+    public static Task Rise(UIElement e, int delay = 0)
+    {
+        CenterScale(e);
+        e.StartAnimation(Scalar("Opacity", 0, 1, 360, delay, Out()));
+        if (!On)
+        {
+            e.StartAnimation(Vector("Translation", Vector3.Zero, Vector3.Zero, 1, 0, Out()));
+            e.StartAnimation(Vector("Scale", Vector3.One, Vector3.One, 1, 0, Out()));
+            return Task.CompletedTask;
+        }
+        var move = C.CreateSpringVector3Animation();
+        move.Target = "Translation";
+        move.InitialValue = new Vector3(0, 24, 0);
+        move.FinalValue = Vector3.Zero;
+        move.DampingRatio = 0.75f;
+        move.Period = TimeSpan.FromMilliseconds(60);
+        move.DelayTime = TimeSpan.FromMilliseconds(delay);
+        move.DelayBehavior = AnimationDelayBehavior.SetInitialValueBeforeDelay;
+        e.StartAnimation(move);
+        var scale = C.CreateSpringVector3Animation();
+        scale.Target = "Scale";
+        scale.InitialValue = new Vector3(0.96f, 0.96f, 1);
+        scale.FinalValue = Vector3.One;
+        scale.DampingRatio = 0.75f;
+        scale.Period = TimeSpan.FromMilliseconds(60);
+        scale.DelayTime = TimeSpan.FromMilliseconds(delay);
+        scale.DelayBehavior = AnimationDelayBehavior.SetInitialValueBeforeDelay;
+        e.StartAnimation(scale);
+        return Done(delay, 480);
+    }
+
+    /// The card going: a touch larger, fading out.
+    public static Task Leave(UIElement e, int ms = 300)
+    {
+        CenterScale(e);
+        e.StartAnimation(Scalar("Opacity", 1, 0, ms, 0, In()));
+        e.StartAnimation(Vector("Scale", Vector3.One, new(1.04f, 1.04f, 1), ms, 0, Out()));
+        return Done(0, ms);
+    }
+
+    /// A quick no: side to side and still.
+    public static void Shake(UIElement e)
+    {
+        if (!On) return;
+        var a = C.CreateVector3KeyFrameAnimation();
+        a.Target = "Translation";
+        a.InsertKeyFrame(0.0f, Vector3.Zero);
+        a.InsertKeyFrame(0.2f, new(-8, 0, 0));
+        a.InsertKeyFrame(0.45f, new(7, 0, 0));
+        a.InsertKeyFrame(0.7f, new(-4, 0, 0));
+        a.InsertKeyFrame(1.0f, Vector3.Zero, Out());
+        a.Duration = TimeSpan.FromMilliseconds(320);
+        e.StartAnimation(a);
+    }
+
+    /// A single soft beat: up a little and back.
+    public static void Pulse(UIElement e, float to = 1.18f)
+    {
+        if (!On) return;
+        CenterScale(e);
+        var a = C.CreateVector3KeyFrameAnimation();
+        a.Target = "Scale";
+        a.InsertKeyFrame(0, Vector3.One);
+        a.InsertKeyFrame(0.35f, new(to, to, 1), Out());
+        a.InsertKeyFrame(1, Vector3.One, InOut());
+        a.Duration = TimeSpan.FromMilliseconds(520);
+        e.StartAnimation(a);
+    }
+
+    // ------------------------------------------------------------ for good
+
+    /// Drifts through the points and back, for ever, easing at each: the welcome's
+    /// colours. Nothing moves with animation effects off.
+    public static void Drift(UIElement e, Vector3[] points, int seconds)
+    {
+        if (!On || points.Length < 2) return;
+        var a = C.CreateVector3KeyFrameAnimation();
+        a.Target = "Translation";
+        for (int i = 0; i < points.Length; i++)
+            a.InsertKeyFrame(i / (float)points.Length, points[i], InOut());
+        a.InsertKeyFrame(1, points[0], InOut());
+        a.Duration = TimeSpan.FromSeconds(seconds);
+        a.IterationBehavior = AnimationIterationBehavior.Forever;
+        e.StartAnimation(a);
+    }
+
+    /// Breathes in scale between 1 and `to`, for ever.
+    public static void Breathe(UIElement e, float to, int seconds)
+    {
+        if (!On) return;
+        CenterScale(e);
+        var a = C.CreateVector3KeyFrameAnimation();
+        a.Target = "Scale";
+        a.InsertKeyFrame(0, Vector3.One);
+        a.InsertKeyFrame(0.5f, new(to, to, 1), InOut());
+        a.InsertKeyFrame(1, Vector3.One, InOut());
+        a.Duration = TimeSpan.FromSeconds(seconds);
+        a.IterationBehavior = AnimationIterationBehavior.Forever;
+        e.StartAnimation(a);
+    }
+
+    /// Sweeps sideways from one x to another, for ever: a shimmer while something is drawn.
+    public static void Sweep(UIElement e, float fromX, float toX, int ms)
+    {
+        if (!On) return;
+        var a = C.CreateVector3KeyFrameAnimation();
+        a.Target = "Translation";
+        a.InsertKeyFrame(0, new(fromX, 0, 0));
+        a.InsertKeyFrame(1, new(toX, 0, 0), InOut());
+        a.Duration = TimeSpan.FromMilliseconds(ms);
+        a.IterationBehavior = AnimationIterationBehavior.Forever;
+        e.StartAnimation(a);
+    }
+
+    /// A text caret's blink, for ever.
+    public static void Blink(UIElement e)
+    {
+        var a = C.CreateScalarKeyFrameAnimation();
+        a.Target = "Opacity";
+        a.InsertKeyFrame(0, 1);
+        a.InsertKeyFrame(0.48f, 1);
+        a.InsertKeyFrame(0.52f, 0);
+        a.InsertKeyFrame(0.96f, 0);
+        a.InsertKeyFrame(1, 1);
+        a.Duration = TimeSpan.FromMilliseconds(1060);
+        a.IterationBehavior = On ? AnimationIterationBehavior.Forever : AnimationIterationBehavior.Count;
+        if (!On) a.IterationCount = 1;
+        e.StartAnimation(a);
+    }
+
+    /// Puts it at a translation at once, ending anything moving it (a drift, a sweep).
+    public static void Place(UIElement e, Vector3 at) => e.StartAnimation(Vector("Translation", at, at, 1, 0, Out()));
+
+    // ------------------------------------------------------------ layout values
+
+    /// Width and the like aren't composition properties: these run on the UI thread,
+    /// which is fine for the few small things that need them (the step pill, the
+    /// Bitwarden button becoming a ring, a drawn check).
+    public static Storyboard Animate(DependencyObject target, string property, double to, int ms, double? from = null,
+        int delay = 0, EasingFunctionBase? ease = null)
+    {
+        var a = new DoubleAnimation
+        {
+            To = to,
+            Duration = TimeSpan.FromMilliseconds(Math.Max(1, Ms(ms))),
+            BeginTime = TimeSpan.FromMilliseconds(On ? delay : 0),
+            EnableDependentAnimation = true,
+            EasingFunction = ease ?? new CubicEase { EasingMode = EasingMode.EaseOut },
+        };
+        if (from is { } f) a.From = f;
+        Storyboard.SetTarget(a, target);
+        Storyboard.SetTargetProperty(a, property);
+        var board = new Storyboard();
+        board.Children.Add(a);
+        board.Begin();
+        return board;
+    }
+
+    public static EasingFunctionBase Springy() => new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.35 };
+}

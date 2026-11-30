@@ -52,9 +52,12 @@
     <Content Include="Assets\Fonts\Satoshi-Variable.ttf;Assets\Fonts\Satoshi-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- The window grounds pictured in Settings › Window, drawn from the lavender photo. -->
     <Content Include="Assets\Look\*.png" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The search engines' own icons, for the welcome's search step (so it fetches nothing). -->
+    <Content Include="Assets\Engines\*.png;Assets\Welcome\*.png" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The welcome's icon. -->
+    <Content Include="Assets\Dungaw.png" CopyToOutputDirectory="PreserveNewest" />
     <!-- Scripts run in pages; Readability.js is Mozilla's (Apache-2.0, see its LICENSE beside it). -->
     <EmbeddedResource Include="Pages\Scripts\*.js" />
-    <None Remove="Assets\Dungaw.png" />
   </ItemGroup>
 
   <!-- Fetches Satoshi from Fontshare once, before the first build on a machine, and

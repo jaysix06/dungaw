@@ -15,6 +15,24 @@ public sealed partial class MainWindow
     ExtensionManager? _extensions;
     ExtensionManager Extensions => _extensions ??= new ExtensionManager(_pages, _state);
 
+    /// Bitwarden's id in the Chrome Web Store, for the welcome's passwords step.
+    const string BitwardenId = "nngceckbapebfimnlniiiahkandclblb";
+
+    async Task<string> AddBitwardenAsync()
+    {
+        var name = await Extensions.AddFromStoreAsync(BitwardenId);
+        if (!_state.Settings.PinnedExtensions.Contains(BitwardenId)) Extensions.SetPinned(BitwardenId, true);
+        RefreshPinnedExtensions();
+        return name;
+    }
+
+    async Task<bool> HasBitwardenAsync()
+    {
+        var listing = Extensions.ListAsync();
+        if (await Task.WhenAny(listing, Task.Delay(8000)) != listing) return false;
+        return (await listing).Any(e => e.Id == BitwardenId);
+    }
+
     async void OnExtensionsClick(object sender, RoutedEventArgs e) => await ShowExtensionsFlyoutAsync();
 
     async Task ShowExtensionsFlyoutAsync(string? status = null)

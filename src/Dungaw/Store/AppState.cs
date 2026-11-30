@@ -27,8 +27,12 @@ public sealed class AppState
     readonly DispatcherQueueTimer _timer;
     bool _settingsDirty, _historyDirty, _sessionDirty, _hiddenDirty, _bookmarksDirty, _sitesDirty;
 
+    /// No settings file yet: Dungaw's first launch on this computer (or in this profile).
+    public bool FirstRun { get; }
+
     public AppState(DispatcherQueue queue)
     {
+        FirstRun = !File.Exists(SettingsPath);
         Settings = JsonStore.Load<Settings>(SettingsPath);
         History = History.FromVisits(JsonStore.Load<List<Visit>>(HistoryPath));
         Session = JsonStore.Load<SessionState>(SessionPath);

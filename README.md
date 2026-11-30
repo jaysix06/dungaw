@@ -14,6 +14,7 @@ Pages are drawn by **WebView2**, the Microsoft Edge engine that's already part o
 
 ## What it does
 
+- **A welcome, the first time.** A short tour on the first launch sets light or dark, the window's glass, the picture behind blank tabs, the search engine, Bitwarden and how much the blocker blocks. Each choice applies as you make it; Skip keeps what's chosen so far. Settings › About › Show the welcome again brings it back.
 - **One field.** Type an address to go there, or words to search. Suggestions come from your own history only, and nothing you type is sent anywhere until you press Enter. Addresses are shown readably (`?q=café crème`, not `%20` escapes), except for escapes that change what the address means. It sits above the page, in the middle of the title bar (or at the top of the sidebar, in Settings › Appearance).
 - **Tabs that stay out of the way.**
   - Pinned tabs shrink to their icon at the top. Drag a tab up among them to pin it, or a pin down among the tabs to unpin it.

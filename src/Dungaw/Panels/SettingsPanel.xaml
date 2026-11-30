@@ -328,6 +328,7 @@
                                    Text="Once a day Dungaw asks GitHub whether there's a newer version, downloads it quietly, and uses it the next time you open it. Nothing restarts on its own." />
                         <TextBlock Text="About" Style="{StaticResource SectionHeader}" />
                         <TextBlock x:Name="AboutText" Style="{StaticResource SectionLead}" />
+                        <Button Content="Show the welcome again" Margin="0,12,0,0" Click="OnWelcomeClick" />
                     </StackPanel>
 
                     </Grid>

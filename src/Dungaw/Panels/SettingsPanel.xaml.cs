@@ -69,6 +69,10 @@ public sealed partial class SettingsPanel : UserControl
         RestartUpdateButton.Visibility = u.State == Updates.UpdateState.Ready ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    /// About › Show the welcome again.
+    public event Action? WelcomeRequested;
+    void OnWelcomeClick(object sender, RoutedEventArgs e) => WelcomeRequested?.Invoke();
+
     void OnCheckUpdatesClick(object sender, RoutedEventArgs e) => _ = _updater.CheckAsync(manual: true);
     void OnRestartUpdateClick(object sender, RoutedEventArgs e) => RestartToUpdateRequested?.Invoke();
 

@@ -535,6 +535,9 @@
         <local:HiddenPanel x:Name="HiddenView" Grid.ColumnSpan="2" Grid.RowSpan="2" Visibility="Collapsed" />
         <local:BookmarksPanel x:Name="BookmarksView" Grid.ColumnSpan="2" Grid.RowSpan="2" Visibility="Collapsed" />
         <local:DownloadsPanel x:Name="DownloadsView" Grid.ColumnSpan="2" Grid.RowSpan="2" Visibility="Collapsed" />
+        <!-- The welcome, over everything, on the first launch (and from Settings › About). -->
+        <local:WelcomePanel x:Name="WelcomeView" Grid.ColumnSpan="2" Grid.RowSpan="2" Visibility="Collapsed"
+                            Canvas.ZIndex="30" />
     </Grid>
     </UserControl>
 </Window>

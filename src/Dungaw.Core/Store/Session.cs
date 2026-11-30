@@ -180,6 +180,8 @@ public sealed class Settings
     public WindowPlacement? Window { get; set; }
     /// When the updater last asked for a newer version (it asks once a day).
     public DateTime? LastUpdateCheck { get; set; }
+    /// The welcome was seen through (or skipped).
+    public bool Welcomed { get; set; }
 
     /// Reading mode: "serif" or "sans", text size in pixels, "narrow" | "medium" | "wide".
     public ReaderPrefs Reader { get; set; } = new();

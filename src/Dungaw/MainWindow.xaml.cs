@@ -47,7 +47,13 @@ public sealed partial class MainWindow : Window
         ApplyLayout();
 
         // Tabs come back once the window exists, so focus has somewhere to go.
-        Root.Loaded += (_, _) => RestoreSession(startUrls);
+        Root.Loaded += (_, _) =>
+        {
+            RestoreSession(startUrls);
+            // DUNGAW_WELCOME shows it on any launch, for whoever is working on it.
+            if ((_state.FirstRun && !_state.Settings.Welcomed) || Environment.GetEnvironmentVariable("DUNGAW_WELCOME") is { Length: > 0 })
+                OpenWelcome();
+        };
         _ = _shield.StartAsync();
         _shield.Updated += UpdateShield;
         _updater.Changed += () =>
@@ -1230,6 +1236,8 @@ public sealed partial class MainWindow : Window
     /// Every shortcut, from the window or from a page, ends up here.
     void Run(string id)
     {
+        // The welcome has the keyboard to itself.
+        if (WelcomeView.Visibility == Visibility.Visible) return;
         var tab = _tabs.Selected;
         switch (id)
         {
@@ -1483,6 +1491,26 @@ public sealed partial class MainWindow : Window
         SettingsView.WallChanged += UpdateWall;
         SettingsView.WindowHandle = () => WinRT.Interop.WindowNative.GetWindowHandle(this);
         SettingsView.ShortcutsChanged += () => { SetUpShortcuts(); Run(_pages.RefreshShortcutsAsync()); };
+        SettingsView.WelcomeRequested += OpenWelcome;
+
+        WelcomeView.Initialize(_state, _shield);
+        WelcomeView.AppearanceChanged += () => { ApplyTheme(); ApplyLayout(); ApplyBackdrop(); };
+        WelcomeView.GlassChanged += ApplyBackdrop;
+        WelcomeView.WallChanged += UpdateWall;
+        WelcomeView.AddBitwarden = AddBitwardenAsync;
+        WelcomeView.HasBitwarden = HasBitwardenAsync;
+        WelcomeView.Finished += () =>
+        {
+            UpdateWall();
+            if (_tabs.Selected is { Url.Length: 0 }) FocusAddress();
+            else if (_tabs.Selected is { } tab) _pages.Focus(tab);
+        };
+    }
+
+    void OpenWelcome()
+    {
+        CloseOverlays();
+        WelcomeView.Open();
     }
 
     void OpenSwitcher()
