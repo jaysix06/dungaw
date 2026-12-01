@@ -192,6 +192,7 @@ public sealed partial class SettingsPanel : UserControl
         NavButtonsToggle.IsOn = look.NavButtons;
         SidebarAtEdgeToggle.IsOn = look.SidebarAtEdge;
         LoadingLineToggle.IsOn = look.LoadingLine;
+        LinkPreviewToggle.IsOn = look.LinkPreview;
         FoldToIconsToggle.IsOn = look.FoldToIcons;
         NowPlayingToggleSwitch.IsOn = look.NowPlaying;
         LettersToggle.IsOn = look.Letters;
@@ -257,6 +258,7 @@ public sealed partial class SettingsPanel : UserControl
         look.NavButtons = NavButtonsToggle.IsOn;
         look.SidebarAtEdge = SidebarAtEdgeToggle.IsOn;
         look.LoadingLine = LoadingLineToggle.IsOn;
+        look.LinkPreview = LinkPreviewToggle.IsOn;
         look.FoldToIcons = FoldToIconsToggle.IsOn;
         look.NowPlaying = NowPlayingToggleSwitch.IsOn;
         look.Letters = LettersToggle.IsOn;

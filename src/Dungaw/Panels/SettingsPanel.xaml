@@ -157,8 +157,10 @@
                                       Toggled="OnLookToggled" />
                         <ToggleSwitch x:Name="FadeScrollbarsToggle" Header="Thin scroll bars that fade when scrolling stops"
                                       Toggled="OnLookToggled" />
+                        <ToggleSwitch x:Name="LinkPreviewToggle" Header="A link's address in the corner while pointing at it"
+                                      Toggled="OnLookToggled" />
                         <TextBlock Style="{StaticResource SectionLead}" MaxWidth="560" HorizontalAlignment="Left"
-                                   Text="Darkening and the scroll bars are the page engine's own, which it reads as it starts: they change the next time you open Dungaw." />
+                                   Text="Darkening, the scroll bars and link addresses are the page engine's own, which it reads as it starts: they change the next time you open Dungaw." />
 
                         <TextBlock Text="Bookmarks bar" Style="{StaticResource SectionHeader}" />
                         <ToggleSwitch x:Name="BookmarksBarToggle" Header="Show the bookmarks bar above the page"

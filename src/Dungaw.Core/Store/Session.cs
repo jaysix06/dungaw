@@ -94,6 +94,9 @@ public sealed class LookPrefs
     public bool SidebarAtEdge { get; set; } = true;
     /// A thin line along the page's top while it loads.
     public bool LoadingLine { get; set; } = true;
+    /// A link's address in the page's corner while the pointer is on it (the
+    /// engine's own status bubble). Off: nothing over the page but the page.
+    public bool LinkPreview { get; set; }
     /// With Dungaw dark, pages that have no dark look of their own are darkened
     /// too (the engine's own auto dark; from the next start).
     public bool DarkenPages { get; set; }

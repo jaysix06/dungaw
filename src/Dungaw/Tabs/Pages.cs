@@ -655,7 +655,8 @@ public sealed class Pages
     async Task ConfigureAsync(Tab tab, CoreWebView2 core, CoreWebView2Environment environment)
     {
         var settings = core.Settings;
-        settings.IsStatusBarEnabled = true;
+        // Read as the view is made: changed later, a page already open keeps what it had.
+        settings.IsStatusBarEnabled = _state.Settings.Look.LinkPreview;
         settings.IsSwipeNavigationEnabled = true;
         // Passwords and form entries are saved by the engine, encrypted for this
         // Windows account - never for a private tab.
