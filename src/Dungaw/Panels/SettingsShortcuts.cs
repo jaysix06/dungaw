@@ -47,6 +47,19 @@ public sealed partial class SettingsPanel
         }
         ShowShortcutKeywords();
         ShowConflicts();
+        PeekBox.SelectedIndex = Math.Max(0, Array.IndexOf(PeekChoices, _state.Settings.PeekModifier));
+        PeekGroup.Visibility = Visibility.Visible;
+    }
+
+    /// The values saved for PeekBox's items, in order.
+    static readonly string[] PeekChoices = ["Shift", "Ctrl+Shift", "Off"];
+
+    void OnPeekChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || PeekBox.SelectedIndex < 0) return;
+        _state.Settings.PeekModifier = PeekChoices[PeekBox.SelectedIndex];
+        Changed();
+        ShortcutsChanged?.Invoke();
     }
 
     void SaveShortcut(ShortcutRow row, List<string> keys)
@@ -112,6 +125,10 @@ public sealed partial class SettingsPanel
             header.Visibility = groupShown ? Visibility.Visible : Visibility.Collapsed;
             any |= groupShown;
         }
+        var peekText = $"{PeekCard.Header} {PeekCard.Keywords}".ToLowerInvariant();
+        bool peekShown = words.All(w => peekText.Contains(w, StringComparison.Ordinal));
+        PeekGroup.Visibility = peekShown ? Visibility.Visible : Visibility.Collapsed;
+        any |= peekShown;
         ShortcutNone.Visibility = any ? Visibility.Collapsed : Visibility.Visible;
     }
 }

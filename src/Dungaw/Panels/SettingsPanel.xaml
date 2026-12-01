@@ -443,6 +443,18 @@
                         <TextBlock x:Name="ShortcutConflicts" TextWrapping="Wrap" FontSize="12" Margin="2,4,0,0"
                                    Foreground="{ThemeResource WarningTextBrush}" Visibility="Collapsed" />
                         <StackPanel x:Name="ShortcutRows" Spacing="4" />
+                        <StackPanel x:Name="PeekGroup" Spacing="4">
+                            <TextBlock Text="Mouse" Style="{StaticResource SettingGroupHeader}" />
+                            <local:SettingCard x:Name="PeekCard" Header="Peek at a link" MinHeight="52" Padding="16,8,12,8"
+                                               Keywords="peek preview link click shift ctrl mouse"
+                                               Description="Hold these keys while clicking a link to preview it over the page.">
+                                <ComboBox x:Name="PeekBox" MinWidth="170" SelectionChanged="OnPeekChanged">
+                                    <x:String>Shift+click</x:String>
+                                    <x:String>Ctrl+Shift+click</x:String>
+                                    <x:String>Off</x:String>
+                                </ComboBox>
+                            </local:SettingCard>
+                        </StackPanel>
                         <TextBlock x:Name="ShortcutNone" Style="{StaticResource SectionLead}" Margin="2,12,0,0"
                                    Text="No command matches" Visibility="Collapsed" />
                     </StackPanel>

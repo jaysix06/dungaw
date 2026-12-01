@@ -670,7 +670,7 @@ public sealed class Pages
     WebView2? _peekView;
     Tab? _peekTab;
 
-    /// Shift+click on a link (Settings.PeekModifier): the address to preview.
+    /// Shift+click on a link (or as Settings.PeekModifier says): the address to preview.
     public event Action<Tab, string>? PeekRequested;
 
     /// Shows url in a page view inside host (the peek overlay), with the opener's
@@ -929,11 +929,14 @@ public sealed class Pages
         var peek = _state.Settings.PeekModifier;
         // Alt never reaches pages in WinUI's WebView2 (an earlier build saved it): use Shift.
         if (peek.Contains("Alt", StringComparison.OrdinalIgnoreCase)) peek = "Shift";
-        var peekMods = JsonSerializer.Serialize(new
+        // "Off" (or nothing held) turns peek off: a plain click must stay a plain click.
+        bool peekOff = peek.Equals("Off", StringComparison.OrdinalIgnoreCase)
+            || !(peek.Contains("Ctrl", StringComparison.OrdinalIgnoreCase) || peek.Contains("Shift", StringComparison.OrdinalIgnoreCase));
+        var peekMods = peekOff ? "null" : JsonSerializer.Serialize(new
         {
             c = peek.Contains("Ctrl", StringComparison.OrdinalIgnoreCase),
             s = peek.Contains("Shift", StringComparison.OrdinalIgnoreCase),
-            a = peek.Contains("Alt", StringComparison.OrdinalIgnoreCase),
+            a = false,
         });
         return $$"""
             (() => {
@@ -968,8 +971,7 @@ public sealed class Pages
               }, true);
               // Peek: the chosen modifier + click on a link previews it over the page.
               const peekMods = {{peekMods}};
-              addEventListener('click', e => {
-
+              if (peekMods) addEventListener('click', e => {
                 if (e.button !== 0 || e.ctrlKey !== peekMods.c || e.shiftKey !== peekMods.s || e.altKey !== peekMods.a) return;
                 const a = e.target instanceof Element && e.target.closest('a[href]');
                 if (!a || !/^https?:/i.test(a.href)) return;

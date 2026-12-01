@@ -255,7 +255,8 @@ public sealed class Settings
     /// reloads when chosen. 0 = never.
     public int SleepAfterMinutes { get; set; } = 30;
 
-    /// Held while clicking a link to peek at it: "Shift" or "Ctrl+Shift". (Not Alt: in
+    /// Held while clicking a link to peek at it: "Shift", "Ctrl+Shift" or "Off" (Settings ›
+    /// Shortcuts › Peek at a link). (Not Alt: in
     /// WinUI's WebView2 a click reaches the page without the Alt key.)
     public string PeekModifier { get; set; } = "Shift";
 
