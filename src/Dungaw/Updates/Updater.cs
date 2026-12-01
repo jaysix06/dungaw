@@ -6,9 +6,9 @@ namespace Dungaw.Updates;
 
 public enum UpdateState { NotInstalled, UpToDate, Checking, Downloading, Ready, Failed }
 
-/// Keeps an installed Dungaw current, quietly: once a day it asks GitHub for a
-/// newer release, downloads it in the background, and has it take over the next
-/// time the app starts. Nothing restarts on its own; Settings offers a restart.
+/// Keeps an installed Dungaw current, quietly: each time the app opens, and
+/// once a day while it stays open, it asks GitHub for a newer release, downloads
+/// it in the background, and has it take over the next time the app starts. Nothing restarts on its own; Settings offers a restart.
 ///
 /// The only request it makes is to the project's GitHub Releases. A copy run
 /// from a build folder (not installed) never checks.
@@ -45,12 +45,12 @@ public sealed class Updater
 
         _timer = queue.CreateTimer();
         _timer.Interval = TimeSpan.FromHours(1);
-        _timer.Tick += (_, _) => _ = CheckAsync(manual: false);
+        _timer.Tick += (_, _) => _ = CheckAsync(evenIfRecent: false);
 
         _firstCheck = queue.CreateTimer();
-        _firstCheck.Interval = TimeSpan.FromSeconds(45);
+        _firstCheck.Interval = TimeSpan.FromSeconds(10);
         _firstCheck.IsRepeating = false;
-        _firstCheck.Tick += (_, _) => _ = CheckAsync(manual: false);
+        _firstCheck.Tick += (_, _) => _ = CheckAsync(evenIfRecent: true);
     }
 
     public bool IsInstalled => _manager.IsInstalled;
@@ -69,18 +69,20 @@ public sealed class Updater
             return;
         }
         Set(UpdateState.UpToDate);
-        // A first look shortly after launch (not during it), then hourly to see
-        // whether a day has passed.
+        // A look each time the app opens, a moment after (not while it starts),
+        // then hourly to see whether a day has passed while it stayed open.
         _firstCheck.Start();
         _timer.Start();
     }
 
-    public async Task CheckAsync(bool manual)
+    /// Asks GitHub for a newer version: always when the app has just opened or
+    /// Settings asks, otherwise only once a day has passed since the last look.
+    public async Task CheckAsync(bool evenIfRecent)
     {
         if (!_manager.IsInstalled || State is UpdateState.Checking or UpdateState.Downloading or UpdateState.Ready)
             return;
         var last = _state.Settings.LastUpdateCheck;
-        if (!manual && last is { } t && DateTime.UtcNow - t < CheckEvery) return;
+        if (!evenIfRecent && last is { } t && DateTime.UtcNow - t < CheckEvery) return;
 
         Error = null;
         Set(UpdateState.Checking);

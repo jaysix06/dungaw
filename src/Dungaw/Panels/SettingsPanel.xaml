@@ -470,10 +470,10 @@
                             </StackPanel>
                         </Grid>
                         <TextBlock Style="{StaticResource SectionLead}"
-                                   Text="Once a day Dungaw checks GitHub for a newer version and downloads it quietly. It takes over the next time you open Dungaw; nothing restarts on its own." />
+                                   Text="Each time you open Dungaw, and once a day while it stays open, it checks GitHub for a newer version and downloads it quietly. It takes over the next time you open Dungaw; nothing restarts on its own." />
                         <TextBlock Text="About" Style="{StaticResource SettingGroupHeader}" />
                         <local:SettingCard Glyph="&#xE72E;" Header="What Dungaw sends" Keywords="privacy telemetry network"
-                                           Description="Only what you ask for: the pages you open and their icons, your searches to your search engine, the filter lists and the update check once a day, and extensions you add, from the Chrome Web Store. No account, no telemetry, no server. The engine's own services, such as SmartScreen, follow Windows' settings." />
+                                           Description="Only what you ask for: the pages you open and their icons, your searches to your search engine, the filter lists once a day, the update check when Dungaw opens and once a day, and extensions you add, from the Chrome Web Store. No account, no telemetry, no server. The engine's own services, such as SmartScreen, follow Windows' settings." />
                         <local:SettingCard x:Name="DataFolderCard" Glyph="&#xE8B7;" Header="Your data" Keywords="folder files history settings">
                             <Button Content="Open folder" Click="OnOpenDataFolderClick" />
                         </local:SettingCard>

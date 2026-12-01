@@ -98,7 +98,7 @@ Download `DungawBrowser-win-Setup.exe` from the [latest release](https://github.
 
 The installer isn't code-signed yet, so Windows SmartScreen may say it "protected your PC". Choose **More info**, then **Run anyway**.
 
-**Updates** happen on their own. Once a day Dungaw checks for a newer release, downloads it in the background (usually a small delta), and uses it the next time you open it. A dot on the settings button means one is ready; Settings also has **Restart to update**. Nothing restarts on its own. Each check is written to `updates.log` in the data folder, on your computer only.
+**Updates** happen on their own. Each time you open Dungaw, and once a day while it stays open, it checks for a newer release, downloads it in the background (usually a small delta), and uses it the next time you open it. A dot on the settings button means one is ready; Settings also has **Restart to update**. Nothing restarts on its own. Each check is written to `updates.log` in the data folder, on your computer only.
 
 **Uninstalling** from Windows' Installed apps removes the app and its shortcuts. Your history, tabs and settings in `%LOCALAPPDATA%\Dungaw` stay, in case you reinstall. Delete that folder to remove them too.
 
@@ -129,7 +129,7 @@ powershell -File tools/release.ps1                          # build the installe
 powershell -File tools/release.ps1 -Version 1.2.0 -Publish  # bump, build and publish to GitHub Releases
 ```
 
-`-Publish` uses your `gh` login. It downloads the previous release first so the new one includes a small delta update, then uploads everything in `artifacts/releases` as a published release tagged `v1.2.0`. Installed copies pick it up within a day.
+`-Publish` uses your `gh` login. It downloads the previous release first so the new one includes a small delta update, then uploads everything in `artifacts/releases` as a published release tagged `v1.2.0`. Installed copies pick it up the next time they're opened, or within a day if they stay open.
 
 To try an update before publishing it, build two versions into `artifacts/releases`, then start the installed app with `DUNGAW_UPDATE_SOURCE` set to that folder.
 
@@ -150,7 +150,7 @@ To try an update before publishing it, build two versions into `artifacts/releas
   - `Panels/`: the Ctrl+K switcher, history, bookmarks, downloads, what's hidden, settings and the welcome
   - `Look/`: motion, colours, glass and selection, shared by everything that's drawn
   - `Pages/Scripts/`: what runs inside pages (hiding, reading mode, floating video)
-  - `Updates/Updater.cs`: the daily update check, through Velopack (`Program.cs` hands install and update events to Velopack before anything else starts)
+  - `Updates/Updater.cs`: the update check (at each launch and daily), through Velopack (`Program.cs` hands install and update events to Velopack before anything else starts)
   - `Design.xaml`: every colour as a light/dark pair, the corners, text styles and panel frame, in one place
 
 ## Testing by hand

@@ -1,5 +1,5 @@
 # Builds Dungaw's installer, and with -Publish puts it on GitHub Releases, where
-# installed copies find it within a day.
+# installed copies find it the next time they open.
 #
 #   powershell -File tools/release.ps1                  # build the version in Directory.Build.props
 #   powershell -File tools/release.ps1 -Version 0.2.0   # bump the version, then build
