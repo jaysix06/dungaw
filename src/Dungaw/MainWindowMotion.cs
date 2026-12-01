@@ -135,6 +135,7 @@ public sealed partial class MainWindow
         if (_state.Settings.TabsOnTop) return;
         bool folding = !_state.Settings.SidebarFolded;
         bool away = folding && !LookNow.FoldToIcons;
+        KeyboardOutOfSidebar();
         if (away && Motion.On && Sidebar.Visibility == Visibility.Visible && !_sidebarAtEdge)
             await Motion.SlideOut(Sidebar, -20, 0, 150);
         _foldedBeforeAddress = false;
@@ -145,4 +146,13 @@ public sealed partial class MainWindow
         _ = Motion.SlideIn(Sidebar, folding ? -8 : -16, 280);
     }
 
+    /// The sidebar is about to fold, become a strip or slide away with the keyboard
+    /// on something in it (a click there leaves it on a button): the page in front
+    /// gets it first. Otherwise WinUI hands it to the next control along, the
+    /// address bar, which opens as if clicked.
+    void KeyboardOutOfSidebar()
+    {
+        if (AddressHasKeyboard || FocusedElement() is not DependencyObject focused || !VisualTree.IsInside(focused, Sidebar)) return;
+        if (_tabs.Selected is { Url.Length: > 0 } tab) _pages.Focus(tab);
+    }
 }

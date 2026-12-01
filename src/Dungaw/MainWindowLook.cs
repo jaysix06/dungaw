@@ -325,6 +325,7 @@ public sealed partial class MainWindow
     {
         _sidebarAway?.Cancel();
         if (!_sidebarAtEdge) return;
+        KeyboardOutOfSidebar();
         _sidebarAtEdge = false;
         _sidebarLeaving = false;
         _awayTurn++;
