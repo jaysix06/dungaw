@@ -38,4 +38,12 @@ public static class JsonStore
             JsonSerializer.Serialize(stream, value, Options);
         File.Move(temp, path, overwrite: true);
     }
+
+    /// Any text file, written the same way: whole, or not at all.
+    public static async Task WriteAtomicAsync(string path, string text, CancellationToken cancel = default)
+    {
+        var temp = path + ".tmp";
+        await File.WriteAllTextAsync(temp, text, cancel).ConfigureAwait(false);
+        File.Move(temp, path, overwrite: true);
+    }
 }

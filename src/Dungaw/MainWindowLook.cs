@@ -7,14 +7,14 @@ using Dungaw.Tabs;
 
 namespace Dungaw;
 
-/// How the window looks (Settings › Window), as Search has it: glass or Mica,
+/// How the window looks (Settings › Appearance and after), as Search has it: glass or Mica,
 /// the page as a card or edge to edge, the tab bar's height, roomier tabs, the
 /// navigation buttons, and the folded side coming out at the window's edge.
 public sealed partial class MainWindow
 {
     LookPrefs LookNow => _state.Settings.Look;
 
-    /// The ground under the column and the page (Settings › Window): solid,
+    /// The ground under the column and the page (Settings › Appearance › Window): solid,
     /// Mica, frosted glass or clear glass, the grain on glass, and the space's
     /// colour in it.
     void ApplyBackdrop()
@@ -220,7 +220,7 @@ public sealed partial class MainWindow
 
     // ------------------------------------------------------------ tab rows
 
-    /// Roomier rows and titles in the column (Settings › Window › Roomier tabs);
+    /// Roomier rows and titles in the column (Settings › Tabs and sidebar › Roomier tabs);
     /// as a strip of icons, each row a 44 wide tile like a pinned tab, its icon
     /// in the middle. The row you're on has its title in semibold.
     void StyleTabRow(ListViewBase list, ListViewItem? item)

@@ -32,7 +32,10 @@ if ($Version) {
     if ($group.Version -ne $Version) {
         $group.Version = $Version
         $xml.Save($props)
-        Write-Host "Version is now $Version (Directory.Build.props)."
+        $manifest = Join-Path $root 'src\Dungaw\app.manifest'
+        (Get-Content $manifest -Raw) -replace 'assemblyIdentity version="[\d.]+"', "assemblyIdentity version=`"$Version.0`"" |
+            Set-Content $manifest -NoNewline -Encoding utf8
+        Write-Host "Version is now $Version (Directory.Build.props, app.manifest)."
     }
 } else {
     $Version = $group.Version
@@ -58,7 +61,7 @@ try {
     }
 
     $pack = @('vpk', 'pack', '--runtime', 'win-x64', '--packId', $packId, '--packVersion', $Version, '--packDir', $publishDir,
-        '--mainExe', 'Dungaw.exe', '--packTitle', 'Dungaw', '--packAuthors', 'Dungaw',
+        '--mainExe', 'Dungaw.exe', '--packTitle', 'Dungaw', '--packAuthors', $group.Authors,
         '--icon', (Join-Path $root 'src\Dungaw\Assets\Dungaw.ico'), '-o', $releasesDir)
     if ($Notes) { $pack += @('--releaseNotes', (Resolve-Path $Notes).Path) }
     dotnet @pack

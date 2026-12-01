@@ -35,15 +35,7 @@ public sealed class FilterLists
     {
         _folder = folder;
         Directory.CreateDirectory(folder);
-        _http = http ?? CreateClient();
-    }
-
-    static HttpClient CreateClient()
-    {
-        var client = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-        // A plain name, nothing that identifies the person using it.
-        client.DefaultRequestHeaders.UserAgent.ParseAdd(AppInfo.Name + "/1.0");
-        return client;
+        _http = http ?? AppInfo.CreateHttpClient(TimeSpan.FromSeconds(30));
     }
 
     /// A list added in Settings by its address.
@@ -101,9 +93,7 @@ public sealed class FilterLists
             }).ConfigureAwait(false);
             text = ResolvedMark + "\n" + text;
             var path = PathOf(list);
-            var temp = path + ".tmp";
-            await File.WriteAllTextAsync(temp, text, cancel).ConfigureAwait(false);
-            File.Move(temp, path, overwrite: true);
+            await Store.JsonStore.WriteAtomicAsync(path, text, cancel).ConfigureAwait(false);
             return true;
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException)
@@ -118,7 +108,7 @@ public sealed class FilterLists
     /// dropped by their condition (Environment).
     public static async Task<string> PreprocessAsync(string text, Uri source, Func<Uri, Task<string?>> fetch, int depth = 0)
     {
-        var output = new System.Text.StringBuilder(text.Length);
+        var output = new StringBuilder(text.Length);
         // One entry per open !#if: whether its lines are kept, and whether the block around it is.
         var open = new Stack<(bool Keep, bool Outer)>();
         bool keeping = true;
@@ -128,7 +118,7 @@ public sealed class FilterLists
             if (line.StartsWith("!#if ", StringComparison.Ordinal))
             {
                 bool outer = keeping;
-                open.Push((keeping = outer && Holds(line[5..]), outer));
+                open.Push((keeping = outer && FilterConditions.Holds(line[5..]), outer));
                 continue;
             }
             if (line.StartsWith("!#else", StringComparison.Ordinal) && open.Count > 0)
@@ -158,18 +148,6 @@ public sealed class FilterLists
         return output.ToString();
     }
 
-    /// What uBlock Origin on a Chromium browser says yes to in "!#if": a condition
-    /// of these names, "!", "&&" and "||". Anything else is no.
-    static readonly HashSet<string> Environment = ["env_chromium", "env_edge", "ext_ublock", "cap_user_stylesheet"];
-
-    static bool Holds(string condition) =>
-        condition.Replace("(", "").Replace(")", "").Split("||").Any(any =>
-            any.Split("&&").All(term =>
-            {
-                var t = term.Trim();
-                bool not = t.StartsWith('!');
-                return Environment.Contains(t.TrimStart('!').Trim()) != not;
-            }));
 
     /// Guards against saving an error page in place of a list.
     static bool LooksLikeFilterList(string text)

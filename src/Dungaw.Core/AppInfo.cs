@@ -21,6 +21,18 @@ public static class AppInfo
 
     public static string PathFor(string fileName) => Path.Combine(DataFolder, fileName);
 
+    /// The version, as "1.2.3" (Directory.Build.props).
+    public static string Version { get; } = typeof(AppInfo).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
+
+    /// For the few downloads Dungaw makes itself (filter lists, extensions): it
+    /// names only the app and its version, nothing about the person using it.
+    public static HttpClient CreateHttpClient(TimeSpan timeout)
+    {
+        var client = new HttpClient { Timeout = timeout };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd($"{Name}/{Version}");
+        return client;
+    }
+
     static string CreateDataFolder()
     {
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);

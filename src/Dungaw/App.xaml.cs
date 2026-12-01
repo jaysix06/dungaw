@@ -34,9 +34,13 @@ public partial class App : Application
         }
     }
 
-    /// Kept on this computer only, in the data folder, for whoever is fixing it.
-    /// With DUNGAW_DEBUG set: one line in debug.log in the data folder, for whoever is fixing something.
+    /// For whoever is fixing something: with DUNGAW_DEBUG set, Debug writes a line
+    /// to debug.log in the data folder, on this computer only.
     internal static bool Debugging => Environment.GetEnvironmentVariable("DUNGAW_DEBUG") is { Length: > 0 };
+
+    /// Debugging, and also DUNGAW_DEBUG_{what} set: the noisier logs (PAGES, SW, CONSOLE).
+    internal static bool DebuggingAlso(string what) =>
+        Debugging && Environment.GetEnvironmentVariable("DUNGAW_DEBUG_" + what) is { Length: > 0 };
 
     internal static void Debug(string message)
     {
@@ -45,6 +49,7 @@ public partial class App : Application
         catch (IOException) { }
     }
 
+    /// Kept on this computer only, in the data folder, for whoever is fixing it.
     internal static void WriteCrash(Exception e)
     {
         try { File.AppendAllText(AppInfo.PathFor("crash.log"), $"{DateTime.Now:u}\n{e}\n\n"); }

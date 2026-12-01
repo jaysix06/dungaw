@@ -154,6 +154,14 @@ public sealed partial class MainWindow : Window
         _state.SettingsChanged();
     }
 
+    /// Light or dark, the layout or the ground changed in Settings or the welcome.
+    void ApplyAppearance()
+    {
+        ApplyTheme();
+        ApplyLayout();
+        ApplyBackdrop();
+    }
+
     void UpdateCaptionColors()
     {
         // The same colours as the tabs: text, the soft fill under the pointer, quieter when inactive.
@@ -1685,7 +1693,11 @@ public sealed partial class MainWindow : Window
         if (WebTab() is not { } tab) { ShowNotice("Open a page first, then pick what to hide."); return; }
         _pages.Focus(tab);
         var result = await _pages.TogglePickerAsync(tab);
-        if (result.StartsWith("error", StringComparison.Ordinal)) ShowNotice("Couldn't start picking here (" + result + ").");
+        if (result.StartsWith("error", StringComparison.Ordinal))
+        {
+            App.Debug("picker: " + result);
+            ShowNotice("Picking doesn't work on this page.");
+        }
     }
 
     /// The site's rules changed: rebuild its page script first, then reload, so the
@@ -1701,16 +1713,13 @@ public sealed partial class MainWindow : Window
         var host = Domains.HostOf(tab.PageUrl);
         if (!_state.Hidden.Add(host, selector, DateTime.UtcNow)) return;
         _pages.ApplyHidden(tab);
-        ShowNotice($"Hidden on {HiddenElements.Key(host)}, now and next time. Ctrl+Shift+U to undo.");
+        ShowNotice($"Hidden on {HiddenElements.Key(host)}, now and next time." + (KeyHints.Of("hidden") is { Length: > 0 } key ? $" {key} to undo." : ""));
     }
 
     void OpenHidden()
     {
         if (WebTab() is not { } tab) { ShowNotice("Open a page to see what's hidden on it."); return; }
-        CloseOverlays(keepScrim: true);
-        ShowScrim();
-        HiddenView.Open(_state.Hidden, Domains.HostOf(tab.PageUrl));
-        EnterPanel(HiddenView);
+        ShowPanel(HiddenView, () => HiddenView.Open(_state.Hidden, Domains.HostOf(tab.PageUrl)));
     }
 
     async Task ToggleReader()
@@ -1720,7 +1729,10 @@ public sealed partial class MainWindow : Window
         var result = await _pages.ToggleReaderAsync(tab, _state.Settings.Reader);
         if (result == "none") ShowNotice("There's no article on this page to read.");
         else if (result.StartsWith("error", StringComparison.Ordinal) || result.Length == 0)
-            ShowNotice("Reading mode couldn't start on this page (" + (result.Length == 0 ? "no result" : result) + ").");
+        {
+            App.Debug("reader: " + (result.Length == 0 ? "no result" : result));
+            ShowNotice("Reading mode doesn't work on this page.");
+        }
         _pages.Focus(tab);
     }
 
@@ -1729,7 +1741,7 @@ public sealed partial class MainWindow : Window
         if (WebTab() is not { } tab) return;
         var result = await _pages.TogglePictureInPictureAsync(tab);
         if (result == "none")
-            ShowNotice("No video on this page to float. (A video inside an embedded player can't be floated yet.)");
+            ShowNotice("No video on this page to float. A video in an embedded player can't be floated yet.");
         else if (result.StartsWith("failed", StringComparison.Ordinal))
             ShowNotice("This video can't be floated.");
     }
@@ -1752,7 +1764,7 @@ public sealed partial class MainWindow : Window
     {
         if (WebTab() is not { } tab) return;
         bool added = _state.Bookmarks.Toggle(tab.Url, tab.Title, DateTime.UtcNow);
-        ShowNotice(added ? "Bookmarked. Ctrl+Shift+O lists your bookmarks." : "Bookmark removed.");
+        ShowNotice(added ? "Bookmarked." + (KeyHints.Of("bookmarks") is { Length: > 0 } key ? $" {key} lists your bookmarks." : "") : "Bookmark removed.");
         if (added && StarButton.Visibility == Visibility.Visible) Motion.Pulse(StarButton, 1.3f);
     }
 
@@ -1764,8 +1776,8 @@ public sealed partial class MainWindow : Window
         if (!web) return;
         bool marked = _state.Bookmarks.Find(tab!.Url) is not null;
         StarButton.Content = marked ? "" : ""; // filled : outline star
-        StarButton.Foreground = Look.Palette.Brush(marked ? "ShieldBrush" : "IconBrush", ChromeTheme);
-        ToolTipService.SetToolTip(StarButton, marked ? "Remove bookmark (Ctrl+D)" : "Bookmark this page (Ctrl+D)");
+        StarButton.Foreground = Look.Palette.Brush(marked ? "TextBrush" : "IconBrush", ChromeTheme);
+        ToolTipService.SetToolTip(StarButton, KeyHints.With(marked ? "Remove bookmark" : "Bookmark this page", "bookmark"));
     }
 
     void OnStarClick(object sender, RoutedEventArgs e) => ToggleBookmark();
@@ -1774,18 +1786,12 @@ public sealed partial class MainWindow : Window
 
     void OpenBookmarks()
     {
-        CloseOverlays(keepScrim: true);
-        ShowScrim();
-        BookmarksView.Open(_state.Bookmarks);
-        EnterPanel(BookmarksView);
+        ShowPanel(BookmarksView, () => BookmarksView.Open(_state.Bookmarks));
     }
 
     void OpenDownloads()
     {
-        CloseOverlays(keepScrim: true);
-        ShowScrim();
-        DownloadsView.Open(_pages.Downloads);
-        EnterPanel(DownloadsView);
+        ShowPanel(DownloadsView, () => DownloadsView.Open(_pages.Downloads));
     }
 
     void UpdateDownloadRing()
@@ -1831,12 +1837,7 @@ public sealed partial class MainWindow : Window
         SwitcherPanel.Dismissed += CloseOverlays;
 
         HistoryView.History = _state.History;
-        HistoryView.OpenRequested += url =>
-        {
-            CloseOverlays();
-            var tab = _tabs.Selected is { Url.Length: 0 } empty ? empty : _tabs.Add(new Tab(url));
-            Run(Go(tab, url));
-        };
+        HistoryView.OpenRequested += OpenFromPanel;
         HistoryView.Dismissed += CloseOverlays;
 
         BookmarksView.OpenRequested += OpenFromPanel;
@@ -1855,7 +1856,7 @@ public sealed partial class MainWindow : Window
             DispatcherQueue.TryEnqueue(() => _tabs.Close(tab));
         };
         _pages.Downloads.ActivityChanged += UpdateDownloadRing;
-        _pages.Downloads.Finished += item => ShowNotice($"Downloaded {item.FileName}. Ctrl+J to see downloads.");
+        _pages.Downloads.Finished += item => ShowNotice($"Downloaded {item.FileName}." + (KeyHints.Of("downloads") is { Length: > 0 } key ? $" {key} shows downloads." : ""));
 
         HiddenView.Dismissed += CloseOverlays;
         HiddenView.HideMoreRequested += () => Run(TogglePicker());
@@ -1864,7 +1865,7 @@ public sealed partial class MainWindow : Window
         SettingsView.Initialize(_state, _shield, _pages, _updater);
         SettingsView.RestartToUpdateRequested += RestartToUpdate;
         SettingsView.Dismissed += CloseOverlays;
-        SettingsView.AppearanceChanged += () => { ApplyTheme(); ApplyLayout(); ApplyBackdrop(); };
+        SettingsView.AppearanceChanged += ApplyAppearance;
         SettingsView.GlassChanged += ApplyBackdrop;
         SettingsView.WallChanged += UpdateWall;
         SettingsView.WindowHandle = () => WinRT.Interop.WindowNative.GetWindowHandle(this);
@@ -1872,7 +1873,7 @@ public sealed partial class MainWindow : Window
         SettingsView.WelcomeRequested += OpenWelcome;
 
         WelcomeView.Initialize(_state, _shield);
-        WelcomeView.AppearanceChanged += () => { ApplyTheme(); ApplyLayout(); ApplyBackdrop(); };
+        WelcomeView.AppearanceChanged += ApplyAppearance;
         WelcomeView.GlassChanged += ApplyBackdrop;
         WelcomeView.WallChanged += UpdateWall;
         WelcomeView.AddBitwarden = AddBitwardenAsync;
@@ -1893,26 +1894,26 @@ public sealed partial class MainWindow : Window
 
     void OpenSwitcher()
     {
-        CloseOverlays(keepScrim: true);
-        ShowScrim();
-        SwitcherPanel.Open(_tabs.All.ToList(), _tabs.Selected);
-        EnterPanel(SwitcherPanel);
+        ShowPanel(SwitcherPanel, () => SwitcherPanel.Open(_tabs.All.ToList(), _tabs.Selected));
     }
 
     void OpenHistory()
     {
-        CloseOverlays(keepScrim: true);
-        ShowScrim();
-        HistoryView.Open();
-        EnterPanel(HistoryView);
+        ShowPanel(HistoryView, () => HistoryView.Open());
     }
 
     void OpenSettings()
     {
+        ShowPanel(SettingsView, () => SettingsView.Open());
+    }
+
+    /// A panel over the window, in place of any other: the scrim stays, the panel rises in.
+    void ShowPanel(FrameworkElement panel, Action open)
+    {
         CloseOverlays(keepScrim: true);
         ShowScrim();
-        SettingsView.Open();
-        EnterPanel(SettingsView);
+        open();
+        EnterPanel(panel);
     }
 
     void CloseOverlays() => CloseOverlays(keepScrim: false);

@@ -382,7 +382,7 @@ public sealed partial class WelcomePanel : UserControl
 
     void BuildThemeCards()
     {
-        foreach (var (theme, name) in new[] { (Theme.System, "Same as Windows"), (Theme.Light, "Light"), (Theme.Dark, "Dark") })
+        foreach (var (theme, name) in Themes.All)
         {
             var content = new StackPanel { Spacing = 10, Padding = new Thickness(10, 10, 10, 12) };
             var mini = Look.MiniWindow.ForTheme(theme, 172, 104);
@@ -425,12 +425,9 @@ public sealed partial class WelcomePanel : UserControl
         catch (Exception e) when (e is ArgumentException or System.Runtime.InteropServices.COMException) { }
     }
 
-    static readonly (string Id, string Name)[] Grounds =
-        [("solid", "Solid"), ("mica", "Mica"), ("frosted", "Frosted glass"), ("clear", "Clear glass")];
-
     void BuildGroundCards()
     {
-        foreach (var (id, name) in Grounds)
+        foreach (var (id, name, _) in LookPrefs.Grounds)
         {
             var content = new StackPanel { Spacing = 9, Padding = new Thickness(8, 8, 8, 11) };
             content.Children.Add(new Border
@@ -450,8 +447,7 @@ public sealed partial class WelcomePanel : UserControl
     {
         _grounds.Select(id, true);
         if (LookNow.GroundNow == id) return;
-        LookNow.Ground = id;
-        LookNow.Glass = false;
+        LookNow.PickGround(id);
         Changed();
         GlassChanged?.Invoke();
         ShowGroundParts(true);
@@ -459,13 +455,7 @@ public sealed partial class WelcomePanel : UserControl
 
     async void ShowGroundParts(bool animate)
     {
-        var text = LookNow.GroundNow switch
-        {
-            "solid" => "An opaque colour, the mode's own with a touch of the space's.",
-            "frosted" => "What's behind the window, blurred, as through frosted glass. If Windows' transparency effects are off (Settings › Personalization › Colors) or battery saver is on, Windows shows it as a plain colour.",
-            "clear" => "What's behind the window, as it is, with only the space's colour over it. Transparency sets how much.",
-            _ => "Windows' Mica: a soft tint of your wallpaper. Nothing behind the window shows.",
-        };
+        var text = LookNow.GroundAbout;
         bool glass = LookNow.IsGlass;
         if (!animate)
         {
@@ -514,7 +504,7 @@ public sealed partial class WelcomePanel : UserControl
     {
         var none = new Grid();
         none.Children.Add(new FontIcon { Glyph = "", FontSize = 14, Style = S("MutedIcon") });
-        AddPictureTile(none, "none", "Nothing");
+        AddPictureTile(none, "none", "None");
         foreach (var photo in Sources.Photos)
         {
             var image = new Image
@@ -522,7 +512,7 @@ public sealed partial class WelcomePanel : UserControl
                 Source = new BitmapImage(new Uri($"ms-appx:///Assets/Walls/{photo.Id}.jpg")) { DecodePixelWidth = 180 },
                 Stretch = Stretch.UniformToFill,
             };
-            AddPictureTile(new Border { CornerRadius = new CornerRadius(12), Child = image }, "builtin:" + photo.Id, photo.Name);
+            AddPictureTile(new Border { CornerRadius = new CornerRadius(12), Child = image }, WallPrefs.PhotoSource(photo.Id), photo.Name);
         }
     }
 
@@ -559,7 +549,7 @@ public sealed partial class WelcomePanel : UserControl
 
     /// The tile a saved source belongs to: a built-in photo by its id now, or none.
     static string PictureKey(string source) =>
-        source.StartsWith("builtin:", StringComparison.Ordinal) ? "builtin:" + Sources.PhotoFor(source[8..]).Id
+        WallPrefs.KindOf(source) == WallKind.Photo ? WallPrefs.PhotoSource(Sources.PhotoFor(WallPrefs.ArgumentOf(source)).Id)
         : source.Length == 0 ? "none" : source;
 
     void PickPicture(string source)
@@ -591,10 +581,7 @@ public sealed partial class WelcomePanel : UserControl
         if (animate) Motion.FadeTo(EffectChips, on ? 1 : 0.35f, 300);
         else EffectChips.Opacity = on ? 1 : 0.35;
         EffectHint.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
-        var s = WallNow.Source;
-        PreviewCredit.Text = s.StartsWith("builtin:", StringComparison.Ordinal)
-            ? "Photo: " + Sources.PhotoFor(s[8..]).Credit + ", from Wikimedia Commons"
-            : s.StartsWith("picture:", StringComparison.Ordinal) ? "Your picture" : "";
+        PreviewCredit.Text = WallNow.Photo?.CreditLine ?? (WallNow.Kind == WallKind.Picture ? "Your picture" : "");
     }
 
     /// The big preview, drawn at its real pixel size as the blank tab will be, and
@@ -675,13 +662,13 @@ public sealed partial class WelcomePanel : UserControl
 
     static readonly Dictionary<string, string> EngineNotes = new()
     {
-        ["duckduckgo"] = "Private. Doesn't track your searches.",
-        ["google"] = "The largest index of the web.",
+        ["duckduckgo"] = "Says it doesn't keep or track your searches.",
+        ["google"] = "Google's own search.",
         ["bing"] = "Microsoft's search.",
-        ["startpage"] = "Google's results, without the tracking.",
-        ["brave"] = "Its own index. No tracking.",
-        ["ecosia"] = "Its ad income plants trees.",
-        ["kagi"] = "Paid. No ads, no tracking.",
+        ["startpage"] = "Google's results, through Startpage.",
+        ["brave"] = "Brave's own index.",
+        ["ecosia"] = "Bing's results, with Ecosia's ads.",
+        ["kagi"] = "Paid, with no ads.",
     };
 
     static ImageSource? EngineIcon(string id) =>
@@ -787,7 +774,7 @@ public sealed partial class WelcomePanel : UserControl
         bool has;
         try { has = await HasBitwarden(); }
         catch (Exception) { return; }
-        if (has && !_bitwardenAdded) ShowBitwardenAdded(animate: true, "Already added. It's in the sidebar, beside the puzzle button.");
+        if (has && !_bitwardenAdded) ShowBitwardenAdded(animate: true, "Already added. Its button is at the foot of the sidebar.");
     }
 
     async void OnAddBitwardenClick(object sender, RoutedEventArgs e)
@@ -803,7 +790,7 @@ public sealed partial class WelcomePanel : UserControl
         try
         {
             await AddBitwarden();
-            ShowBitwardenAdded(animate: true, "Added and pinned to the sidebar. Sign in from its button there.");
+            ShowBitwardenAdded(animate: true, "Added. Sign in from its button at the foot of the sidebar.");
         }
         catch (Exception ex)
         {
@@ -813,7 +800,9 @@ public sealed partial class WelcomePanel : UserControl
             Motion.Animate(AddBitwardenButton, "Width", 172, 380, ease: Motion.Springy());
             _ = Motion.FadeIn(BitwardenLabel, 220, 160);
             Motion.Shake(AddBitwardenButton);
-            ShowBitwardenStatus("Couldn't add it: " + ex.Message + " You can add it later from the puzzle button.");
+            App.Debug("bitwarden: " + ex.Message);
+            var why = ex is Extensions.CrxException ? ex.Message + " " : "";
+            ShowBitwardenStatus($"Couldn't add it. {why}You can add it later from Extensions in the ⋮ menu.");
         }
         _bitwardenBusy = false;
     }
@@ -858,9 +847,9 @@ public sealed partial class WelcomePanel : UserControl
     {
         var levels = new (BlockerLevel Level, string Name, string Text)[]
         {
-            (BlockerLevel.Off, "Off", "Pages as their sites send them. Nothing is blocked."),
-            (BlockerLevel.Standard, "Standard", "Ads and trackers, with the lists uBlock Origin uses. Pages look as they should."),
-            (BlockerLevel.Strict, "Strict", "Also cookie banners, newsletter pop-ups and other annoyances. Now and then a page may need the shield."),
+            (BlockerLevel.Off, "Off", "Nothing is blocked."),
+            (BlockerLevel.Standard, "Standard", "Ads and trackers, with the lists uBlock Origin uses."),
+            (BlockerLevel.Strict, "Strict", "Also cookie banners, newsletter pop-ups and other annoyances. Now and then a site may need the blocker off."),
         };
         int column = 0;
         foreach (var (level, name, text) in levels)
@@ -967,12 +956,12 @@ public sealed partial class WelcomePanel : UserControl
     {
         Recap.Children.Clear();
         var s = _state.Settings;
-        var theme = s.Theme switch { Theme.Light => "Light", Theme.Dark => "Dark", _ => "Light or dark with Windows" };
+        var theme = Themes.All.First(t => t.Theme == s.Theme).Name;
         var ground = LookNow.GroundNow switch { "solid" => "a solid window", "frosted" => "frosted glass", "clear" => "clear glass", _ => "Mica" };
         RecapLine("", $"{theme}, on {ground}");
         RecapLine("", WallRecap());
         RecapLine("", $"Searching with {Omnibox.EngineById(s.SearchEngine).Name}");
-        RecapLine("", _bitwardenAdded ? "Bitwarden, pinned to the sidebar" : "No password manager yet");
+        RecapLine("", _bitwardenAdded ? "Bitwarden, at the foot of the sidebar" : "No password manager yet");
         RecapLine("", BlockerLevels.LevelOf(s.BlockerOn, s.EnabledLists) switch
         {
             BlockerLevel.Off => "The blocker is off",
@@ -983,14 +972,17 @@ public sealed partial class WelcomePanel : UserControl
 
     string WallRecap()
     {
-        var s = WallNow.Source;
-        if (!WallNow.IsOn) return "A plain blank tab";
-        var picture = s.StartsWith("builtin:", StringComparison.Ordinal) ? Sources.PhotoFor(s[8..]).Name
-            : s.StartsWith("picture:", StringComparison.Ordinal) ? "Your picture"
-            : s.StartsWith("gradient:", StringComparison.Ordinal) ? "A gradient" : "A colour";
-        if (WallNow.Effect == Effect.None) return $"{picture} behind new tabs";
+        if (!WallNow.IsOn) return "Nothing behind a blank tab";
+        var picture = WallNow.Kind switch
+        {
+            WallKind.Photo => WallNow.Photo!.Name,
+            WallKind.Picture => "Your picture",
+            WallKind.Gradient => "A gradient",
+            _ => "A colour",
+        };
+        if (WallNow.Effect == Effect.None) return $"{picture} behind a blank tab";
         var effect = Effects.All.First(e => e.Effect == WallNow.Effect).Name.ToLowerInvariant();
-        return $"{picture}, {effect}, behind new tabs";
+        return $"{picture}, {effect}, behind a blank tab";
     }
 
     void RecapLine(string glyph, string text)

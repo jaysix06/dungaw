@@ -5,7 +5,11 @@ namespace Dungaw.Wall;
 /// and gradients, drawn at any size.
 public static class Sources
 {
-    public sealed record Photo(string Id, string Name, string Credit);
+    public sealed record Photo(string Id, string Name, string Credit)
+    {
+        /// The photographer and licence, as each photo's licence asks to be shown.
+        public string CreditLine => $"Photo: {Credit}, from Wikimedia Commons";
+    }
 
     public static readonly IReadOnlyList<Photo> Photos =
     [

@@ -28,5 +28,6 @@ public static class BlockerLevels
         return StrictExtras.All(enabled.Contains) ? BlockerLevel.Strict : BlockerLevel.Standard;
     }
 
-    static IEnumerable<string> Defaults() => FilterLists.Known.Where(l => l.OnByDefault).Select(l => l.Id);
+    /// The lists that are on unless chosen otherwise (Standard).
+    public static IEnumerable<string> Defaults() => FilterLists.Known.Where(l => l.OnByDefault).Select(l => l.Id);
 }

@@ -14,7 +14,7 @@ public static class CommandTable
 {
     public static readonly IReadOnlyList<CommandInfo> All =
     [
-        new("address", "Go to the address field", ["Ctrl+L"]),
+        new("address", "Go to the address bar", ["Ctrl+L"]),
         new("switcher", "Switch to a tab", ["Ctrl+K"]),
         new("newtab", "New tab", ["Ctrl+T"]),
         new("private", "New private tab", ["Ctrl+Shift+N"]),

@@ -28,8 +28,8 @@ public sealed partial class SettingsPanel
 
     static readonly SourceChoice[] SourceChoices =
     [
-        new("none", "Nothing (plain)"),
-        .. Sources.Photos.Select(b => new SourceChoice("builtin:" + b.Id, b.Name)),
+        new("none", "None"),
+        .. Sources.Photos.Select(b => new SourceChoice(WallPrefs.PhotoSource(b.Id), b.Name)),
         new("color", "A colour"),
         new("gradient", "A gradient"),
         new("picture", "Your picture"),
@@ -52,9 +52,7 @@ public sealed partial class SettingsPanel
         _wallLoading = true;
         WallSourceBox.ItemsSource = SourceChoices;
         WallEffects.ItemsSource = _wallChoices;
-        var kind = Wall.Source.StartsWith("builtin:", StringComparison.Ordinal)
-            ? "builtin:" + Sources.PhotoFor(Wall.Source[8..]).Id
-            : Wall.Source.Split(':')[0];
+        var kind = Wall.Photo is { } photo ? WallPrefs.PhotoSource(photo.Id) : Wall.Source.Split(':')[0];
         WallSourceBox.SelectedItem = SourceChoices.FirstOrDefault(c => c.Id == kind) ?? SourceChoices[0];
         WallEffects.SelectedItem = _wallChoices.FirstOrDefault(c => c.Effect == Wall.Effect);
         WallSizeSlider.Value = Wall.Size;
@@ -72,11 +70,10 @@ public sealed partial class SettingsPanel
         WallStylePanel.Visibility = Wall.IsOn ? Visibility.Visible : Visibility.Collapsed;
         WallPictureRow.Visibility = kind == "picture" ? Visibility.Visible : Visibility.Collapsed;
         // The photographer, as each photo's licence asks.
-        WallCreditText.Visibility = kind.StartsWith("builtin:", StringComparison.Ordinal) ? Visibility.Visible : Visibility.Collapsed;
-        if (kind.StartsWith("builtin:", StringComparison.Ordinal))
-            WallCreditText.Text = "Photo: " + Sources.PhotoFor(kind[8..]).Credit + ", from Wikimedia Commons";
-        WallPictureText.Text = Wall.Source.StartsWith("picture:", StringComparison.Ordinal)
-            ? Path.GetFileName(Wall.Source[8..]) : "None chosen yet";
+        bool photo = WallPrefs.KindOf(kind) == WallKind.Photo;
+        WallCreditText.Visibility = photo ? Visibility.Visible : Visibility.Collapsed;
+        if (photo) WallCreditText.Text = Sources.PhotoFor(WallPrefs.ArgumentOf(kind)).CreditLine;
+        WallPictureText.Text = Wall.Kind == WallKind.Picture ? Path.GetFileName(WallPrefs.ArgumentOf(Wall.Source)) : "None chosen yet";
         WallSwatches.Children.Clear();
         WallSwatches.Visibility = kind is "color" or "gradient" ? Visibility.Visible : Visibility.Collapsed;
         if (kind == "color")

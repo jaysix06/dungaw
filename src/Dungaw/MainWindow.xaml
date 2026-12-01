@@ -236,13 +236,13 @@
                                                    Foreground="{ThemeResource MutedTextBrush}" />
                                         <ToggleSwitch x:Name="KeepAwakeToggle" Header="Keep this site awake"
                                                       Toggled="OnKeepAwakeToggled"
-                                                      ToolTipService.ToolTip="Its tabs never sleep, at the cost of memory" />
+                                                      ToolTipService.ToolTip="Its tabs never sleep, at the cost of memory." />
                                         <ToggleSwitch x:Name="PopupsToggle" Header="Let it open pop-ups"
                                                       Toggled="OnPopupsToggled" />
                                         <TextBlock Text="Permissions" Style="{StaticResource SettingGroupHeader}" Margin="0,4,0,0" />
                                         <StackPanel x:Name="PermissionsPanel" Spacing="4" />
                                         <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource MutedTextBrush}"
-                                                   Text="Zoom with Ctrl + and Ctrl −; the size is remembered for the site." />
+                                                   Text="Zoom with Ctrl+Plus and Ctrl+Minus; Ctrl+0 sets it back." />
                                         <Button Content="Clear this site's cookies and data"
                                                 Click="OnClearSiteClick" HorizontalAlignment="Stretch" />
                                     </StackPanel>

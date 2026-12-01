@@ -12,13 +12,14 @@ public sealed record ExtensionInfo(string Id, string Name, string Version, bool 
 public sealed class ExtensionManager(Pages pages, AppState state)
 {
     static readonly string Root = Directory.CreateDirectory(AppInfo.PathFor("Extensions")).FullName;
-    static readonly HttpClient Http = CreateClient();
+    static readonly HttpClient Http = AppInfo.CreateHttpClient(TimeSpan.FromMinutes(3));
 
-    static HttpClient CreateClient()
+    /// What went wrong, for the person who tried: the package's own reason, or a plain sentence.
+    public static string Explain(Exception ex)
     {
-        var client = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd(AppInfo.Name + "/1.0");
-        return client;
+        if (ex is CrxException) return ex.Message;
+        App.Debug("extensions: " + ex.Message);
+        return "That didn't work. Try again in a moment.";
     }
 
     /// Adds Dungaw's compatibility script to the extensions added from the store

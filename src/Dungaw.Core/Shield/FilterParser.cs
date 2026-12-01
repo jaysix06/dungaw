@@ -40,7 +40,7 @@ public static class FilterParser
                 var directive = line.ToString();
                 if (directive.StartsWith("!#if ", StringComparison.Ordinal))
                 {
-                    conditions.Push(Preprocessor.Evaluate(directive[5..]));
+                    conditions.Push(FilterConditions.Holds(directive[5..]));
                     active = !conditions.Contains(false);
                 }
                 else if (directive.StartsWith("!#else", StringComparison.Ordinal) && conditions.Count > 0)
@@ -315,75 +315,5 @@ public static class FilterParser
         include = inc?.ToArray();
         exclude = exc?.ToArray();
         return true;
-    }
-
-    // ---------------------------------------------------------------- !#if
-
-    /// Evaluates uBlock's !#if conditions as uBlock on a Chromium browser would,
-    /// so lists give us their Chromium flavour.
-    static class Preprocessor
-    {
-        static readonly HashSet<string> TrueTokens = new(StringComparer.Ordinal)
-        {
-            "env_chromium", "ext_ublock", "cap_user_stylesheet",
-        };
-
-        public static bool Evaluate(string expression)
-        {
-            int pos = 0;
-            var tokens = Tokenize(expression);
-            try { return Or(tokens, ref pos); }
-            catch (InvalidOperationException) { return false; }
-        }
-
-        static List<string> Tokenize(string s)
-        {
-            var tokens = new List<string>();
-            int i = 0;
-            while (i < s.Length)
-            {
-                char c = s[i];
-                if (char.IsWhiteSpace(c)) { i++; continue; }
-                if (c is '(' or ')' or '!') { tokens.Add(c.ToString()); i++; continue; }
-                if (i + 1 < s.Length && (s.AsSpan(i, 2) is "&&" || s.AsSpan(i, 2) is "||"))
-                {
-                    tokens.Add(s.Substring(i, 2)); i += 2; continue;
-                }
-                int start = i;
-                while (i < s.Length && (char.IsLetterOrDigit(s[i]) || s[i] == '_')) i++;
-                if (i == start) throw new InvalidOperationException();
-                tokens.Add(s[start..i]);
-            }
-            return tokens;
-        }
-
-        static bool Or(List<string> t, ref int p)
-        {
-            bool value = And(t, ref p);
-            while (p < t.Count && t[p] == "||") { p++; value |= And(t, ref p); }
-            return value;
-        }
-
-        static bool And(List<string> t, ref int p)
-        {
-            bool value = Unary(t, ref p);
-            while (p < t.Count && t[p] == "&&") { p++; value &= Unary(t, ref p); }
-            return value;
-        }
-
-        static bool Unary(List<string> t, ref int p)
-        {
-            if (p >= t.Count) throw new InvalidOperationException();
-            var token = t[p++];
-            if (token == "!") return !Unary(t, ref p);
-            if (token == "(")
-            {
-                bool value = Or(t, ref p);
-                if (p >= t.Count || t[p] != ")") throw new InvalidOperationException();
-                p++;
-                return value;
-            }
-            return TrueTokens.Contains(token);
-        }
     }
 }

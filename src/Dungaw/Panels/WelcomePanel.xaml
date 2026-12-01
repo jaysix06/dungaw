@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The welcome, on the first launch: a card over the window, as Arc has it, that
+<!-- The welcome, on the first launch: a card over the window that
      sets up the look, the blank tab, search, Bitwarden and the blocker. Every
      choice applies at once, so the window behind changes as you pick. -->
 <UserControl
@@ -240,16 +240,16 @@
                         <StackPanel x:Name="LookItems">
                             <StackPanel>
                                 <TextBlock Text="APPEARANCE" Style="{StaticResource Eyebrow}" />
-                                <TextBlock Text="Make it yours" Style="{StaticResource Heading}" />
+                                <TextBlock Text="Theme" Style="{StaticResource Heading}" />
                                 <TextBlock Style="{StaticResource Lead}"
-                                           Text="Dungaw changes behind this card as you choose, so what you see is what you get." />
+                                           Text="Dungaw changes behind this card as you choose." />
                             </StackPanel>
                             <StackPanel>
                                 <TextBlock Text="Light and dark" Style="{StaticResource Label}" />
                                 <StackPanel x:Name="ThemeCards" Orientation="Horizontal" Spacing="14" />
                             </StackPanel>
                             <StackPanel>
-                                <TextBlock Text="What the window sits on" Style="{StaticResource Label}" />
+                                <TextBlock Text="Window" Style="{StaticResource Label}" />
                                 <StackPanel x:Name="GroundCards" Orientation="Horizontal" Spacing="12" />
                                 <TextBlock x:Name="GroundHint" Style="{StaticResource CardNote}" Margin="0,12,0,0" MaxWidth="660"
                                            HorizontalAlignment="Left" />
@@ -267,14 +267,14 @@
                         </StackPanel>
                     </ScrollViewer>
 
-                    <!-- 3. New tab -->
+                    <!-- 3. Blank tab -->
                     <ScrollViewer x:Name="WallScreen" Visibility="Collapsed" Padding="56,44,56,100">
                         <StackPanel x:Name="WallItems">
                             <StackPanel>
-                                <TextBlock Text="NEW TAB" Style="{StaticResource Eyebrow}" />
-                                <TextBlock Text="Something to look at" Style="{StaticResource Heading}" />
+                                <TextBlock Text="WALL" Style="{StaticResource Eyebrow}" />
+                                <TextBlock Text="Blank tab" Style="{StaticResource Heading}" />
                                 <TextBlock Style="{StaticResource Lead}"
-                                           Text="A picture behind every blank tab, drawn in a style you like. It's drawn once at your screen's size, so it costs nothing while you browse." />
+                                           Text="A picture behind every blank tab, in a style you choose. It's drawn once at your screen's size, so it costs nothing while you browse." />
                             </StackPanel>
                             <Grid ColumnSpacing="32" Margin="0,24,0,0">
                                 <Grid.ColumnDefinitions>
@@ -339,11 +339,11 @@
                         <StackPanel x:Name="SearchItems">
                             <StackPanel>
                                 <TextBlock Text="SEARCH" Style="{StaticResource Eyebrow}" />
-                                <TextBlock Text="Where your searches go" Style="{StaticResource Heading}" />
+                                <TextBlock Text="Search engine" Style="{StaticResource Heading}" />
                                 <TextBlock Style="{StaticResource Lead}"
-                                           Text="Type words in the address field and Dungaw sends them to the engine you pick, and nowhere else. Suggestions come from your own history only." />
+                                           Text="Words typed in the address bar go to the engine you pick, and nowhere else. Suggestions come from your own history." />
                             </StackPanel>
-                            <!-- The address field, typing. -->
+                            <!-- The address bar, typing. -->
                             <Grid Height="50" CornerRadius="25" Margin="0,26,0,0" MaxWidth="640"
                                   HorizontalAlignment="Left" Width="640" Background="{ThemeResource FieldFocusedBrush}"
                                   BorderBrush="{ThemeResource PanelBorderBrush}" BorderThickness="1" Padding="18,0,20,0">
@@ -374,9 +374,9 @@
                         <StackPanel x:Name="PasswordItems">
                             <StackPanel>
                                 <TextBlock Text="PASSWORDS" Style="{StaticResource Eyebrow}" />
-                                <TextBlock Text="Bring your passwords" Style="{StaticResource Heading}" />
+                                <TextBlock Text="Password manager" Style="{StaticResource Heading}" />
                                 <TextBlock Style="{StaticResource Lead}"
-                                           Text="Dungaw works with Bitwarden, the open-source password manager: it fills passwords and passkeys from a button in the sidebar." />
+                                           Text="Dungaw works with Bitwarden. It fills passwords from its button in the sidebar; passkeys come through Windows." />
                             </StackPanel>
                             <Border Style="{StaticResource CardSurface}" CornerRadius="18" Padding="28"
                                     Margin="0,28,0,0" MaxWidth="620" HorizontalAlignment="Left">
@@ -392,7 +392,7 @@
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
                                             <TextBlock Text="Bitwarden" FontSize="19" FontWeight="SemiBold" Foreground="{ThemeResource TextBrush}" />
                                             <TextBlock Style="{StaticResource CardNote}" FontSize="13" LineHeight="19"
-                                                       Text="Free, open source and end-to-end encrypted. Dungaw downloads it from the Chrome Web Store and checks its signature before anything is unpacked." />
+                                                       Text="An open-source password manager. Dungaw downloads it from the Chrome Web Store and checks its signature before anything is unpacked." />
                                         </StackPanel>
                                     </Grid>
                                     <StackPanel Orientation="Horizontal" Spacing="10">
@@ -417,7 +417,7 @@
                             </Border>
                             <StackPanel Spacing="10" Margin="0,22,0,0" MaxWidth="620" HorizontalAlignment="Left">
                                 <TextBlock Style="{StaticResource CardNote}"
-                                           Text="Bitwarden is the only password manager tested with Dungaw so far. Others from the Chrome Web Store may work too: add them later from the puzzle button at the foot of the sidebar." />
+                                           Text="Bitwarden is the only password manager tested with Dungaw so far. Others from the Chrome Web Store may work too: add them later from Extensions in the ⋮ menu." />
                                 <TextBlock Style="{StaticResource CardNote}"
                                            Text="For passkeys, set Bitwarden as a passkey provider in its Windows app (Settings › Passkey provider). Windows then offers your passkeys when a site asks." />
                             </StackPanel>
@@ -429,9 +429,9 @@
                         <StackPanel x:Name="BlockerItems">
                             <StackPanel>
                                 <TextBlock Text="ADS AND TRACKERS" Style="{StaticResource Eyebrow}" />
-                                <TextBlock Text="Block what gets in the way" Style="{StaticResource Heading}" />
+                                <TextBlock Text="Blocker" Style="{StaticResource Heading}" />
                                 <TextBlock Style="{StaticResource Lead}"
-                                           Text="Dungaw blocks with uBlock Origin's filter lists, inside the engine, before a request is ever sent. The lists come from their authors once a day." />
+                                           Text="Dungaw blocks with uBlock Origin's filter lists, inside the engine, before a request is sent. The lists come from their authors once a day." />
                             </StackPanel>
                             <Grid x:Name="BlockerCards" ColumnSpacing="14" Margin="0,28,0,0" HorizontalAlignment="Left" />
                             <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,22,0,0">
@@ -439,7 +439,7 @@
                                 <TextBlock x:Name="RulesCount" FontSize="13" Foreground="{ThemeResource TextBrush}" VerticalAlignment="Center" />
                             </StackPanel>
                             <TextBlock Style="{StaticResource CardNote}" Margin="0,8,0,0"
-                                       Text="The shield in the address field turns blocking off for one site, if a page needs it." />
+                                       Text="The shield in the address bar turns the blocker off for one site, if a page needs it." />
                         </StackPanel>
                     </ScrollViewer>
 
@@ -453,10 +453,10 @@
                                       HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,4,0,0"
                                       StrokeDashArray="9" StrokeDashOffset="9" />
                             </Grid>
-                            <TextBlock Text="You're all set" Style="{StaticResource Heading}" FontSize="34"
+                            <TextBlock Text="All set" Style="{StaticResource Heading}" FontSize="34"
                                        HorizontalAlignment="Center" Margin="0,22,0,0" />
                             <TextBlock Style="{StaticResource Lead}" HorizontalAlignment="Center" TextAlignment="Center"
-                                       Text="All of it can be changed later in Settings (Ctrl+,)." />
+                                       Text="All of it can be changed later in Settings." />
                             <StackPanel x:Name="Recap" Spacing="10" Margin="0,26,0,0" HorizontalAlignment="Center" />
                             <Button x:Name="StartButton" Content="Start browsing" Style="{StaticResource PillAccentButton}"
                                     Height="50" CornerRadius="25" Padding="34,0" FontSize="15" Margin="0,32,0,0"

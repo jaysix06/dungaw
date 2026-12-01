@@ -47,7 +47,7 @@ public sealed partial class SettingsPanel : UserControl
         ShowUpdate();
         AboutName.Text = AppInfo.Name;
         VersionText.Text = $"{AppInfo.Name} {_updater.CurrentVersion}";
-        DataFolderCard.Description = "History, tabs and settings are small files in " + AppInfo.DataFolder + ".";
+        DataFolderCard.Description = "Everything Dungaw keeps (tabs, history, bookmarks, settings, cookies, saved passwords and extensions) is in " + AppInfo.DataFolder + ".";
     }
 
     void ShowUpdate()
@@ -61,9 +61,9 @@ public sealed partial class SettingsPanel : UserControl
             Updates.UpdateState.Downloading => $"Downloading the new version… {u.Progress}%",
             Updates.UpdateState.Ready =>
                 $"Version {u.ReadyVersion} is ready. It takes over the next time you open {AppInfo.Name}, or restart now.",
-            Updates.UpdateState.Failed => $"Version {u.CurrentVersion}. Couldn't check for updates ({u.Error}); it will try again later.",
+            Updates.UpdateState.Failed => $"Version {u.CurrentVersion}. Couldn't check for updates; it will try again later.",
             _ => _state.Settings.LastUpdateCheck is { } t
-                ? $"Version {u.CurrentVersion}, the newest. Checked {Ago(t)}."
+                ? $"Version {u.CurrentVersion}, the newest. Checked {Words.Ago(t, DateTime.UtcNow)}."
                 : $"Version {u.CurrentVersion}.",
         };
         CheckUpdatesButton.Visibility = u.IsInstalled && u.State != Updates.UpdateState.Ready
@@ -86,6 +86,7 @@ public sealed partial class SettingsPanel : UserControl
     {
         _loading = true;
         var s = _state.Settings;
+        ShowKeyHints();
         EngineBox.SelectedItem = Omnibox.EngineById(s.SearchEngine);
         ThemeChoice.SelectedIndex = (int)s.Theme;
         TabsOnTopToggle.IsOn = s.TabsOnTop;
@@ -108,6 +109,16 @@ public sealed partial class SettingsPanel : UserControl
         SectionList.SelectedItem = section;
         ShowSection(_section, force: true);
         DispatcherQueue.TryEnqueue(() => section.Focus(FocusState.Programmatic));
+    }
+
+    /// Descriptions that name a key, with the keys in effect.
+    void ShowKeyHints()
+    {
+        static string Sentence(string key, string text) => key.Length > 0 ? string.Format(text, key) : "";
+        TabsOnTopCard.Description = "Instead of in the sidebar." + Sentence(KeyHints.Of("layout"), " {0} switches between the two.");
+        SidebarEdgeCard.Description = "With the sidebar folded away" + Sentence(KeyHints.Of("fold"), " ({0})") +
+            ", it comes back when the pointer reaches the window's left edge.";
+        FoldIconsCard.Description = "Folding leaves a strip of icons instead of hiding the sidebar.";
     }
 
     void Changed()
@@ -150,10 +161,10 @@ public sealed partial class SettingsPanel : UserControl
         new("General", "General", "Searching, and how tabs rest."),
         new("Appearance", "Appearance", "Light or dark, and what the window sits on."),
         new("Tabs", "Tabs and sidebar", "How tabs and the sidebar look and fold away."),
-        new("Address", "Address bar", "The address field and the buttons beside it."),
+        new("Address", "Address bar", "The address bar and the buttons beside it."),
         new("Page", "Page", "How pages sit in the window."),
         new("Bookmarks", "Bookmarks bar", "A row of bookmarks above the page."),
-        new("Wall", "Blank tab", "What a new, empty tab shows."),
+        new("Wall", "Blank tab", "The wall a blank tab shows."),
         new("Privacy", "Privacy and blocking", "Ads and trackers, and what sites keep."),
         new("Shortcuts", "Shortcuts", "Keys for every command."),
         new("About", "About and updates", "Version, updates and what Dungaw sends."),
@@ -296,7 +307,7 @@ public sealed partial class SettingsPanel : UserControl
 
     void BuildThemeChoices()
     {
-        foreach (var (theme, name) in new[] { (Theme.System, "Same as Windows"), (Theme.Light, "Light"), (Theme.Dark, "Dark") })
+        foreach (var (theme, name) in Themes.All)
         {
             var content = new StackPanel { Spacing = 6, Padding = new Thickness(4) };
             content.Children.Add(MiniWindow.ForTheme(theme, 150, 94));
@@ -304,6 +315,19 @@ public sealed partial class SettingsPanel : UserControl
             var item = new GridViewItem { Content = content, Tag = theme };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, name);
             ThemeChoice.Items.Add(item);
+        }
+        foreach (var (id, name, _) in LookPrefs.Grounds)
+        {
+            var content = new StackPanel { Spacing = 6, Padding = new Thickness(4) };
+            content.Children.Add(new Image
+            {
+                Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri($"ms-appx:///Assets/Look/ground-{id}.png")),
+                Width = 150, Height = 94,
+            });
+            content.Children.Add(new TextBlock { Text = name, FontSize = 13, HorizontalAlignment = HorizontalAlignment.Center });
+            var item = new GridViewItem { Content = content, Tag = id };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, name);
+            GroundChoice.Items.Add(item);
         }
     }
 
@@ -353,8 +377,7 @@ public sealed partial class SettingsPanel : UserControl
     void OnGroundChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_loading || GroundChoice.SelectedItem is not GridViewItem { Tag: string ground }) return;
-        _state.Settings.Look.Ground = ground;
-        _state.Settings.Look.Glass = false;
+        _state.Settings.Look.PickGround(ground);
         ShowGroundParts(animate: true);
         Changed();
         GlassChanged?.Invoke();
@@ -364,13 +387,7 @@ public sealed partial class SettingsPanel : UserControl
     {
         var look = _state.Settings.Look;
         Reveal(GlassOptions, look.IsGlass, animate);
-        GroundText.Text = look.GroundNow switch
-        {
-            "solid" => "An opaque colour, the mode's own with a touch of the space's.",
-            "frosted" => "What is behind the window, blurred, as through frosted glass. If Windows' transparency effects are off (Settings › Personalization › Colors) or battery saver is on, Windows shows it as a plain colour.",
-            "clear" => "What is behind the window, as it is, with only the space's colour over it. Transparency sets how much.",
-            _ => "Windows' Mica: a soft tint of your wallpaper. Nothing behind the window shows.",
-        };
+        GroundText.Text = look.GroundAbout;
     }
 
     void OnGlassSliderChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
@@ -458,7 +475,7 @@ public sealed partial class SettingsPanel : UserControl
         {
             Glyph = removable ? "" : "",
             Header = list.Name,
-            Description = updated is { } u ? "Updated " + Ago(u) : "Not downloaded yet",
+            Description = updated is { } u ? "Updated " + Words.Ago(u, DateTime.UtcNow) : "Not downloaded yet",
             Keywords = "filter list blocker",
             MinHeight = 56,
         };
@@ -481,19 +498,10 @@ public sealed partial class SettingsPanel : UserControl
         return card;
     }
 
-    static string Ago(DateTime utc)
-    {
-        var span = DateTime.UtcNow - utc;
-        if (span.TotalMinutes < 2) return "just now";
-        if (span.TotalHours < 1) return $"{(int)span.TotalMinutes} minutes ago";
-        if (span.TotalDays < 1) return $"{(int)span.TotalHours} hour{((int)span.TotalHours == 1 ? "" : "s")} ago";
-        return $"{(int)span.TotalDays} day{((int)span.TotalDays == 1 ? "" : "s")} ago";
-    }
 
     void SetListEnabled(FilterListInfo list, bool on)
     {
-        var ids = _state.Settings.EnabledLists
-            ?? FilterLists.Known.Where(l => l.OnByDefault).Select(l => l.Id).ToList();
+        var ids = _state.Settings.EnabledLists ?? BlockerLevels.Defaults().ToList();
         ids.Remove(list.Id);
         if (on) ids.Add(list.Id);
         _state.Settings.EnabledLists = ids;
@@ -523,7 +531,7 @@ public sealed partial class SettingsPanel : UserControl
         var url = CustomListBox.Text.Trim();
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
         {
-            AddListCard.Description = "A list's address starts with https://";
+            AddListCard.Description = "Use the list's https:// address.";
             AddListCard.SetWarning(true);
             Motion.Shake(CustomListBox);
             return;
@@ -544,7 +552,7 @@ public sealed partial class SettingsPanel : UserControl
         UpdateListsCard.Description = "Downloading…";
         await _shield.RefreshAsync(force: true);
         UpdateListsButton.IsEnabled = true;
-        UpdateListsCard.Description = "Updated just now. They refresh once a day on their own.";
+        UpdateListsCard.Description = "Updated just now. They also update once a day on their own.";
         ShowLists();
         ShowRules();
     }
@@ -566,7 +574,7 @@ public sealed partial class SettingsPanel : UserControl
         {
             OffSitesPanel.Children.Add(new TextBlock
             {
-                Text = "None. Turn it off for a site with the shield in the address field.",
+                Text = "None. To turn the blocker off for one site, use the shield in the address bar.",
                 Style = (Style)Resources["SectionLead"],
             });
             return;

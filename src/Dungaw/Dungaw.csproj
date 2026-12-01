@@ -50,9 +50,9 @@
          handing the file out, a public repository included. So it isn't in git: the
          first build fetches it from Fontshare (FetchSatoshi, below). -->
     <Content Include="Assets\Fonts\Satoshi-Variable.ttf;Assets\Fonts\Satoshi-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
-    <!-- The window grounds pictured in Settings › Window, drawn from the lavender photo. -->
+    <!-- The window grounds pictured in Settings › Appearance and the welcome, drawn from the lavender photo. -->
     <Content Include="Assets\Look\*.png" CopyToOutputDirectory="PreserveNewest" />
-    <!-- The search engines' own icons, for the welcome's search step (so it fetches nothing). -->
+    <!-- The search engines' own icons and Bitwarden's, for the welcome (so it fetches nothing). -->
     <Content Include="Assets\Engines\*.png;Assets\Welcome\*.png" CopyToOutputDirectory="PreserveNewest" />
     <!-- The welcome's icon. -->
     <Content Include="Assets\Dungaw.png" CopyToOutputDirectory="PreserveNewest" />
@@ -68,7 +68,7 @@
   </PropertyGroup>
   <Target Name="FetchSatoshi" BeforeTargets="BeforeBuild;AssignTargetPaths"
           Condition="!Exists('$(SatoshiFolder)\Satoshi-Variable.ttf') Or !Exists('$(SatoshiFolder)\Satoshi-LICENSE.txt')">
-    <Message Importance="high" Text="Fetching the Satoshi font from Fontshare..." />
+    <Message Importance="high" Text="Fetching the Satoshi font from Fontshare…" />
     <DownloadFile SourceUrl="https://api.fontshare.com/v2/fonts/download/satoshi"
                   DestinationFolder="$(SatoshiDownload)" DestinationFileName="satoshi.zip" Retries="2" />
     <Unzip SourceFiles="$(SatoshiDownload)\satoshi.zip" DestinationFolder="$(SatoshiDownload)\unpacked" OverwriteReadOnlyFiles="true" />

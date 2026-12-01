@@ -172,6 +172,7 @@
     <CornerRadius x:Key="PanelCorner">10</CornerRadius>
     <!-- What sits in a panel's lower part, and the sidebar out over the page from the left. -->
     <CornerRadius x:Key="PanelBottomCorner">0,0,10,10</CornerRadius>
+    <CornerRadius x:Key="PanelLeftCorner">10,0,0,10</CornerRadius>
     <CornerRadius x:Key="PageRightCorner">0,8,8,0</CornerRadius>
     <FontFamily x:Key="Icons">Segoe Fluent Icons,Segoe MDL2 Assets</FontFamily>
     <!-- The window's typeface: Satoshi, round and quiet; Segoe UI for whatever it has no letters for. -->

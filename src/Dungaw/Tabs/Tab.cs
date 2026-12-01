@@ -60,7 +60,7 @@ public sealed class Tab : Observable
     public bool HasIcon => _icon is not null && !PreferLetters;
     public bool ShowLetter => !HasIcon;
 
-    /// Settings › Appearance › Tabs show a letter: every tab shows its site's first
+    /// Settings › Tabs and sidebar › First letters instead of icons: every tab shows its site's first
     /// letter instead of its icon (RefreshGlyph after changing it).
     public static bool PreferLetters { get; set; }
     public void RefreshGlyph() => Notify(nameof(HasIcon), nameof(ShowLetter));

@@ -51,10 +51,10 @@ public sealed partial class MainWindow
             list = await listing;
             App.Debug($"extensions: {list.Count} listed");
         }
-        catch (Exception ex) { App.WriteCrash(ex); ShowNotice("Extensions aren't available: " + ex.Message); return; }
+        catch (Exception ex) { App.WriteCrash(ex); ShowNotice("Extensions aren't available right now."); return; }
 
         var panel = new StackPanel { Spacing = 8, Width = 330 };
-        panel.Children.Add(new TextBlock { Text = "Extensions", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, FontSize = 15 });
+        panel.Children.Add(new TextBlock { Text = "Extensions", Style = (Style)Application.Current.Resources["PanelTitle"] });
         if (list.Count == 0)
             panel.Children.Add(Muted("None yet. Paste a Chrome Web Store link below."));
         var flyout = new Flyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
@@ -80,13 +80,13 @@ public sealed partial class MainWindow
                 {
                     flyout.Hide();
                     try { await act(); }
-                    catch (Exception ex) { ShowNotice(ex.Message); }
+                    catch (Exception ex) { ShowNotice(ExtensionManager.Explain(ex)); }
                     RefreshPinnedExtensions();
                 };
                 menu.Items.Add(item);
             }
             if (ext.PopupUrl is not null) Item("Open", () => { OpenExtensionPopup(ext, MoreButton); return Task.CompletedTask; });
-            Item(ext.Pinned ? "Unpin from the sidebar" : "Pin to the sidebar", () => { Extensions.SetPinned(ext.Id, !ext.Pinned); return Task.CompletedTask; });
+            Item(ext.Pinned ? "Hide its button in the sidebar" : "Show its button in the sidebar", () => { Extensions.SetPinned(ext.Id, !ext.Pinned); return Task.CompletedTask; });
             Item(ext.Enabled ? "Turn off" : "Turn on", () => Extensions.SetEnabledAsync(ext.Id, !ext.Enabled));
             if (ext.Unpacked) Item("Reload", () => Extensions.ReloadAsync(ext.Id));
             menu.Items.Add(new MenuFlyoutSeparator());
@@ -116,7 +116,7 @@ public sealed partial class MainWindow
             }
             catch (Exception ex) when (ex is CrxException or IOException or System.Runtime.InteropServices.COMException or ArgumentException)
             {
-                statusText.Text = ex.Message;
+                statusText.Text = ExtensionManager.Explain(ex);
                 add.IsEnabled = true;
             }
         };
@@ -133,7 +133,7 @@ public sealed partial class MainWindow
             }
             catch (Exception ex) when (ex is CrxException or IOException or System.Runtime.InteropServices.COMException or ArgumentException)
             {
-                statusText.Text = ex.Message;
+                statusText.Text = ExtensionManager.Explain(ex);
             }
         };
         panel.Children.Add(link);
@@ -260,7 +260,12 @@ public sealed partial class MainWindow
         App.Debug($"extension window opened ({_extensionWindows.Count} open)");
         // Popping out of the toolbar popup: the popup goes, as in Chrome.
         _extensionPopup?.Hide();
-        if (App.Debugging && Environment.GetEnvironmentVariable("DUNGAW_DEBUG_CONSOLE") is { Length: > 0 }) LogConsole(view);
+        if (App.DebuggingAlso("CONSOLE"))
+        {
+            var name = view.CoreWebView2.Source.Split('#')[0];
+            name = name[(name.IndexOf("singleActionPopout=", StringComparison.Ordinal) is var i and >= 0 ? i + 19 : 0)..];
+            Pages.MirrorConsole(view.CoreWebView2, () => $"ext [{name}]");
+        }
         view.CoreWebView2.DocumentTitleChanged += (_, _) => ShowTopExtensionWindow();
         ShowTopExtensionWindow();
         FitToPage(view, ExtensionWindowCard, maxW, maxH);
@@ -302,22 +307,6 @@ public sealed partial class MainWindow
     void OnExtensionWindowBackgroundTapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e) =>
         _extensionWindows.LastOrDefault()?.Focus(FocusState.Programmatic);
 
-    /// With DUNGAW_DEBUG set, an extension page's console and errors go to debug.log.
-    static async void LogConsole(Microsoft.UI.Xaml.Controls.WebView2 view)
-    {
-        try
-        {
-            var core = view.CoreWebView2;
-            var name = core.Source.Split('#')[0];
-            name = name[(name.IndexOf("singleActionPopout=", StringComparison.Ordinal) is var i and >= 0 ? i + 19 : 0)..];
-            core.GetDevToolsProtocolEventReceiver("Runtime.consoleAPICalled").DevToolsProtocolEventReceived +=
-                (_, a) => App.Debug($"ext console [{name}]: " + Pages.ConsoleText(a.ParameterObjectAsJson));
-            core.GetDevToolsProtocolEventReceiver("Runtime.exceptionThrown").DevToolsProtocolEventReceived +=
-                (_, a) => App.Debug($"ext error [{name}]: " + Pages.ConsoleText(a.ParameterObjectAsJson));
-            await core.CallDevToolsProtocolMethodAsync("Runtime.enable", "{}");
-        }
-        catch (Exception ex) { App.Debug("ext console: " + ex.Message); }
-    }
 
     /// Sizes box (which holds view) to the page, as Chrome does for extension popups:
     /// wider for a page made for a set width (Bitwarden's can be 480 or more, which

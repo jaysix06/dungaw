@@ -73,9 +73,7 @@ public sealed class Pages
         if (_keptForDownloads.Contains(tab) || tab.Url.Length == 0) return false;
         if (view.CoreWebView2 is { IsDocumentPlayingAudio: true }) return false;
         Remove(tab);
-        tab.HasView = false;
-        tab.HasContent = false;
-        tab.PageScriptId = tab.SharedScriptId = tab.BridgeScriptId = null;
+        Forget(tab);
         tab.IsAsleep = true;
         return true;
     }
@@ -122,6 +120,32 @@ public sealed class Pages
         catch (Exception ex) { App.Debug("sw discover: " + ex.Message); }
     }
 
+    /// Debugging only: a page view's console and errors (content scripts' too) go
+    /// to debug.log under label. Never throws: an exception here would take the
+    /// whole app down (the page may be closed by the time its last message arrives).
+    internal static async void MirrorConsole(CoreWebView2 core, Func<string> label)
+    {
+        void Log(string kind, string json)
+        {
+            try
+            {
+                string who;
+                try { who = label(); } catch (Exception) { who = "closed"; }
+                App.Debug($"{who} {kind}" + ConsoleText(json));
+            }
+            catch (Exception) { }
+        }
+        try
+        {
+            core.GetDevToolsProtocolEventReceiver("Runtime.consoleAPICalled").DevToolsProtocolEventReceived +=
+                (_, a) => Log("", a.ParameterObjectAsJson);
+            core.GetDevToolsProtocolEventReceiver("Runtime.exceptionThrown").DevToolsProtocolEventReceived +=
+                (_, a) => Log("EXCEPTION ", a.ParameterObjectAsJson);
+            await core.CallDevToolsProtocolMethodAsync("Runtime.enable", "{}");
+        }
+        catch (Exception ex) { App.Debug("console: " + ex.Message); }
+    }
+
     /// A DevTools console or exception event, as one readable line.
     internal static string ConsoleText(string json)
     {
@@ -146,13 +170,19 @@ public sealed class Pages
         catch (Exception) { return json.Length > 600 ? json[..600] + "…" : json; }
     }
 
+    /// What a tab knew about its page view, gone with the view.
+    static void Forget(Tab tab)
+    {
+        tab.HasView = false;
+        tab.HasContent = false;
+        tab.PageScriptId = tab.SharedScriptId = tab.BridgeScriptId = null;
+    }
+
     /// Lets a tab's page go and leaves it a blank tab.
     void MakeBlank(Tab tab)
     {
         if (_views.ContainsKey(tab)) Remove(tab);
-        tab.HasView = false;
-        tab.HasContent = false;
-        tab.PageScriptId = tab.SharedScriptId = tab.BridgeScriptId = null;
+        Forget(tab);
         tab.IsLoading = tab.CanGoBack = tab.CanGoForward = false;
         tab.Title = "";
         tab.Url = "";
@@ -358,7 +388,7 @@ public sealed class Pages
                 AdditionalBrowserArguments = BrowserArguments(),
             }).AsTask();
 
-    /// The engine's own switches for Settings › Appearance › The page. It reads
+    /// The engine's own switches for Settings › Page › From the page engine. It reads
     /// them once, as it starts, so a change takes effect at the next start.
     string BrowserArguments()
     {
@@ -402,7 +432,7 @@ public sealed class Pages
         var options = environment.CreateCoreWebView2ControllerOptions();
         options.ProfileName = "default";
         await _profileView.EnsureCoreWebView2Async(environment, options);
-        if (App.Debugging && Environment.GetEnvironmentVariable("DUNGAW_DEBUG_SW") is { Length: > 0 })
+        if (App.DebuggingAlso("SW"))
             _ = WatchExtensionWorkersAsync(_profileView.CoreWebView2);
         _profileView.CoreWebView2.NewWindowRequested += (sender, e) =>
         {
@@ -596,9 +626,8 @@ public sealed class Pages
 
     WebView2? _peekView;
     Tab? _peekTab;
-    string? _peekScriptId;
 
-    /// Alt+click on a link: the address to preview.
+    /// Shift+click on a link (Settings.PeekModifier): the address to preview.
     public event Action<Tab, string>? PeekRequested;
 
     /// Shows url in a page view inside host (the peek overlay), with the opener's
@@ -612,7 +641,7 @@ public sealed class Pages
         if (_peekTab != tab) { host.Children.Remove(view); view.Close(); return tab; }
         _peekView = view;
         // Esc closes the peek and Ctrl+Enter keeps it as a tab, even while the page has the keyboard.
-        _peekScriptId = await view.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync($$"""
+        await view.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync($$"""
             (() => {
               if (window.top !== window || !window.chrome || !chrome.webview) return;
               const n = '{{_nonce}}';
@@ -647,7 +676,6 @@ public sealed class Pages
         (_peekView.Parent as Panel)?.Children.Remove(_peekView);
         _peekView.Close();
         _peekView = null;
-        _peekScriptId = null;
     }
 
     public string? PeekUrl => _peekView?.CoreWebView2?.Source;
@@ -693,10 +721,7 @@ public sealed class Pages
             tab.Exemption = _shield.ExemptionsFor(e.Uri);
             // Registered before the page's document exists (it waits on the
             // network), so its rules are there before the first frame.
-            var previous = tab.PageScriptId;
-            tab.PageScriptId = await core.AddScriptToExecuteOnDocumentCreatedAsync(
-                _shield.PageScript(e.Uri, tab.Exemption));
-            if (previous is not null) core.RemoveScriptToExecuteOnDocumentCreated(previous);
+            tab.PageScriptId = await SwapScriptAsync(core, tab.PageScriptId, _shield.PageScript(e.Uri, tab.Exemption));
         };
         core.SourceChanged += (_, _) =>
         {
@@ -785,27 +810,8 @@ public sealed class Pages
             DownloadOnlyTab?.Invoke(tab);
         };
         core.WebMessageReceived += (_, e) => OnMessage(tab, core, e);
-        if (App.Debugging && Environment.GetEnvironmentVariable("DUNGAW_DEBUG_PAGES") is { Length: > 0 })
-        {
-            // Debugging only: every page's console and errors (content scripts' too) to debug.log.
-            // Never throws: an exception here would take the whole app down (the page
-            // may be closed by the time its last message arrives).
-            void Log(string kind, string json)
-            {
-                try
-                {
-                    string host;
-                    try { host = Domains.HostOf(core.Source); } catch (Exception) { host = "closed"; }
-                    App.Debug($"page [{host}] {kind}" + ConsoleText(json));
-                }
-                catch (Exception) { }
-            }
-            core.GetDevToolsProtocolEventReceiver("Runtime.consoleAPICalled").DevToolsProtocolEventReceived +=
-                (_, a) => Log("", a.ParameterObjectAsJson);
-            core.GetDevToolsProtocolEventReceiver("Runtime.exceptionThrown").DevToolsProtocolEventReceived +=
-                (_, a) => Log("EXCEPTION ", a.ParameterObjectAsJson);
-            _ = core.CallDevToolsProtocolMethodAsync("Runtime.enable", "{}").AsTask().ContinueWith(_ => { });
-        }
+        if (App.DebuggingAlso("PAGES"))
+            MirrorConsole(core, () => "page [" + Domains.HostOf(core.Source) + "]");
         core.ProcessFailed += (sender, e) =>
         {
             if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) core.Reload();
@@ -919,8 +925,7 @@ public sealed class Pages
               // Peek: the chosen modifier + click on a link previews it over the page.
               const peekMods = {{peekMods}};
               addEventListener('click', e => {
-                if ({{(Environment.GetEnvironmentVariable("DUNGAW_DEBUG") is { Length: > 0 } ? "true" : "false")}})
-                  post({ dungaw: n, debug: 'click button=' + e.button + ' alt=' + e.altKey + ' ctrl=' + e.ctrlKey + ' shift=' + e.shiftKey });
+
                 if (e.button !== 0 || e.ctrlKey !== peekMods.c || e.shiftKey !== peekMods.s || e.altKey !== peekMods.a) return;
                 const a = e.target instanceof Element && e.target.closest('a[href]');
                 if (!a || !/^https?:/i.test(a.href)) return;
@@ -943,9 +948,7 @@ public sealed class Pages
         foreach (var (tab, view) in _views.ToList())
         {
             if (view.CoreWebView2 is not { } core) continue;
-            var previous = tab.BridgeScriptId;
-            tab.BridgeScriptId = await core.AddScriptToExecuteOnDocumentCreatedAsync(script);
-            if (previous is not null) core.RemoveScriptToExecuteOnDocumentCreated(previous);
+            tab.BridgeScriptId = await SwapScriptAsync(core, tab.BridgeScriptId, script);
         }
     }
 
@@ -968,8 +971,7 @@ public sealed class Pages
                     Command?.Invoke(tab, id);
                 else if (root.TryGetProperty("typed", out var typed) && typed.GetString() is { Length: > 0 } text)
                     TypedAhead?.Invoke(text);
-                else if (root.TryGetProperty("debug", out var debug))
-                    try { File.AppendAllText(AppInfo.PathFor("debug.log"), $"{DateTime.Now:T} {debug.GetString()}\n"); } catch (IOException) { }
+
                 else if (root.TryGetProperty("peek", out var peek) && peek.GetString() is { } link
                          && Domains.IsWeb(link))
                     PeekRequested?.Invoke(tab, link);
@@ -995,7 +997,7 @@ public sealed class Pages
 
     readonly string _actionNonce = Guid.NewGuid().ToString("N");
 
-    /// Ctrl+Shift+H: start (or stop) picking something to hide. False if the tab has no page.
+    /// Ctrl+Shift+H: start (or stop) picking something to hide. "" if the tab has no page, "error: ..." if it failed.
     public async Task<string> TogglePickerAsync(Tab tab)
     {
         if (CoreOf(tab) is not { } core) return "";
@@ -1022,9 +1024,7 @@ public sealed class Pages
         var root = doc.RootElement;
         if (root.TryGetProperty("exceptionDetails", out var ex))
         {
-            // For whoever is fixing it: with DUNGAW_DEBUG set, keep the script that failed.
-            if (Environment.GetEnvironmentVariable("DUNGAW_DEBUG") is { Length: > 0 })
-                try { File.WriteAllText(AppInfo.PathFor("failed-script.js"), expression); } catch (IOException) { }
+
             var text = ex.TryGetProperty("exception", out var exc) && exc.TryGetProperty("description", out var d)
                 ? d.GetString() : ex.TryGetProperty("text", out var t) ? t.GetString() : "script failed";
             return "error: " + (text ?? "script failed").Split('\n')[0];
@@ -1079,12 +1079,17 @@ public sealed class Pages
     public async Task RefreshPageScriptAsync(Tab tab)
     {
         if (CoreOf(tab) is not { } core || tab.PageUrl.Length == 0) return;
-        var previous = tab.PageScriptId;
-        tab.PageScriptId = await core.AddScriptToExecuteOnDocumentCreatedAsync(
-            _shield.PageScript(tab.PageUrl, tab.Exemption));
-        if (previous is not null) core.RemoveScriptToExecuteOnDocumentCreated(previous);
+        tab.PageScriptId = await SwapScriptAsync(core, tab.PageScriptId, _shield.PageScript(tab.PageUrl, tab.Exemption));
     }
 
+
+    /// Registers a script for every document from now on, then drops the one it replaces.
+    static async Task<string> SwapScriptAsync(CoreWebView2 core, string? previous, string script)
+    {
+        var id = await core.AddScriptToExecuteOnDocumentCreatedAsync(script);
+        if (previous is not null) core.RemoveScriptToExecuteOnDocumentCreated(previous);
+        return id;
+    }
 
     // ------------------------------------------------------------ app-wide changes
 
@@ -1095,9 +1100,7 @@ public sealed class Pages
         {
             var core = view.CoreWebView2;
             if (core is null) continue;
-            var previous = tab.SharedScriptId;
-            tab.SharedScriptId = await core.AddScriptToExecuteOnDocumentCreatedAsync(script);
-            if (previous is not null) core.RemoveScriptToExecuteOnDocumentCreated(previous);
+            tab.SharedScriptId = await SwapScriptAsync(core, tab.SharedScriptId, script);
         }
     }
 

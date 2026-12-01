@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Everything that doesn't need a window: the blocker, the address field's
+  <!-- Everything that doesn't need a window: the blocker, the address bar's
        logic, history, the session and settings files. Kept apart from the app
        so it can be tested with plain `dotnet test`. -->
   <PropertyGroup>

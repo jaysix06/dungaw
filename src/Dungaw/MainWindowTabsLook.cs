@@ -11,7 +11,7 @@ public sealed partial class MainWindow
 {
     const double IconsOnlyWidth = 60;
 
-    /// The column is a narrow strip of icons (folded with Ctrl+S, Settings › Appearance).
+    /// The column is a narrow strip of icons (folded with Ctrl+S, Settings › Tabs and sidebar).
     bool _iconsOnly;
 
     /// ApplyLook's part for these; true when the column is a strip of icons.

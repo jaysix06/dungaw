@@ -60,7 +60,14 @@ public static class SpaceLook
 
 public enum Theme { System, Light, Dark }
 
-/// How the window looks (Settings › Window), as Search has it.
+public static class Themes
+{
+    /// The modes to choose from, as Settings and the welcome name them.
+    public static readonly IReadOnlyList<(Theme Theme, string Name)> All =
+        [(Theme.System, "Same as Windows"), (Theme.Light, "Light"), (Theme.Dark, "Dark")];
+}
+
+/// How the window looks (Settings › Appearance and the sections after it), as Search has it.
 public sealed class LookPrefs
 {
     /// The ground the column and the page sit on: "solid" (an opaque colour),
@@ -74,7 +81,25 @@ public sealed class LookPrefs
     public string GroundNow => Ground is "solid" or "mica" or "frosted" or "clear" ? Ground : Glass ? "frosted" : "mica";
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsGlass => GroundNow is "frosted" or "clear";
-    public static readonly string[] Grounds = ["solid", "mica", "frosted", "clear"];
+
+    /// The grounds to choose from, with what each is.
+    public static readonly IReadOnlyList<(string Id, string Name, string About)> Grounds =
+    [
+        ("solid", "Solid", "An opaque colour: the mode's own, with a touch of the space's."),
+        ("mica", "Mica", "Windows' Mica: a soft tint of your desktop picture. Nothing behind the window shows."),
+        ("frosted", "Frosted glass", "What's behind the window, blurred. With Windows' transparency effects off, or battery saver on, Windows shows a plain colour instead."),
+        ("clear", "Clear glass", "What's behind the window, as it is, under the space's colour. Transparency sets how much."),
+    ];
+
+    /// What the ground in use is, in a sentence.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string GroundAbout => Grounds.First(g => g.Id == GroundNow).About;
+
+    public void PickGround(string id)
+    {
+        Ground = id;
+        Glass = false;
+    }
     /// Glass only: from the space's colour on the glass (0) to clear glass (1).
     public double GlassClear { get; set; } = 0.5;
     /// Glass only: a fine speckle over it, from none (0) to as much as still
@@ -131,11 +156,37 @@ public sealed class LookPrefs
     public static double GrainOpacity(double grain) => Math.Clamp(grain, 0, 1) * 0.11;
 }
 
+/// What the wall is a picture of.
+public enum WallKind { None, Photo, Colour, Gradient, Picture }
+
 /// The wall behind a blank tab (Settings › Blank tab).
 public sealed class WallPrefs
 {
-    /// "none", "builtin:hills", "color:#RRGGBB", "gradient:#RRGGBB,#RRGGBB" or "picture:C:\path".
+    /// "none", "builtin:lake", "color:#RRGGBB", "gradient:#RRGGBB,#RRGGBB" or "picture:C:\path".
     public string Source { get; set; } = "none";
+
+    static readonly (string Prefix, WallKind Kind)[] Prefixes =
+        [("builtin:", WallKind.Photo), ("color:", WallKind.Colour), ("gradient:", WallKind.Gradient), ("picture:", WallKind.Picture)];
+
+    public static WallKind KindOf(string source)
+    {
+        foreach (var (prefix, kind) in Prefixes)
+            if (source.StartsWith(prefix, StringComparison.Ordinal)) return kind;
+        return WallKind.None;
+    }
+
+    /// What follows the kind in a source: a photo's id, a colour, "top,bottom" or a path.
+    public static string ArgumentOf(string source) => source.IndexOf(':') is var i and >= 0 ? source[(i + 1)..] : "";
+
+    /// The source for one of the bundled photos.
+    public static string PhotoSource(string id) => "builtin:" + id;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public WallKind Kind => KindOf(Source);
+
+    /// The bundled photo shown, or null for any other kind (an old scene's id gives the photo nearest it).
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Wall.Sources.Photo? Photo => Kind == WallKind.Photo ? Wall.Sources.PhotoFor(ArgumentOf(Source)) : null;
     public Wall.Effect Effect { get; set; } = Wall.Effect.None;
     public int Size { get; set; } = 4;
     public double Contrast { get; set; } = 1.0;
@@ -189,7 +240,7 @@ public sealed class Settings
     /// Reading mode: "serif" or "sans", text size in pixels, "narrow" | "medium" | "wide".
     public ReaderPrefs Reader { get; set; } = new();
 
-    /// Extensions with their own button beside the puzzle (by id), in order.
+    /// Extensions with their own button at the foot of the sidebar (by id), in order.
     public List<string> PinnedExtensions { get; set; } = [];
     /// Extensions loaded from a folder you're working on (id to folder), for Reload.
     public Dictionary<string, string> UnpackedExtensions { get; set; } = [];
@@ -197,7 +248,7 @@ public sealed class Settings
     /// The wall behind a blank tab. Off until chosen.
     public WallPrefs Wall { get; set; } = new();
 
-    /// How the window looks (Settings › Window).
+    /// How the window looks (Settings › Appearance and the sections after it).
     public LookPrefs Look { get; set; } = new();
 
     /// A tab not looked at for this many minutes sleeps: its page is let go, and

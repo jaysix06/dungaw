@@ -19,20 +19,23 @@ public static class WallRenderer
     /// The source picture at width x height pixels, or null when the wall is off.
     public static async Task<Pixels?> SourceAsync(WallPrefs prefs, int width, int height)
     {
-        var s = prefs.Source;
         if (!prefs.IsOn) return null;
-        if (s.StartsWith("builtin:", StringComparison.Ordinal))
-            return (await PictureAsync(Path.Combine(AppContext.BaseDirectory, "Assets", "Walls",
-                Sources.PhotoFor(s[8..]).Id + ".jpg")))?.Cover(width, height);
-        if (s.StartsWith("color:", StringComparison.Ordinal)) return Sources.Solid(s[6..], width, height);
-        if (s.StartsWith("gradient:", StringComparison.Ordinal))
+        var argument = WallPrefs.ArgumentOf(prefs.Source);
+        switch (prefs.Kind)
         {
-            var parts = s[9..].Split(',');
-            return Sources.Gradient(parts[0], parts.Length > 1 ? parts[1] : parts[0], width, height);
+            case WallKind.Photo:
+                return (await PictureAsync(Path.Combine(AppContext.BaseDirectory, "Assets", "Walls",
+                    prefs.Photo!.Id + ".jpg")))?.Cover(width, height);
+            case WallKind.Colour:
+                return Sources.Solid(argument, width, height);
+            case WallKind.Gradient:
+                var parts = argument.Split(',');
+                return Sources.Gradient(parts[0], parts.Length > 1 ? parts[1] : parts[0], width, height);
+            case WallKind.Picture:
+                return (await PictureAsync(argument))?.Cover(width, height);
+            default:
+                return null;
         }
-        if (s.StartsWith("picture:", StringComparison.Ordinal))
-            return (await PictureAsync(s[8..]))?.Cover(width, height);
-        return null;
     }
 
     /// A picture read once and kept, for the wall and its previews.
