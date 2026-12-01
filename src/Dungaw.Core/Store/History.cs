@@ -64,9 +64,7 @@ public sealed class History
     }
 
     static bool IsWorthRemembering(string url) =>
-        url.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
-        || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
-        || url.StartsWith("file:", StringComparison.OrdinalIgnoreCase);
+        Domains.IsWeb(url) || url.StartsWith("file:", StringComparison.OrdinalIgnoreCase);
 
     void Prune()
     {
@@ -81,8 +79,7 @@ public sealed class History
         var s = url;
         int scheme = s.IndexOf("://", StringComparison.Ordinal);
         if (scheme >= 0) s = s[(scheme + 3)..];
-        if (s.StartsWith("www.", StringComparison.OrdinalIgnoreCase)) s = s[4..];
-        return s;
+        return Domains.WithoutWww(s);
     }
 
     /// Up to limit pages for what's typed so far, best first. An address that

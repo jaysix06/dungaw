@@ -12,17 +12,7 @@
         <ResourceDictionary>
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Light">
-                    <SolidColorBrush x:Key="WelcomeShadeBrush" Color="#47000000" />
-                    <SolidColorBrush x:Key="WelcomeCardBrush" Color="#F8F8FA" />
-                    <SolidColorBrush x:Key="WelcomeLineBrush" Color="#16000000" />
-                    <SolidColorBrush x:Key="WelcomeTileBrush" Color="#C8FFFFFF" />
-                    <SolidColorBrush x:Key="WelcomeTileLineBrush" Color="#12000000" />
-                    <SolidColorBrush x:Key="WelcomeHoverBrush" Color="#0A000000" />
-                    <SolidColorBrush x:Key="WelcomeAccentBrush" Color="#5B4FE8" />
-                    <SolidColorBrush x:Key="WelcomeAccentSoftBrush" Color="#1F5B4FE8" />
-                    <SolidColorBrush x:Key="WelcomeOnAccentBrush" Color="#FFFFFF" />
                     <SolidColorBrush x:Key="WelcomeDotBrush" Color="#24000000" />
-                    <SolidColorBrush x:Key="WelcomeFieldBrush" Color="#FFFFFF" />
                     <RadialGradientBrush x:Key="WelcomeBlob1Brush">
                         <GradientStop Color="#A06C6CFF" Offset="0" />
                         <GradientStop Color="#006C6CFF" Offset="1" />
@@ -39,23 +29,9 @@
                         <GradientStop Color="#8070C6FF" Offset="0" />
                         <GradientStop Color="#0070C6FF" Offset="1" />
                     </RadialGradientBrush>
-                    <RadialGradientBrush x:Key="WelcomeIconGlowBrush">
-                        <GradientStop Color="#706C6CFF" Offset="0" />
-                        <GradientStop Color="#006C6CFF" Offset="1" />
-                    </RadialGradientBrush>
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Dark">
-                    <SolidColorBrush x:Key="WelcomeShadeBrush" Color="#73000000" />
-                    <SolidColorBrush x:Key="WelcomeCardBrush" Color="#1F1F23" />
-                    <SolidColorBrush x:Key="WelcomeLineBrush" Color="#22FFFFFF" />
-                    <SolidColorBrush x:Key="WelcomeTileBrush" Color="#0FFFFFFF" />
-                    <SolidColorBrush x:Key="WelcomeTileLineBrush" Color="#16FFFFFF" />
-                    <SolidColorBrush x:Key="WelcomeHoverBrush" Color="#0DFFFFFF" />
-                    <SolidColorBrush x:Key="WelcomeAccentBrush" Color="#A49AFF" />
-                    <SolidColorBrush x:Key="WelcomeAccentSoftBrush" Color="#2EA49AFF" />
-                    <SolidColorBrush x:Key="WelcomeOnAccentBrush" Color="#16141F" />
                     <SolidColorBrush x:Key="WelcomeDotBrush" Color="#2EFFFFFF" />
-                    <SolidColorBrush x:Key="WelcomeFieldBrush" Color="#2A2A2F" />
                     <RadialGradientBrush x:Key="WelcomeBlob1Brush">
                         <GradientStop Color="#A04B4BE6" Offset="0" />
                         <GradientStop Color="#004B4BE6" Offset="1" />
@@ -71,10 +47,6 @@
                     <RadialGradientBrush x:Key="WelcomeBlob4Brush">
                         <GradientStop Color="#702F7FD0" Offset="0" />
                         <GradientStop Color="#002F7FD0" Offset="1" />
-                    </RadialGradientBrush>
-                    <RadialGradientBrush x:Key="WelcomeIconGlowBrush">
-                        <GradientStop Color="#808C7CFF" Offset="0" />
-                        <GradientStop Color="#008C7CFF" Offset="1" />
                     </RadialGradientBrush>
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
@@ -106,8 +78,8 @@
                 </Setter>
             </Style>
             <Style x:Key="PillAccentButton" TargetType="Button" BasedOn="{StaticResource BareButton}">
-                <Setter Property="Background" Value="{ThemeResource WelcomeAccentBrush}" />
-                <Setter Property="Foreground" Value="{ThemeResource WelcomeOnAccentBrush}" />
+                <Setter Property="Background" Value="{ThemeResource BrandAccentBrush}" />
+                <Setter Property="Foreground" Value="{ThemeResource OnBrandAccentBrush}" />
                 <Setter Property="CornerRadius" Value="22" />
                 <Setter Property="Height" Value="44" />
                 <Setter Property="Padding" Value="24,0" />
@@ -126,66 +98,49 @@
                 <Setter Property="HorizontalContentAlignment" Value="Center" />
                 <Setter Property="VerticalContentAlignment" Value="Center" />
             </Style>
-            <Style x:Key="PillOutlineButton" TargetType="Button" BasedOn="{StaticResource PillQuietButton}">
-                <Setter Property="Foreground" Value="{ThemeResource TextBrush}" />
-                <Setter Property="BorderBrush" Value="{ThemeResource WelcomeLineBrush}" />
-                <Setter Property="BorderThickness" Value="1" />
-            </Style>
 
             <!-- A choice card: its surface, a hover wash, the chosen ring and the check badge. -->
             <Style x:Key="CardSurface" TargetType="Border">
-                <Setter Property="Background" Value="{ThemeResource WelcomeTileBrush}" />
-                <Setter Property="BorderBrush" Value="{ThemeResource WelcomeTileLineBrush}" />
+                <Setter Property="Background" Value="{ThemeResource SettingCardBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource SettingCardLineBrush}" />
                 <Setter Property="BorderThickness" Value="1" />
                 <Setter Property="CornerRadius" Value="14" />
             </Style>
             <Style x:Key="CardHover" TargetType="Border">
-                <Setter Property="Background" Value="{ThemeResource WelcomeHoverBrush}" />
+                <Setter Property="Background" Value="{ThemeResource FieldBrush}" />
                 <Setter Property="CornerRadius" Value="14" />
                 <Setter Property="IsHitTestVisible" Value="False" />
             </Style>
             <Style x:Key="CardRing" TargetType="Border">
-                <Setter Property="BorderBrush" Value="{ThemeResource WelcomeAccentBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource BrandAccentBrush}" />
                 <Setter Property="BorderThickness" Value="2" />
                 <Setter Property="CornerRadius" Value="14" />
                 <Setter Property="IsHitTestVisible" Value="False" />
             </Style>
             <Style x:Key="AccentFill" TargetType="Ellipse">
-                <Setter Property="Fill" Value="{ThemeResource WelcomeAccentBrush}" />
+                <Setter Property="Fill" Value="{ThemeResource BrandAccentBrush}" />
             </Style>
             <Style x:Key="AccentSoftFill" TargetType="Ellipse">
-                <Setter Property="Fill" Value="{ThemeResource WelcomeAccentSoftBrush}" />
+                <Setter Property="Fill" Value="{ThemeResource BrandAccentSoftBrush}" />
             </Style>
             <Style x:Key="OutlineRing" TargetType="Ellipse">
-                <Setter Property="Stroke" Value="{ThemeResource WelcomeLineBrush}" />
+                <Setter Property="Stroke" Value="{ThemeResource PanelBorderBrush}" />
                 <Setter Property="StrokeThickness" Value="1.5" />
             </Style>
             <Style x:Key="OnAccentIcon" TargetType="FontIcon">
-                <Setter Property="Foreground" Value="{ThemeResource WelcomeOnAccentBrush}" />
+                <Setter Property="Foreground" Value="{ThemeResource OnBrandAccentBrush}" />
             </Style>
             <Style x:Key="AccentIcon" TargetType="FontIcon">
-                <Setter Property="Foreground" Value="{ThemeResource WelcomeAccentBrush}" />
+                <Setter Property="Foreground" Value="{ThemeResource BrandAccentBrush}" />
             </Style>
             <Style x:Key="MutedIcon" TargetType="FontIcon">
                 <Setter Property="Foreground" Value="{ThemeResource MutedTextBrush}" />
-            </Style>
-            <Style x:Key="CardTitle" TargetType="TextBlock">
-                <Setter Property="FontSize" Value="14" />
-                <Setter Property="FontWeight" Value="SemiBold" />
-                <Setter Property="Foreground" Value="{ThemeResource TextBrush}" />
-                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-            </Style>
-            <Style x:Key="CardNote" TargetType="TextBlock">
-                <Setter Property="FontSize" Value="12" />
-                <Setter Property="Foreground" Value="{ThemeResource MutedTextBrush}" />
-                <Setter Property="TextWrapping" Value="Wrap" />
-                <Setter Property="LineHeight" Value="17" />
             </Style>
             <Style x:Key="Eyebrow" TargetType="TextBlock">
                 <Setter Property="FontSize" Value="11" />
                 <Setter Property="FontWeight" Value="SemiBold" />
                 <Setter Property="CharacterSpacing" Value="140" />
-                <Setter Property="Foreground" Value="{ThemeResource WelcomeAccentBrush}" />
+                <Setter Property="Foreground" Value="{ThemeResource BrandAccentBrush}" />
             </Style>
             <Style x:Key="Heading" TargetType="TextBlock">
                 <Setter Property="FontSize" Value="30" />
@@ -225,13 +180,13 @@
                 <Setter Property="CornerRadius" Value="4" />
             </Style>
             <Style x:Key="DotOn" TargetType="Border">
-                <Setter Property="Background" Value="{ThemeResource WelcomeAccentBrush}" />
+                <Setter Property="Background" Value="{ThemeResource BrandAccentBrush}" />
                 <Setter Property="Height" Value="8" />
                 <Setter Property="CornerRadius" Value="4" />
             </Style>
             <Style x:Key="Tile" TargetType="Border">
-                <Setter Property="Background" Value="{ThemeResource WelcomeTileBrush}" />
-                <Setter Property="BorderBrush" Value="{ThemeResource WelcomeTileLineBrush}" />
+                <Setter Property="Background" Value="{ThemeResource SettingCardBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource SettingCardLineBrush}" />
                 <Setter Property="BorderThickness" Value="1" />
             </Style>
         </ResourceDictionary>
@@ -239,12 +194,12 @@
 
     <Grid x:Name="Shade" KeyDown="OnKeyDown">
         <!-- The dim over the window; it fades on its own, apart from the card. -->
-        <Border x:Name="ShadeFill" Background="{ThemeResource WelcomeShadeBrush}" />
+        <Border x:Name="ShadeFill" Background="{ThemeResource ScrimBrush}" />
         <Grid x:Name="ShadowCatcher" />
 
         <Grid x:Name="CardHost" MaxWidth="960" MaxHeight="690" Margin="40,52,40,36">
-            <Grid x:Name="Card" CornerRadius="20" Background="{ThemeResource WelcomeCardBrush}"
-                  BorderBrush="{ThemeResource WelcomeLineBrush}" BorderThickness="1">
+            <Grid x:Name="Card" CornerRadius="20" Background="{ThemeResource PanelBrush}"
+                  BorderBrush="{ThemeResource PanelBorderBrush}" BorderThickness="1">
 
                 <!-- Colour, drifting slowly: bright on the welcome, a glow behind the heading after. -->
                 <Grid x:Name="Glow" IsHitTestVisible="False">
@@ -258,13 +213,13 @@
                              Margin="0,0,-160,-240" Fill="{ThemeResource WelcomeBlob4Brush}" />
                 </Grid>
 
-                <Grid x:Name="Stage">
+                <Grid>
 
                     <!-- 1. Welcome -->
                     <Grid x:Name="WelcomeScreen">
                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,24">
                             <Grid Width="240" Height="240" HorizontalAlignment="Center" Margin="0,-40,0,-40">
-                                <Ellipse x:Name="IconGlow" Fill="{ThemeResource WelcomeIconGlowBrush}" />
+                                <Ellipse x:Name="IconGlow" Fill="{ThemeResource SettingGlowBrush}" />
                                 <Image x:Name="WelcomeIcon" Source="ms-appx:///Assets/Dungaw.png" Width="116" Height="116" />
                             </Grid>
                             <StackPanel x:Name="TitleLetters" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,10,0,0" />
@@ -326,7 +281,7 @@
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <StackPanel x:Name="PreviewColumn" Spacing="8">
+                                <StackPanel Spacing="8">
                                     <!-- A small window: its frame, a column of tabs and the blank tab with the wall. -->
                                     <Border Width="404" Height="252" CornerRadius="12" Style="{StaticResource Tile}">
                                         <Grid>
@@ -355,7 +310,7 @@
                                                         </LinearGradientBrush>
                                                     </Border.Background>
                                                 </Border>
-                                                <Border Width="170" Height="22" CornerRadius="11" Background="{ThemeResource WelcomeFieldBrush}"
+                                                <Border Width="170" Height="22" CornerRadius="11" Background="{ThemeResource FieldFocusedBrush}"
                                                         Opacity="0.92" HorizontalAlignment="Center" VerticalAlignment="Center">
                                                     <Border Height="5" Width="70" CornerRadius="2.5" Margin="12,0,0,0"
                                                             HorizontalAlignment="Left" Background="{ThemeResource WelcomeDotBrush}" />
@@ -389,9 +344,9 @@
                                            Text="Type words in the address field and Dungaw sends them to the engine you pick, and nowhere else. Suggestions come from your own history only." />
                             </StackPanel>
                             <!-- The address field, typing. -->
-                            <Grid x:Name="MockField" Height="50" CornerRadius="25" Margin="0,26,0,0" MaxWidth="640"
-                                  HorizontalAlignment="Left" Width="640" Background="{ThemeResource WelcomeFieldBrush}"
-                                  BorderBrush="{ThemeResource WelcomeLineBrush}" BorderThickness="1" Padding="18,0,20,0">
+                            <Grid Height="50" CornerRadius="25" Margin="0,26,0,0" MaxWidth="640"
+                                  HorizontalAlignment="Left" Width="640" Background="{ThemeResource FieldFocusedBrush}"
+                                  BorderBrush="{ThemeResource PanelBorderBrush}" BorderThickness="1" Padding="18,0,20,0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
@@ -401,7 +356,7 @@
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
                                     <TextBlock x:Name="MockQuery" FontSize="15" Foreground="{ThemeResource TextBrush}" />
                                     <Border x:Name="MockCaret" Width="2" Height="20" Margin="1,0,0,0" CornerRadius="1"
-                                            Background="{ThemeResource WelcomeAccentBrush}" />
+                                            Background="{ThemeResource BrandAccentBrush}" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                     <TextBlock x:Name="MockSearchWith" FontSize="13" Foreground="{ThemeResource MutedTextBrush}" />
@@ -423,7 +378,7 @@
                                 <TextBlock Style="{StaticResource Lead}"
                                            Text="Dungaw works with Bitwarden, the open-source password manager: it fills passwords and passkeys from a button in the sidebar." />
                             </StackPanel>
-                            <Border x:Name="BitwardenCard" Style="{StaticResource CardSurface}" CornerRadius="18" Padding="28"
+                            <Border Style="{StaticResource CardSurface}" CornerRadius="18" Padding="28"
                                     Margin="0,28,0,0" MaxWidth="620" HorizontalAlignment="Left">
                                 <StackPanel Spacing="22">
                                     <Grid ColumnSpacing="18">
@@ -432,7 +387,7 @@
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
                                         <Border Width="64" Height="64" CornerRadius="16" Background="White" VerticalAlignment="Top">
-                                            <Image x:Name="BitwardenIcon" Source="ms-appx:///Assets/Welcome/bitwarden.png" Width="46" Height="46" />
+                                            <Image Source="ms-appx:///Assets/Welcome/bitwarden.png" Width="46" Height="46" />
                                         </Border>
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
                                             <TextBlock Text="Bitwarden" FontSize="19" FontWeight="SemiBold" Foreground="{ThemeResource TextBrush}" />
@@ -447,8 +402,8 @@
                                                 <TextBlock x:Name="BitwardenLabel" Text="Add Bitwarden" HorizontalAlignment="Center"
                                                            VerticalAlignment="Center" />
                                                 <ProgressRing x:Name="BitwardenRing" Width="20" Height="20" IsActive="False"
-                                                              Foreground="{ThemeResource WelcomeOnAccentBrush}" />
-                                                <Path x:Name="BitwardenCheck" Data="M 1,8 L 6,13 L 16,2" Stroke="{ThemeResource WelcomeOnAccentBrush}"
+                                                              Foreground="{ThemeResource OnBrandAccentBrush}" />
+                                                <Path x:Name="BitwardenCheck" Data="M 1,8 L 6,13 L 16,2" Stroke="{ThemeResource OnBrandAccentBrush}"
                                                       StrokeThickness="2.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                                       StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"
                                                       StrokeDashArray="9" StrokeDashOffset="9" />
@@ -480,7 +435,7 @@
                             </StackPanel>
                             <Grid x:Name="BlockerCards" ColumnSpacing="14" Margin="0,28,0,0" HorizontalAlignment="Left" />
                             <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,22,0,0">
-                                <FontIcon x:Name="RulesIcon" Glyph="&#xEA18;" FontSize="14" Foreground="{ThemeResource MutedTextBrush}" />
+                                <FontIcon Glyph="&#xEA18;" FontSize="14" Foreground="{ThemeResource MutedTextBrush}" />
                                 <TextBlock x:Name="RulesCount" FontSize="13" Foreground="{ThemeResource TextBrush}" VerticalAlignment="Center" />
                             </StackPanel>
                             <TextBlock Style="{StaticResource CardNote}" Margin="0,8,0,0"
@@ -493,7 +448,7 @@
                         <StackPanel x:Name="DoneItems" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="560">
                             <Grid x:Name="DoneBadge" Width="88" Height="88" HorizontalAlignment="Center">
                                 <Ellipse Style="{StaticResource AccentFill}" />
-                                <Path x:Name="DoneCheck" Data="M 0,12 L 10,22 L 30,0" Stroke="{ThemeResource WelcomeOnAccentBrush}"
+                                <Path x:Name="DoneCheck" Data="M 0,12 L 10,22 L 30,0" Stroke="{ThemeResource OnBrandAccentBrush}"
                                       StrokeThickness="5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                                       HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,4,0,0"
                                       StrokeDashArray="9" StrokeDashOffset="9" />

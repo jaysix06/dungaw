@@ -60,7 +60,7 @@ public sealed partial class MainWindow : Window
         _ = _shield.StartAsync();
         _shield.Updated += UpdateShield;
         _updater.Changed += () =>
-            Toggle(UpdateDot, _updater.State == Updates.UpdateState.Ready, e => Motion.Pop(e, 120, 0.2f));
+            Motion.Toggle(UpdateDot, _updater.State == Updates.UpdateState.Ready, e => Motion.Pop(e, 120, 0.2f));
         _updater.Start();
 
         Closed += (_, _) => SaveEverything();
@@ -156,13 +156,14 @@ public sealed partial class MainWindow : Window
 
     void UpdateCaptionColors()
     {
-        bool dark = ChromeTheme == ElementTheme.Dark;
+        // The same colours as the tabs: text, the soft fill under the pointer, quieter when inactive.
+        var theme = ChromeTheme;
         var bar = AppWindow.TitleBar;
-        bar.ButtonForegroundColor = dark ? Colors.White : Colors.Black;
-        bar.ButtonHoverBackgroundColor = dark ? Windows.UI.Color.FromArgb(0x20, 0xFF, 0xFF, 0xFF) : Windows.UI.Color.FromArgb(0x14, 0, 0, 0);
+        bar.ButtonForegroundColor = Look.Palette.ColorOf("TextBrush", theme);
+        bar.ButtonHoverBackgroundColor = Look.Palette.ColorOf("ListViewItemBackgroundSelected", theme);
         bar.ButtonHoverForegroundColor = bar.ButtonForegroundColor;
-        bar.ButtonPressedBackgroundColor = dark ? Windows.UI.Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF) : Windows.UI.Color.FromArgb(0x24, 0, 0, 0);
-        bar.ButtonInactiveForegroundColor = dark ? Windows.UI.Color.FromArgb(0x80, 0xFF, 0xFF, 0xFF) : Windows.UI.Color.FromArgb(0x80, 0, 0, 0);
+        bar.ButtonPressedBackgroundColor = Look.Palette.ColorOf("ListViewItemBackgroundSelectedPressed", theme);
+        bar.ButtonInactiveForegroundColor = Look.Palette.ColorOf("MutedTextBrush", theme);
     }
 
     void ApplyTheme()
@@ -286,7 +287,7 @@ public sealed partial class MainWindow : Window
         // A soft outline while it has the keyboard, never a box inside a box.
         AddressField.BorderBrush = focused ? Look.Palette.Brush("FieldFocusBorderBrush", theme)
             : center ? Look.Palette.Brush("PanelBorderBrush", theme)
-            : new SolidColorBrush(Colors.Transparent);
+            : Look.Palette.Transparent;
         AddressField.Background = Look.Palette.Brush(center ? "PanelBrush" : focused ? "FieldFocusedBrush" : "FieldBrush", theme);
         AddressBox.FontSize = center ? 17 : title ? 13 : 14;
         AddressBox.VerticalAlignment = center || title ? VerticalAlignment.Center : VerticalAlignment.Stretch;
@@ -606,7 +607,7 @@ public sealed partial class MainWindow : Window
             var swatch = new Button
             {
                 Width = 24, Height = 24, CornerRadius = new CornerRadius(12), Padding = new Thickness(0),
-                Background = new SolidColorBrush(Space.ColorOf(hex)), BorderThickness = new Thickness(0),
+                Background = new SolidColorBrush(Look.Palette.Parse(hex)), BorderThickness = new Thickness(0),
             };
             swatch.Click += (_, _) => { space.Accent = hex; _state.SessionChanged(); ApplyBackdrop(); };
             colours.Children.Add(swatch);
@@ -1327,7 +1328,7 @@ public sealed partial class MainWindow : Window
     void UpdateShield()
     {
         var tab = _tabs.Selected;
-        bool web = tab is not null && tab.Url.StartsWith("http", StringComparison.OrdinalIgnoreCase);
+        bool web = tab is not null && Domains.IsWeb(tab.Url);
         ShieldButton.Visibility = web ? Visibility.Visible : Visibility.Collapsed;
         if (!web) return;
         bool off = _shield.IsOffFor(tab!.Url);
@@ -1359,11 +1360,11 @@ public sealed partial class MainWindow : Window
     {
         _fillingCard = true;
         var host = Domains.HostOf(tab.Url);
-        bool secure = tab.Url.StartsWith("https:", StringComparison.OrdinalIgnoreCase);
+        bool secure = Domains.IsHttps(tab.Url);
         ConnectionIcon.Glyph = secure ? "" : ""; // lock : warning
         ConnectionIcon.Foreground = secure
             ? Look.Palette.Brush("ShieldBrush")
-            : new SolidColorBrush(Microsoft.UI.Colors.OrangeRed);
+            : Look.Palette.Brush("WarningTextBrush");
         ConnectionText.Text = secure ? "Secure connection (HTTPS)" : "Not secure: what you send here can be read on the way";
         KeepAwakeToggle.IsOn = tab.IsPrivate ? tab.KeepAwake : _state.Sites.KeepAwake(host);
         KeepAwakeToggle.Header = tab.IsPrivate ? "Keep this tab awake" : "Keep this site awake";
@@ -1576,13 +1577,10 @@ public sealed partial class MainWindow : Window
     void SetUpShortcuts()
     {
         Root.KeyboardAccelerators.Clear();
+        KeyHints.Overrides = _state.Settings.Shortcuts;
         foreach (var (command, keys) in Commands.CommandTable.Bindings(_state.Settings.Shortcuts))
         {
-            var mods = VirtualKeyModifiers.None;
-            if (keys.Ctrl) mods |= VirtualKeyModifiers.Control;
-            if (keys.Shift) mods |= VirtualKeyModifiers.Shift;
-            if (keys.Alt) mods |= VirtualKeyModifiers.Menu;
-            var accelerator = new KeyboardAccelerator { Key = (VirtualKey)keys.VirtualKey, Modifiers = mods };
+            var accelerator = keys.Accelerator();
             var id = command.Id;
             bool typingKeys = command.TypingKeys;
             accelerator.Invoked += (_, e) =>
@@ -1596,6 +1594,23 @@ public sealed partial class MainWindow : Window
             };
             Root.KeyboardAccelerators.Add(accelerator);
         }
+        ShowKeyHints();
+    }
+
+    /// Tooltips and menus that name a key, from the keys in effect.
+    void ShowKeyHints()
+    {
+        void Tip(FrameworkElement element, string text, string id) => ToolTipService.SetToolTip(element, KeyHints.With(text, id));
+        Tip(BackButton, "Back", "back");
+        Tip(ForwardButton, "Forward", "forward");
+        Tip(ReloadButton, "Reload", "reload");
+        Tip(StarButton, "Bookmark this page", "bookmark");
+        Tip(NewTabButton, "New tab", "newtab");
+        Tip(NewSpaceButton, "New space", "newspace");
+        Tip(SettingsButton, "Settings", "settings");
+        DownloadsMenuItem.KeyboardAcceleratorTextOverride = KeyHints.Of("downloads");
+        BookmarksMenuItem.KeyboardAcceleratorTextOverride = KeyHints.Of("bookmarks");
+        HistoryMenuItem.KeyboardAcceleratorTextOverride = KeyHints.Of("history");
     }
 
     /// Every shortcut, from the window or from a page, ends up here.
@@ -1662,7 +1677,7 @@ public sealed partial class MainWindow : Window
 
     /// The tab in front, if it shows a web page (the tools need one).
     Tab? WebTab() =>
-        _tabs.Selected is { } t && t.Url.StartsWith("http", StringComparison.OrdinalIgnoreCase) && t.HasView ? t : null;
+        _tabs.Selected is { } t && Domains.IsWeb(t.Url) && t.HasView ? t : null;
 
     async Task TogglePicker()
     {
@@ -1744,7 +1759,7 @@ public sealed partial class MainWindow : Window
     void UpdateStar()
     {
         var tab = _tabs.Selected;
-        bool web = tab is not null && tab.Url.StartsWith("http", StringComparison.OrdinalIgnoreCase);
+        bool web = tab is not null && Domains.IsWeb(tab.Url);
         StarButton.Visibility = web ? Visibility.Visible : Visibility.Collapsed;
         if (!web) return;
         bool marked = _state.Bookmarks.Find(tab!.Url) is not null;
@@ -1777,7 +1792,7 @@ public sealed partial class MainWindow : Window
     {
         bool busy = _pages.Downloads.ActiveCount > 0;
         DownloadRing.IsActive = busy;
-        Toggle(DownloadRing, busy, e => Motion.Pop(e, 0, 0.6f));
+        Motion.Toggle(DownloadRing, busy, e => Motion.Pop(e, 0, 0.6f));
     }
 
     /// Opens an address from a panel: in the empty tab in front, else a new tab.

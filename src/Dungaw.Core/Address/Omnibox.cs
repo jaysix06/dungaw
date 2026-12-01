@@ -54,8 +54,7 @@ public static partial class Omnibox
     {
         // A full web address with spaces in it is one the field showed decoded
         // (or one pasted that way): it's still that address.
-        if (text.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
-            || text.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        if (Domains.IsWeb(text))
             return text.Replace(" ", "%20");
         if (text.Any(char.IsWhiteSpace)) return null;
 
@@ -116,8 +115,7 @@ public static partial class Omnibox
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)
             || uri.Scheme is not ("http" or "https") || uri.Host.Length == 0)
             return Display(url);
-        var host = uri.Host.ToLowerInvariant();
-        if (host.StartsWith("www.", StringComparison.Ordinal) && host.Length > 4) host = host[4..];
+        var host = Domains.WithoutWww(uri.IdnHost.ToLowerInvariant());
         return uri.IsDefaultPort ? host : host + ":" + uri.Port.ToString(CultureInfo.InvariantCulture);
     }
 

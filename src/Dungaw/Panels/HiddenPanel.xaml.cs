@@ -2,7 +2,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Dungaw.Store;
-using Windows.System;
 
 namespace Dungaw;
 
@@ -35,8 +34,9 @@ public sealed partial class HiddenPanel : UserControl
     {
         var entries = _hidden?.For(_host).ToList() ?? [];
         Items.ItemsSource = entries;
-        EmptyText.Visibility = entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        Items.Visibility = entries.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        var hide = KeyHints.Of("hide");
+        PanelKeys.ShowEmpty(Items, EmptyText, entries.Count == 0, "Nothing is hidden on this site." +
+            (hide.Length > 0 ? $" Press {hide}, then click what you'd rather not see." : ""));
     }
 
     void OnUnhideClick(object sender, RoutedEventArgs e)
@@ -50,10 +50,5 @@ public sealed partial class HiddenPanel : UserControl
     void OnHideMoreClick(object sender, RoutedEventArgs e) => HideMoreRequested?.Invoke();
     void OnDoneClick(object sender, RoutedEventArgs e) => Dismissed?.Invoke();
 
-    void OnKeyDown(object sender, KeyRoutedEventArgs e)
-    {
-        if (e.Key != VirtualKey.Escape) return;
-        Dismissed?.Invoke();
-        e.Handled = true;
-    }
+    void OnKeyDown(object sender, KeyRoutedEventArgs e) => PanelKeys.Handle(e, Items, () => Dismissed?.Invoke());
 }

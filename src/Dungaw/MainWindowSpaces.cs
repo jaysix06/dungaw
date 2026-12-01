@@ -105,7 +105,7 @@ public sealed partial class MainWindow
     static void ShowNeighbour(Space space, FontIcon icon, TextBlock name)
     {
         icon.Glyph = space.Icon;
-        icon.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Space.ColorOf(space.Accent));
+        icon.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Look.Palette.Parse(space.Accent));
         name.Text = space.Name;
     }
 
@@ -113,7 +113,7 @@ public sealed partial class MainWindow
 
     /// While a tab is dragged: somewhere to drop it to pin it, even with nothing pinned yet.
     void ShowPinDropZone(bool dragging) =>
-        Toggle(PinDropZone, dragging && _draggedTab is { IsPinned: false } && _tabs.Pinned.Count == 0,
+        Look.Motion.Toggle(PinDropZone, dragging && _draggedTab is { IsPinned: false } && _tabs.Pinned.Count == 0,
             e => Look.Motion.FadeUp(e, 0, -6, 260), 160);
 
     void OnPinDragOver(object sender, DragEventArgs e)

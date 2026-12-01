@@ -6,12 +6,14 @@ using Dungaw.Tabs;
 
 namespace Dungaw;
 
-/// The bookmarks bar (Settings › Appearance › Bookmarks bar), as Search has it:
+/// The bookmarks bar (Settings › Bookmarks bar), as Search has it:
 /// your bookmarks in a row above the page, folders as menus; as icons only, with
 /// the name on hover; or only on new tabs, as Chrome and Edge can.
 public sealed partial class MainWindow
 {
     const double BookmarksBarHeight = 34;
+
+    static Style QuietText => (Style)Application.Current.Resources["QuietTextButton"];
 
     /// The page's margin from ApplyLook, before the bar takes its room.
     Thickness _pageMargin;
@@ -45,15 +47,15 @@ public sealed partial class MainWindow
                         new TextBlock { Text = folder, FontSize = 12, VerticalAlignment = VerticalAlignment.Center },
                     },
                 },
-                Flyout = menu, Height = 28, Padding = new Thickness(8, 0, 6, 0),
-                Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0),
+                Flyout = menu, Padding = new Thickness(8, 0, 6, 0), Style = QuietText,
             };
             BookmarksBarItems.Children.Add(button);
         }
         if (all.Count == 0)
             BookmarksBarItems.Children.Add(new TextBlock
             {
-                Text = "Bookmarks you add (Ctrl+D) show here.", FontSize = 12, Margin = new Thickness(8, 0, 0, 0),
+                Text = KeyHints.Of("bookmark") is { Length: > 0 } key ? $"Bookmarks you add ({key}) show here." : "Bookmarks you add show here.",
+                FontSize = 12, Margin = new Thickness(8, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center,
                 Foreground = Look.Palette.Brush("MutedTextBrush"),
             });
@@ -75,9 +77,7 @@ public sealed partial class MainWindow
             });
         var button = new Button
         {
-            Content = row, Height = 28, Padding = new Thickness(iconsOnly ? 6 : 8, 0, iconsOnly ? 6 : 10, 0),
-            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0),
-            CornerRadius = new CornerRadius(6),
+            Content = row, Padding = new Thickness(iconsOnly ? 6 : 8, 0, iconsOnly ? 6 : 10, 0), Style = QuietText,
         };
         ToolTipService.SetToolTip(button, $"{NameOf(bookmark)}\n{bookmark.Url}");
         var url = bookmark.Url;
@@ -86,7 +86,7 @@ public sealed partial class MainWindow
         var menu = new MenuFlyout();
         var open = new MenuFlyoutItem { Text = "Open in new tab" };
         open.Click += (_, _) => OpenFromBar(url, newTab: true);
-        var remove = new MenuFlyoutItem { Text = "Remove bookmark" };
+        var remove = new MenuFlyoutItem { Text = "Delete bookmark" };
         remove.Click += (_, _) => _state.Bookmarks.Remove(id);
         menu.Items.Add(open);
         menu.Items.Add(remove);

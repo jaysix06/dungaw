@@ -172,15 +172,3 @@ public sealed class ClearBackdrop : SystemBackdrop
     [DllImport("CoreMessaging.dll")]
     static extern int CreateDispatcherQueueController(DispatcherQueueOptions options, out nint controller);
 }
-
-/// The colours the grounds share.
-public static class Grounds
-{
-    public static Color Base(bool dark) => dark ? Color.FromArgb(255, 0x1C, 0x1C, 0x1C) : Color.FromArgb(255, 0xF3, 0xF3, 0xF3);
-
-    /// Solid: the mode's own ground, with a touch of the space's colour.
-    public static Color Solid(Color accent, bool dark) => Mix(Base(dark), accent, dark ? 0.1 : 0.07);
-
-    public static Color Mix(Color a, Color b, double t) => Color.FromArgb(255,
-        (byte)(a.R + (b.R - a.R) * t), (byte)(a.G + (b.G - a.G) * t), (byte)(a.B + (b.B - a.B) * t));
-}

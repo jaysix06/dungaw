@@ -1,17 +1,12 @@
-using System.ComponentModel;
-using System.Runtime.CompilerServices;
-using Microsoft.UI;
-using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
+using Dungaw.Look;
 
 namespace Dungaw.Tabs;
 
 /// A named set of tabs and pins. The one in front lives in the TabList; the
 /// others keep their tabs (and any page views already made) here until chosen.
-public sealed class Space : INotifyPropertyChanged
+public sealed class Space : Observable
 {
-    public event PropertyChangedEventHandler? PropertyChanged;
-
     public string Id { get; init; } = Guid.NewGuid().ToString("N")[..8];
 
     string _name = "Home";
@@ -41,41 +36,14 @@ public sealed class Space : INotifyPropertyChanged
 
     public IEnumerable<Tab> All => Pinned.Concat(Normal);
 
-    public static Windows.UI.Color ColorOf(string hex)
-    {
-        var h = hex.TrimStart('#');
-        if (h.Length != 6 || !uint.TryParse(h, System.Globalization.NumberStyles.HexNumber, null, out var v))
-            return Colors.Gray;
-        return Windows.UI.Color.FromArgb(255, (byte)(v >> 16), (byte)(v >> 8), (byte)v);
-    }
-
+    /// The space in front shows its icon in its own colour; the others are plain.
     public Brush IconBrush => IsActive
-        ? new SolidColorBrush(ColorOf(Accent))
-        : Look.Palette.Brush("IconBrush");
+        ? new SolidColorBrush(Palette.Parse(Accent))
+        : Palette.Brush("IconBrush");
+
+    /// The space in front sits on the same soft fill as the tab in front.
+    public Brush BackBrush => IsActive ? Palette.Brush("ListViewItemBackgroundSelected") : Palette.Transparent;
 
     /// The mode or the colours changed: the brushes are looked up again.
     public void RefreshLook() => Notify(nameof(IconBrush), nameof(BackBrush));
-
-    public Brush BackBrush
-    {
-        get
-        {
-            if (!IsActive) return new SolidColorBrush(Colors.Transparent);
-            var c = ColorOf(Accent);
-            return new SolidColorBrush(Windows.UI.Color.FromArgb(0x26, c.R, c.G, c.B));
-        }
-    }
-
-    bool Set<T>(ref T field, T value, [CallerMemberName] string? name = null)
-    {
-        if (EqualityComparer<T>.Default.Equals(field, value)) return false;
-        field = value;
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
-        return true;
-    }
-
-    void Notify(params string[] names)
-    {
-        foreach (var n in names) PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(n));
-    }
 }

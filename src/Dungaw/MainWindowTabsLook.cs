@@ -77,7 +77,7 @@ public sealed partial class MainWindow
         bool onIt = _nowPlaying is { } p && (p == front || p == front?.Partner);
         if (onIt && _nowPlayingPaused) _nowPlaying = null;
         bool show = LookNow.NowPlaying && _nowPlaying is { } t && !onIt && _tabs.All.Contains(t);
-        Toggle(NowPlaying, show, e => Look.Motion.FadeUp(e, 0, 8, 300));
+        Look.Motion.Toggle(NowPlaying, show, e => Look.Motion.FadeUp(e, 0, 8, 300));
         if (!show) return;
         var playing = _nowPlaying!;
         NowPlayingText.Text = playing.DisplayTitle;

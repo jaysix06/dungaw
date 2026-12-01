@@ -94,8 +94,8 @@ public sealed partial class MainWindow
         bool leaving = Scrim.Visibility == Visibility.Visible;
         _ = Motion.Open(Scrim, e =>
         {
-            if (!leaving) return Motion.FadeIn(e, 200);
-            Motion.FadeTo(e, 1, 200);
+            if (!leaving) return Motion.FadeIn(e, Motion.Fade);
+            Motion.FadeTo(e, 1, Motion.Fade);
             return Task.CompletedTask;
         });
     }
@@ -121,8 +121,8 @@ public sealed partial class MainWindow
     void ClosePanels(bool keepScrim)
     {
         foreach (var panel in Panels)
-            if (Motion.IsShown(panel)) _ = Motion.Close(panel, p => Motion.Leave(p, 160));
-        if (!keepScrim) _ = Motion.Close(Scrim, e => Motion.FadeOut(e, 200));
+            if (Motion.IsShown(panel)) _ = Motion.Close(panel, p => Motion.Leave(p, Motion.Exit));
+        if (!keepScrim) _ = Motion.Close(Scrim, e => Motion.FadeOut(e, Motion.Fade));
     }
 
     // ------------------------------------------------------------ the side
@@ -145,9 +145,4 @@ public sealed partial class MainWindow
         _ = Motion.SlideIn(Sidebar, folding ? -8 : -16, 280);
     }
 
-    // ------------------------------------------------------------ small things
-
-    /// Shows or hides a loading line, a card, a ring: in with enter, out with a fade.
-    static void Toggle(UIElement e, bool show, Func<UIElement, Task> enter, int outMs = 200) =>
-        Motion.Toggle(e, show, enter, x => Motion.FadeOut(x, outMs));
 }

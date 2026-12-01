@@ -1,13 +1,11 @@
 using System.Collections.ObjectModel;
-using System.ComponentModel;
 using System.Diagnostics;
-using System.Runtime.CompilerServices;
 using Microsoft.Web.WebView2.Core;
 using Dungaw.Store;
 
 namespace Dungaw.Tabs;
 
-public enum DownloadState { InProgress, Completed, Interrupted, Canceled }
+public enum DownloadState { InProgress, Completed, Interrupted, Canceled }  // Canceled: the saved name, kept as is.
 
 /// What's kept about a finished download in downloads.json.
 public sealed class DownloadRecord
@@ -20,10 +18,8 @@ public sealed class DownloadRecord
 }
 
 /// One download, live while it runs, then a record.
-public sealed class DownloadItem : INotifyPropertyChanged
+public sealed class DownloadItem : Observable
 {
-    public event PropertyChangedEventHandler? PropertyChanged;
-
     internal CoreWebView2DownloadOperation? Operation { get; set; }
     public string Url { get; init; } = "";
     public string Path { get; set; } = "";
@@ -61,7 +57,7 @@ public sealed class DownloadItem : INotifyPropertyChanged
             : Size(Received) + " so far",
         DownloadState.Completed => (Total > 0 ? Size(Total) + " · " : "") + Domains.HostOf(Url) +
                                    (File.Exists(Path) ? "" : " · deleted"),
-        DownloadState.Canceled => "Canceled",
+        DownloadState.Canceled => "Cancelled",
         _ => "Stopped before finishing",
     };
 
@@ -76,18 +72,6 @@ public sealed class DownloadItem : INotifyPropertyChanged
     public DownloadRecord ToRecord() =>
         new() { Url = Url, Path = Path, Total = Total, Started = Started, State = State };
 
-    bool Set<T>(ref T field, T value, [CallerMemberName] string? name = null)
-    {
-        if (EqualityComparer<T>.Default.Equals(field, value)) return false;
-        field = value;
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
-        return true;
-    }
-
-    internal void Notify(params string[] names)
-    {
-        foreach (var n in names) PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(n));
-    }
 }
 
 /// Every download, newest first: Dungaw's own list in place of Edge's pop-up.
@@ -182,8 +166,13 @@ public sealed class Downloads
     public static void ShowInFolder(DownloadItem item)
     {
         if (File.Exists(item.Path)) Process.Start("explorer.exe", $"/select,\"{item.Path}\"");
-        else if (System.IO.Path.GetDirectoryName(item.Path) is { } dir && Directory.Exists(dir))
-            Process.Start("explorer.exe", $"\"{dir}\"");
+        else if (System.IO.Path.GetDirectoryName(item.Path) is { } dir) ShowFolder(dir);
+    }
+
+    /// Opens a folder in File Explorer, if it's there.
+    public static void ShowFolder(string folder)
+    {
+        if (Directory.Exists(folder)) Process.Start("explorer.exe", $"\"{folder}\"");
     }
 
     public void Remove(DownloadItem item)

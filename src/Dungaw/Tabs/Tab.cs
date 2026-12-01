@@ -1,5 +1,3 @@
-using System.ComponentModel;
-using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml.Media;
 using Dungaw.Shield;
 
@@ -7,10 +5,8 @@ namespace Dungaw.Tabs;
 
 /// One page in the row of tabs. Until it is first selected it is only an address,
 /// a title and an icon: no page view, no process, nothing loaded.
-public sealed class Tab : INotifyPropertyChanged
+public sealed class Tab : Observable
 {
-    public event PropertyChangedEventHandler? PropertyChanged;
-
     public Tab(string url, string title = "", bool pinned = false, bool isPrivate = false, string? profileName = null)
     {
         _url = url;
@@ -39,14 +35,7 @@ public sealed class Tab : INotifyPropertyChanged
     }
 
     /// The host without "www.", for showing.
-    public string Host
-    {
-        get
-        {
-            var host = Domains.HostOf(Url);
-            return host.StartsWith("www.", StringComparison.Ordinal) ? host[4..] : host;
-        }
-    }
+    public string Host => Domains.WithoutWww(Domains.HostOf(Url));
 
     public string DisplayTitle =>
         !string.IsNullOrWhiteSpace(Title) ? Title
@@ -136,18 +125,6 @@ public sealed class Tab : INotifyPropertyChanged
     /// Whether a page has ever started showing in it (false while only a download came).
     internal bool HasContent { get; set; }
 
-    bool Set<T>(ref T field, T value, [CallerMemberName] string? name = null)
-    {
-        if (EqualityComparer<T>.Default.Equals(field, value)) return false;
-        field = value;
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
-        return true;
-    }
-
-    void Notify(params string[] names)
-    {
-        foreach (var n in names) PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(n));
-    }
 
     public override string ToString() => DisplayTitle;
 }

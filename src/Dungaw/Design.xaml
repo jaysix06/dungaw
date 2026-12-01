@@ -19,7 +19,6 @@
             <SolidColorBrush x:Key="FieldBrush" Color="#0A000000" />
             <SolidColorBrush x:Key="FieldFocusedBrush" Color="#FFFFFF" />
             <SolidColorBrush x:Key="PinTileBrush" Color="#0F000000" />
-            <SolidColorBrush x:Key="PinTileSelectedBrush" Color="#FFFFFF" />
             <SolidColorBrush x:Key="PrivateBrush" Color="#7A4FD6" />
             <SolidColorBrush x:Key="ShieldBrush" Color="#2F7D5B" />
             <SolidColorBrush x:Key="ScrimBrush" Color="#33000000" />
@@ -52,6 +51,43 @@
             <SolidColorBrush x:Key="MiniDarkFrame" Color="#1D1D21" />
             <SolidColorBrush x:Key="MiniDarkPage" Color="#2C2C31" />
             <SolidColorBrush x:Key="MiniDarkLine" Color="#33FFFFFF" />
+            <!-- The welcome's own colour, and only the welcome's (Settings' search flash borrows it). -->
+            <SolidColorBrush x:Key="BrandAccentBrush" Color="#5B4FE8" />
+            <SolidColorBrush x:Key="BrandAccentSoftBrush" Color="#1F5B4FE8" />
+            <SolidColorBrush x:Key="OnBrandAccentBrush" Color="#FFFFFF" />
+            <!-- Ink: where Windows would put its accent colour (a switch that's on, a slider's
+                 fill, the main button, the picture chosen), Dungaw puts this instead. -->
+            <Color x:Key="InkColor">#2A2A2F</Color>
+            <SolidColorBrush x:Key="InkBrush" Color="#2A2A2F" />
+            <SolidColorBrush x:Key="InkHoverBrush" Color="#3D3D43" />
+            <SolidColorBrush x:Key="InkPressedBrush" Color="#505057" />
+            <!-- The ring around something chosen or in front (a swatch, a split half, a key being recorded). -->
+            <SolidColorBrush x:Key="SelectedRingBrush" Color="#8C2A2A2F" />
+            <SolidColorBrush x:Key="FocusLineBrush" Color="#4D000000" />
+            <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="#0A000000" />
+            <!-- Ink in WinUI's own controls: their templates look these names up. -->
+            <StaticResource x:Key="ToggleSwitchFillOn" ResourceKey="InkBrush" />
+            <StaticResource x:Key="ToggleSwitchFillOnPointerOver" ResourceKey="InkHoverBrush" />
+            <StaticResource x:Key="ToggleSwitchFillOnPressed" ResourceKey="InkPressedBrush" />
+            <StaticResource x:Key="SliderTrackValueFill" ResourceKey="InkBrush" />
+            <StaticResource x:Key="SliderTrackValueFillPointerOver" ResourceKey="InkHoverBrush" />
+            <StaticResource x:Key="SliderTrackValueFillPressed" ResourceKey="InkPressedBrush" />
+            <StaticResource x:Key="SliderThumbBackground" ResourceKey="InkBrush" />
+            <StaticResource x:Key="SliderThumbBackgroundPointerOver" ResourceKey="InkHoverBrush" />
+            <StaticResource x:Key="SliderThumbBackgroundPressed" ResourceKey="InkPressedBrush" />
+            <StaticResource x:Key="ProgressBarForeground" ResourceKey="InkBrush" />
+            <StaticResource x:Key="ProgressRingForegroundThemeBrush" ResourceKey="InkBrush" />
+            <StaticResource x:Key="AccentButtonBackground" ResourceKey="InkBrush" />
+            <StaticResource x:Key="AccentButtonBackgroundPointerOver" ResourceKey="InkHoverBrush" />
+            <StaticResource x:Key="AccentButtonBackgroundPressed" ResourceKey="InkPressedBrush" />
+            <StaticResource x:Key="GridViewItemSelectedBorderBrush" ResourceKey="SelectedRingBrush" />
+            <StaticResource x:Key="GridViewItemSelectedPointerOverBorderBrush" ResourceKey="SelectedRingBrush" />
+            <StaticResource x:Key="GridViewItemSelectedPressedBorderBrush" ResourceKey="SelectedRingBrush" />
+            <StaticResource x:Key="HyperlinkButtonForeground" ResourceKey="TextBrush" />
+            <StaticResource x:Key="HyperlinkButtonForegroundPointerOver" ResourceKey="MutedTextBrush" />
+            <StaticResource x:Key="HyperlinkButtonForegroundPressed" ResourceKey="MutedTextBrush" />
+            <!-- A focused text box: a quiet line under it, not a coloured one. -->
+            <StaticResource x:Key="TextControlElevationBorderFocusedBrush" ResourceKey="FocusLineBrush" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
             <SolidColorBrush x:Key="TextBrush" Color="#F4F4F5" />
@@ -63,7 +99,6 @@
             <SolidColorBrush x:Key="FieldBrush" Color="#0FFFFFFF" />
             <SolidColorBrush x:Key="FieldFocusedBrush" Color="#262626" />
             <SolidColorBrush x:Key="PinTileBrush" Color="#12FFFFFF" />
-            <SolidColorBrush x:Key="PinTileSelectedBrush" Color="#2E2E2E" />
             <SolidColorBrush x:Key="PrivateBrush" Color="#B79CFF" />
             <SolidColorBrush x:Key="ShieldBrush" Color="#6FD0A2" />
             <SolidColorBrush x:Key="ScrimBrush" Color="#66000000" />
@@ -94,12 +129,50 @@
             <SolidColorBrush x:Key="MiniDarkFrame" Color="#141417" />
             <SolidColorBrush x:Key="MiniDarkPage" Color="#2A2A2F" />
             <SolidColorBrush x:Key="MiniDarkLine" Color="#33FFFFFF" />
+            <SolidColorBrush x:Key="BrandAccentBrush" Color="#A49AFF" />
+            <SolidColorBrush x:Key="BrandAccentSoftBrush" Color="#2EA49AFF" />
+            <SolidColorBrush x:Key="OnBrandAccentBrush" Color="#16141F" />
+            <Color x:Key="InkColor">#ECECEE</Color>
+            <SolidColorBrush x:Key="InkBrush" Color="#ECECEE" />
+            <SolidColorBrush x:Key="InkHoverBrush" Color="#D6D6DA" />
+            <SolidColorBrush x:Key="InkPressedBrush" Color="#BDBDC2" />
+            <SolidColorBrush x:Key="SelectedRingBrush" Color="#A6ECECEE" />
+            <SolidColorBrush x:Key="FocusLineBrush" Color="#59FFFFFF" />
+            <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="#0FFFFFFF" />
+            <StaticResource x:Key="ToggleSwitchFillOn" ResourceKey="InkBrush" />
+            <StaticResource x:Key="ToggleSwitchFillOnPointerOver" ResourceKey="InkHoverBrush" />
+            <StaticResource x:Key="ToggleSwitchFillOnPressed" ResourceKey="InkPressedBrush" />
+            <StaticResource x:Key="SliderTrackValueFill" ResourceKey="InkBrush" />
+            <StaticResource x:Key="SliderTrackValueFillPointerOver" ResourceKey="InkHoverBrush" />
+            <StaticResource x:Key="SliderTrackValueFillPressed" ResourceKey="InkPressedBrush" />
+            <StaticResource x:Key="SliderThumbBackground" ResourceKey="InkBrush" />
+            <StaticResource x:Key="SliderThumbBackgroundPointerOver" ResourceKey="InkHoverBrush" />
+            <StaticResource x:Key="SliderThumbBackgroundPressed" ResourceKey="InkPressedBrush" />
+            <StaticResource x:Key="ProgressBarForeground" ResourceKey="InkBrush" />
+            <StaticResource x:Key="ProgressRingForegroundThemeBrush" ResourceKey="InkBrush" />
+            <StaticResource x:Key="AccentButtonBackground" ResourceKey="InkBrush" />
+            <StaticResource x:Key="AccentButtonBackgroundPointerOver" ResourceKey="InkHoverBrush" />
+            <StaticResource x:Key="AccentButtonBackgroundPressed" ResourceKey="InkPressedBrush" />
+            <StaticResource x:Key="GridViewItemSelectedBorderBrush" ResourceKey="SelectedRingBrush" />
+            <StaticResource x:Key="GridViewItemSelectedPointerOverBorderBrush" ResourceKey="SelectedRingBrush" />
+            <StaticResource x:Key="GridViewItemSelectedPressedBorderBrush" ResourceKey="SelectedRingBrush" />
+            <StaticResource x:Key="HyperlinkButtonForeground" ResourceKey="TextBrush" />
+            <StaticResource x:Key="HyperlinkButtonForegroundPointerOver" ResourceKey="MutedTextBrush" />
+            <StaticResource x:Key="HyperlinkButtonForegroundPressed" ResourceKey="MutedTextBrush" />
+            <StaticResource x:Key="TextControlElevationBorderFocusedBrush" ResourceKey="FocusLineBrush" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 
     <x:Double x:Key="TitleBarHeight">36</x:Double>
+    <!-- Corners, smallest to largest: a tag or badge, a button or field, a card or the page, a panel. -->
+    <CornerRadius x:Key="SmallCorner">4</CornerRadius>
+    <CornerRadius x:Key="ControlCorner">6</CornerRadius>
+    <CornerRadius x:Key="CardCorner">8</CornerRadius>
     <CornerRadius x:Key="PageCorner">8</CornerRadius>
     <CornerRadius x:Key="PanelCorner">10</CornerRadius>
+    <!-- What sits in a panel's lower part, and the sidebar out over the page from the left. -->
+    <CornerRadius x:Key="PanelBottomCorner">0,0,10,10</CornerRadius>
+    <CornerRadius x:Key="PageRightCorner">0,8,8,0</CornerRadius>
     <FontFamily x:Key="Icons">Segoe Fluent Icons,Segoe MDL2 Assets</FontFamily>
     <!-- The window's typeface: Satoshi, round and quiet; Segoe UI for whatever it has no letters for. -->
     <FontFamily x:Key="UiFont">ms-appx:///Assets/Fonts/Satoshi-Variable.ttf#Satoshi Variable, Segoe UI Variable Text, Segoe UI</FontFamily>
@@ -113,11 +186,27 @@
         <Setter Property="Padding" Value="0" />
         <Setter Property="Width" Value="30" />
         <Setter Property="Height" Value="30" />
-        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="CornerRadius" Value="{StaticResource ControlCorner}" />
         <Setter Property="Foreground" Value="{ThemeResource IconBrush}" />
         <Setter Property="FontFamily" Value="{StaticResource Icons}" />
         <Setter Property="FontSize" Value="13" />
         <Setter Property="look:Lift.On" Value="True" />
+    </Style>
+
+    <!-- The same quiet button with words on it (a bookmark on the bar, Reset). -->
+    <Style x:Key="QuietTextButton" TargetType="Button" BasedOn="{StaticResource QuietButton}">
+        <Setter Property="Width" Value="Auto" />
+        <Setter Property="Height" Value="28" />
+        <Setter Property="Padding" Value="8,0" />
+        <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Foreground" Value="{ThemeResource TextBrush}" />
+        <Setter Property="look:Lift.On" Value="False" />
+    </Style>
+
+    <!-- A button that deletes or clears something for good: plain, its words in red. -->
+    <Style x:Key="DangerButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource DangerTextBrush}" />
     </Style>
 
     <Style x:Key="PanelBorder" TargetType="Border">
@@ -127,10 +216,62 @@
         <Setter Property="CornerRadius" Value="{StaticResource PanelCorner}" />
     </Style>
 
-    <Style x:Key="SectionHeader" TargetType="TextBlock">
-        <Setter Property="FontWeight" Value="SemiBold" />
+    <!-- A panel over the window (Ctrl+K, history, bookmarks, downloads, hidden): the
+         same place and padding for each. A list fills the height; a short one (Ctrl+K,
+         hidden) is narrower and only as tall as it needs. -->
+    <x:Double x:Key="ListPanelWidth">620</x:Double>
+    <x:Double x:Key="CompactPanelWidth">540</x:Double>
+    <Style x:Key="OverlayPanel" TargetType="Border" BasedOn="{StaticResource PanelBorder}">
+        <Setter Property="Width" Value="{StaticResource ListPanelWidth}" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="Margin" Value="0,72,0,72" />
+        <Setter Property="Padding" Value="12" />
+    </Style>
+
+    <!-- What a list says when there's nothing in it, in the middle of where the list would be. -->
+    <Style x:Key="EmptyState" TargetType="TextBlock">
         <Setter Property="FontSize" Value="13" />
-        <Setter Property="Margin" Value="0,18,0,6" />
+        <Setter Property="Foreground" Value="{ThemeResource MutedTextBrush}" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="TextAlignment" Value="Center" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="Margin" Value="0,28" />
+    </Style>
+
+    <!-- Text, smallest to largest. -->
+    <Style x:Key="CaptionText" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Foreground" Value="{ThemeResource MutedTextBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style x:Key="BodyText" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Foreground" Value="{ThemeResource TextBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style x:Key="CardTitle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{ThemeResource TextBrush}" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style x:Key="CardNote" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Foreground" Value="{ThemeResource MutedTextBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="LineHeight" Value="17" />
+    </Style>
+    <Style x:Key="PanelTitle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{ThemeResource TextBrush}" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style x:Key="HeroTitle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="24" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{ThemeResource TextBrush}" />
     </Style>
 
     <Style x:Key="MiniFrameLight" TargetType="Border">
@@ -157,7 +298,7 @@
         <Setter Property="Background" Value="{ThemeResource SettingCardBrush}" />
         <Setter Property="BorderBrush" Value="{ThemeResource SettingCardLineBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="CornerRadius" Value="{StaticResource CardCorner}" />
         <Setter Property="Padding" Value="14,10,16,10" />
         <Setter Property="MinHeight" Value="62" />
         <Setter Property="IsTabStop" Value="False" />
@@ -177,7 +318,7 @@
                         </Grid.ColumnDefinitions>
                         <Border x:Name="Flash" Grid.ColumnSpan="3" Margin="-14,-10,-16,-10"
                                 Background="{ThemeResource SettingCardFlashBrush}" IsHitTestVisible="False" />
-                        <Border x:Name="IconBox" Width="34" Height="34" CornerRadius="8" VerticalAlignment="Center"
+                        <Border x:Name="IconBox" Width="34" Height="34" CornerRadius="{StaticResource CardCorner}" VerticalAlignment="Center"
                                 Background="{ThemeResource SettingIconBrush}">
                             <FontIcon Glyph="{TemplateBinding Glyph}" FontSize="15" Foreground="{ThemeResource IconBrush}" />
                         </Border>

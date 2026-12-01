@@ -122,9 +122,9 @@ public sealed class ShieldService
         tab.BlockedCount++;
     }
 
+    /// Web pages, and their sockets.
     static bool IsWeb(string uri) =>
-        uri.StartsWith("https:", StringComparison.OrdinalIgnoreCase)
-        || uri.StartsWith("http:", StringComparison.OrdinalIgnoreCase)
+        Domains.IsWeb(uri)
         || uri.StartsWith("wss:", StringComparison.OrdinalIgnoreCase)
         || uri.StartsWith("ws:", StringComparison.OrdinalIgnoreCase);
 

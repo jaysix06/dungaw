@@ -3,7 +3,6 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Dungaw.Store;
-using Windows.System;
 
 namespace Dungaw;
 
@@ -42,10 +41,12 @@ public sealed partial class BookmarksPanel : UserControl
             .Select(b => new BookmarkRow(b.Id, b.Url, b.Title.Length > 0 ? b.Title : History.Bare(b.Url),
                 History.Bare(b.Url), b.Folder))
             .ToList();
-        CountText.Text = _bookmarks.All.Count == 0
-            ? "No bookmarks yet"
-            : found.Count == _bookmarks.All.Count ? $"{found.Count} bookmark{(found.Count == 1 ? "" : "s")}"
-            : $"{found.Count} of {_bookmarks.All.Count}";
+        int all = _bookmarks.All.Count;
+        PanelKeys.ShowEmpty(Results, EmptyText, found.Count == 0, all == 0 ? "No bookmarks yet" : "No bookmarks match");
+        CountText.Text = all == 0 ? "" : found.Count == all ? Words.Count(all, "bookmark") : $"{found.Count:N0} of {all:N0}";
+        HintText.Text = KeyHints.Of("bookmark") is { Length: > 0 } key
+            ? $"{key} bookmarks the page you're on. Right-click a bookmark to change it."
+            : "Right-click a bookmark to change it.";
     }
 
     void OnResultClick(object sender, ItemClickEventArgs e)
@@ -97,28 +98,8 @@ public sealed partial class BookmarksPanel : UserControl
         flyout.ShowAt(anchor);
     }
 
-    void OnKeyDown(object sender, KeyRoutedEventArgs e)
-    {
-        switch (e.Key)
-        {
-            case VirtualKey.Escape:
-                Dismissed?.Invoke();
-                e.Handled = true;
-                break;
-            case VirtualKey.Enter when e.OriginalSource is TextBox && Results.Items.Count > 0:
-                if (Results.Items[0] is BookmarkRow first) OpenRequested?.Invoke(first.Url);
-                e.Handled = true;
-                break;
-            case VirtualKey.Down when e.OriginalSource is TextBox && Results.Items.Count > 0:
-                Results.SelectedIndex = 0;
-                (Results.ContainerFromIndex(0) as ListViewItem)?.Focus(FocusState.Keyboard);
-                e.Handled = true;
-                break;
-            case VirtualKey.Delete when e.OriginalSource is not TextBox && Results.SelectedItem is BookmarkRow row:
-                _bookmarks?.Remove(row.Id);
-                Refresh();
-                e.Handled = true;
-                break;
-        }
-    }
+    void OnKeyDown(object sender, KeyRoutedEventArgs e) =>
+        PanelKeys.Handle(e, Results, () => Dismissed?.Invoke(),
+            open: row => OpenRequested?.Invoke(((BookmarkRow)row).Url),
+            remove: row => { _bookmarks?.Remove(((BookmarkRow)row).Id); Refresh(); });
 }

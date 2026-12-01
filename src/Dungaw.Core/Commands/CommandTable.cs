@@ -7,7 +7,7 @@ public sealed record CommandInfo(string Id, string Title, string[] DefaultKeys, 
 
 /// Every command and its keys, in one table: the window's shortcuts and the
 /// script that passes them on from inside pages are both built from it, and
-/// Settings › Shortcuts (later) lets each be changed.
+/// Settings › Shortcuts lets each be changed.
 /// Keys follow Search's, with Ctrl for Cmd; where Windows or Chromium already
 /// owns a key, the Windows habit is the first key and Search's the second.
 public static class CommandTable
@@ -31,14 +31,14 @@ public static class CommandTable
         new("back", "Back", ["Alt+Left", "Ctrl+["]),
         new("forward", "Forward", ["Alt+Right", "Ctrl+]"]),
         new("reload", "Reload", ["Ctrl+R", "F5"]),
-        new("reloadorigin", "Reload from origin (skip the cache)", ["Ctrl+F5", "Shift+F5"]),
+        new("reloadorigin", "Reload without the cache", ["Ctrl+F5", "Shift+F5"]),
         new("history", "History", ["Ctrl+Y", "Ctrl+H"]),
         new("settings", "Settings", ["Ctrl+,"]),
-        new("layout", "Tabs on the side or along the top", ["Ctrl+Shift+S"]),
+        new("layout", "Tabs in the sidebar or across the top", ["Ctrl+Shift+S"]),
         new("fold", "Fold the sidebar away", ["Ctrl+S"]),
         new("reader", "Reading mode", ["Ctrl+Alt+R", "Ctrl+Shift+R"]),
         new("pip", "Float the video", ["Ctrl+Shift+P"]),
-        new("hide", "Hide something on this page", ["Ctrl+Shift+H"]),
+        new("hide", "Hide something on this site", ["Ctrl+Shift+H"]),
         new("hidden", "What's hidden here", ["Ctrl+Shift+U"]),
         new("nextspace", "Next space", ["Ctrl+Alt+PageDown"]),
         new("previousspace", "Previous space", ["Ctrl+Alt+PageUp"]),
@@ -97,6 +97,10 @@ public static class CommandTable
                     yield return (command, shortcut);
         }
     }
+
+    /// The first key a command has now, as written ("Ctrl+D"); "" when it has none.
+    public static string KeyFor(string id, IReadOnlyDictionary<string, List<string>>? overrides = null) =>
+        Bindings(overrides).Where(b => b.Command.Id == id).Select(b => b.Keys.ToString()).FirstOrDefault() ?? "";
 
     /// Shortcuts bound to more than one command, for Settings to flag.
     public static IEnumerable<IGrouping<string, (CommandInfo Command, Shortcut Keys)>> Conflicts(

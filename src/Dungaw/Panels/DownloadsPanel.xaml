@@ -7,8 +7,7 @@
     xmlns:local="using:Dungaw">
 
     <!-- Ctrl+J: downloads, newest first. -->
-    <Border Style="{StaticResource PanelBorder}" Width="600" Margin="0,70,0,70"
-            HorizontalAlignment="Center" Padding="12" KeyDown="OnKeyDown">
+    <Border Style="{StaticResource OverlayPanel}" KeyDown="OnKeyDown">
         <Grid RowSpacing="8">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -19,13 +18,13 @@
             <ListView x:Name="Results" Grid.Row="1" SelectionMode="None">
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="tabs:DownloadItem">
-                        <Grid ColumnSpacing="8" Padding="0,8">
+                        <Grid ColumnSpacing="12" Padding="0,6">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Spacing="2">
-                                <TextBlock Text="{x:Bind FileName, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{x:Bind FileName, Mode=OneWay}" TextTrimming="CharacterEllipsis" Tag="title" />
                                 <ProgressBar Value="{x:Bind Progress, Mode=OneWay}" Maximum="100"
                                              IsIndeterminate="{x:Bind local:Ui.Not(HasTotal), Mode=OneWay}"
                                              Visibility="{x:Bind IsActive, Mode=OneWay}" Margin="0,4,0,2" />
@@ -44,12 +43,13 @@
                     </DataTemplate>
                 </ListView.ItemTemplate>
             </ListView>
+            <TextBlock x:Name="EmptyText" Grid.Row="1" Style="{StaticResource EmptyState}" Visibility="Collapsed" />
             <Grid Grid.Row="2">
                 <TextBlock x:Name="CountText" FontSize="12" VerticalAlignment="Center"
                            Foreground="{ThemeResource MutedTextBrush}" />
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
                     <Button Content="Open Downloads folder" Click="OnFolderClick" />
-                    <Button Content="Clear list" Click="OnClearClick" />
+                    <Button Content="Clear finished" Click="OnClearClick" ToolTipService.ToolTip="Remove finished downloads from the list (the files stay)" />
                 </StackPanel>
             </Grid>
         </Grid>

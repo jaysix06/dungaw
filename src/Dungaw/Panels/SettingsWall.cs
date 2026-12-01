@@ -1,9 +1,7 @@
-using System.ComponentModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
-using Dungaw.Commands;
 using Dungaw.Store;
 using Dungaw.Tabs;
 using Dungaw.Wall;
@@ -12,17 +10,12 @@ using Microsoft.Windows.Storage.Pickers;
 namespace Dungaw;
 
 /// One style in Settings › Blank tab, with its live preview.
-public sealed class WallChoice : INotifyPropertyChanged
+public sealed class WallChoice : Observable
 {
-    public event PropertyChangedEventHandler? PropertyChanged;
     public Effect Effect { get; init; }
     public string Name { get; init; } = "";
     WriteableBitmap? _preview;
-    public WriteableBitmap? Preview
-    {
-        get => _preview;
-        set { _preview = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Preview))); }
-    }
+    public WriteableBitmap? Preview { get => _preview; set => Set(ref _preview, value); }
 }
 
 public sealed record SourceChoice(string Id, string Name);
@@ -88,13 +81,13 @@ public sealed partial class SettingsPanel
         WallSwatches.Visibility = kind is "color" or "gradient" ? Visibility.Visible : Visibility.Collapsed;
         if (kind == "color")
             foreach (var hex in Colours)
-                WallSwatches.Children.Add(Swatch(new SolidColorBrush(Space.ColorOf(hex)), "color:" + hex));
+                WallSwatches.Children.Add(Swatch(new SolidColorBrush(Look.Palette.Parse(hex)), "color:" + hex));
         else if (kind == "gradient")
             foreach (var (top, bottom) in Gradients)
             {
                 var brush = new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(0, 1) };
-                brush.GradientStops.Add(new GradientStop { Color = Space.ColorOf(top), Offset = 0 });
-                brush.GradientStops.Add(new GradientStop { Color = Space.ColorOf(bottom), Offset = 1 });
+                brush.GradientStops.Add(new GradientStop { Color = Look.Palette.Parse(top), Offset = 0 });
+                brush.GradientStops.Add(new GradientStop { Color = Look.Palette.Parse(bottom), Offset = 1 });
                 WallSwatches.Children.Add(Swatch(brush, $"gradient:{top},{bottom}"));
             }
         bool usesColour = Wall.Effect is Effect.Characters or Effect.Halftone;
@@ -113,7 +106,7 @@ public sealed partial class SettingsPanel
         {
             Width = 34, Height = 34, CornerRadius = new CornerRadius(17), Padding = new Thickness(0), Background = fill,
             BorderThickness = new Thickness(Wall.Source == source ? 3 : 0),
-            BorderBrush = Look.Palette.Brush("ShieldBrush"),
+            BorderBrush = Look.Palette.Brush("SelectedRingBrush"),
         };
         b.Click += (_, _) => SetWallSource(source);
         Look.Motion.Hover(b, 1.1f, 0.9f);

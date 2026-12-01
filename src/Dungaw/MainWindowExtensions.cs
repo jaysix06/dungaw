@@ -71,7 +71,7 @@ public sealed partial class MainWindow
                                     (ext.Version.Length > 0 ? " · " + ext.Version : "")));
             Grid.SetColumn(text, 1);
             row.Children.Add(text);
-            var more = new Button { Content = "", FontFamily = new FontFamily("Segoe Fluent Icons,Segoe MDL2 Assets"), Padding = new Thickness(8, 4, 8, 4) };
+            var more = new Button { Content = "", FontFamily = (FontFamily)Application.Current.Resources["Icons"], Padding = new Thickness(8, 4, 8, 4) };
             var menu = new MenuFlyout();
             void Item(string label, Func<Task> act)
             {

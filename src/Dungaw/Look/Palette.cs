@@ -1,3 +1,4 @@
+using Dungaw.Wall;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
@@ -21,6 +22,19 @@ public static class Palette
         return (Brush)Application.Current.Resources[key];
     }
 
+    /// A solid brush's colour, for what takes a colour rather than a brush (the caption buttons).
+    public static Color ColorOf(string key, ElementTheme theme) =>
+        Brush(key, theme) is SolidColorBrush solid ? solid.Color : Microsoft.UI.Colors.Transparent;
+
+    /// "#RRGGBB" as a colour; grey if it isn't one.
+    public static Color Parse(string hex)
+    {
+        var (r, g, b) = Pixels.Split(Pixels.Parse(hex));
+        return Color.FromArgb(255, (byte)r, (byte)g, (byte)b);
+    }
+
+    public static readonly SolidColorBrush Transparent = new(Microsoft.UI.Colors.Transparent);
+
     static ResourceDictionary? Dictionary(ElementTheme theme)
     {
         var name = theme == ElementTheme.Dark ? "Dark" : "Light";
@@ -33,30 +47,46 @@ public static class Palette
     // ------------------------------------------------------------ text and icons
 
     // The text and icons on the column and the frame: near black on light, near
-    // white on dark, each with a little of the space's colour so they belong to
-    // it, and the quieter ones still well clear of grey-on-grey.
-    static readonly Color LightText = Color.FromArgb(255, 0x12, 0x12, 0x14);
-    static readonly Color LightIcon = Color.FromArgb(255, 0x34, 0x34, 0x38);
-    static readonly Color LightMuted = Color.FromArgb(255, 0x56, 0x56, 0x5C);
-    static readonly Color DarkText = Color.FromArgb(255, 0xF4, 0xF4, 0xF5);
-    static readonly Color DarkIcon = Color.FromArgb(255, 0xD8, 0xD8, 0xDC);
-    static readonly Color DarkMuted = Color.FromArgb(255, 0xAE, 0xAE, 0xB4);
+    // white on dark (Design.xaml), each with a little of the space's colour so
+    // they belong to it, and the quieter ones still well clear of grey-on-grey.
+    static readonly Dictionary<(ElementTheme, string), Color> Untinted = [];
 
     /// Tints the text, icon and quiet text colours of both modes with the space's
     /// colour. The brushes are shared, so everything drawn with them follows.
     public static void TintText(Color accent)
     {
-        Tint(ElementTheme.Light, "TextBrush", LightText, accent, 0.06);
-        Tint(ElementTheme.Light, "IconBrush", LightIcon, accent, 0.16);
-        Tint(ElementTheme.Light, "MutedTextBrush", LightMuted, accent, 0.18);
-        Tint(ElementTheme.Dark, "TextBrush", DarkText, accent, 0.05);
-        Tint(ElementTheme.Dark, "IconBrush", DarkIcon, accent, 0.14);
-        Tint(ElementTheme.Dark, "MutedTextBrush", DarkMuted, accent, 0.16);
+        Tint(ElementTheme.Light, "TextBrush", accent, 0.06);
+        Tint(ElementTheme.Light, "IconBrush", accent, 0.16);
+        Tint(ElementTheme.Light, "MutedTextBrush", accent, 0.18);
+        Tint(ElementTheme.Dark, "TextBrush", accent, 0.05);
+        Tint(ElementTheme.Dark, "IconBrush", accent, 0.14);
+        Tint(ElementTheme.Dark, "MutedTextBrush", accent, 0.16);
     }
 
-    static void Tint(ElementTheme theme, string key, Color baseColour, Color accent, double amount)
+    static void Tint(ElementTheme theme, string key, Color accent, double amount)
     {
-        if (Dictionary(theme) is { } dict && dict.TryGetValue(key, out var value) && value is SolidColorBrush brush)
-            brush.Color = Grounds.Mix(baseColour, accent, amount);
+        if (Dictionary(theme) is not { } dict || !dict.TryGetValue(key, out var value) || value is not SolidColorBrush brush) return;
+        if (!Untinted.TryGetValue((theme, key), out var original)) Untinted[(theme, key)] = original = brush.Color;
+        brush.Color = Grounds.Mix(original, accent, amount);
     }
+}
+
+/// The colours the window's grounds share.
+public static class Grounds
+{
+    public static Color Base(bool dark) => dark ? Color.FromArgb(255, 0x1C, 0x1C, 0x1C) : Color.FromArgb(255, 0xF3, 0xF3, 0xF3);
+
+    /// Mica's usual colour, a first guess before the screen is sampled.
+    public static Color Mica(bool dark) => dark ? Color.FromArgb(255, 0x20, 0x20, 0x20) : Base(dark);
+
+    /// Solid: the mode's own ground, with a touch of the space's colour.
+    public static Color Solid(Color accent, bool dark) => Mix(Base(dark), accent, dark ? 0.1 : 0.07);
+
+    public static Color Mix(Color a, Color b, double t)
+    {
+        var (r, g, bl) = Pixels.Split(Pixels.Mix(Pack(a), Pack(b), t));
+        return Color.FromArgb(255, (byte)r, (byte)g, (byte)bl);
+    }
+
+    static uint Pack(Color c) => Pixels.Rgb(c.R, c.G, c.B);
 }

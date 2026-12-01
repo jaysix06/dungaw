@@ -131,10 +131,10 @@ public sealed partial class SettingCard : ContentControl
     {
         StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.3, AnimationDesired = Motion.On });
         if (_flash is null) return;
-        await Task.Delay(Motion.On ? 220 : 0);
+        await Motion.Wait(220);
         Motion.Pulse(this, 1.015f);
         await Motion.FadeIn(_flash, 160);
-        await Task.Delay(Motion.On ? 500 : 900);
+        await Motion.Wait(500, withoutMotion: 900);
         await Motion.FadeOut(_flash, 600);
     }
 }

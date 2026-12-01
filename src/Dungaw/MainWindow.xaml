@@ -14,7 +14,7 @@
         <Grid.Resources>
             <!-- A pinned tab: its icon (or first letter) on a small tile. -->
             <DataTemplate x:Key="PinTemplate" x:DataType="tabs:Tab">
-                <Grid Width="44" Height="36" CornerRadius="8" Background="{ThemeResource PinTileBrush}"
+                <Grid Width="44" Height="36" CornerRadius="{StaticResource CardCorner}" Background="{ThemeResource PinTileBrush}"
                       Opacity="{x:Bind DimOpacity, Mode=OneWay}"
                       ToolTipService.ToolTip="{x:Bind DisplayTitle, Mode=OneWay}"
                       PointerReleased="OnTabPointerReleased">
@@ -63,7 +63,7 @@
                     <Grid VerticalAlignment="Center">
                         <Image Source="{x:Bind Icon, Mode=OneWay}" Width="16" Height="16"
                                Visibility="{x:Bind HasIcon, Mode=OneWay}" />
-                        <Border Width="16" Height="16" CornerRadius="4" Background="{ThemeResource PinTileBrush}"
+                        <Border Width="16" Height="16" CornerRadius="{StaticResource SmallCorner}" Background="{ThemeResource PinTileBrush}"
                                 Visibility="{x:Bind ShowLetter, Mode=OneWay}">
                             <TextBlock Text="{x:Bind Letter, Mode=OneWay}" FontSize="10" FontWeight="SemiBold"
                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -73,15 +73,14 @@
                         <FontIcon Glyph="&#xE72E;" FontSize="11" Foreground="{ThemeResource PrivateBrush}"
                                   Visibility="{x:Bind IsPrivate}" />
                         <!-- Half of a split view. -->
-                        <TextBlock Text="&#x25EB;" FontFamily="Segoe UI Symbol" FontSize="12"
-                                   Foreground="{ThemeResource ShieldBrush}" VerticalAlignment="Center"
-                                   Visibility="{x:Bind IsSplit, Mode=OneWay}" />
+                        <FontIcon Glyph="&#xE89A;" FontSize="11" Foreground="{ThemeResource IconBrush}"
+                                  Visibility="{x:Bind IsSplit, Mode=OneWay}" />
                         <TextBlock Text="{x:Bind DisplayTitle, Mode=OneWay}" TextTrimming="CharacterEllipsis"
                                    MaxLines="1" FontSize="13" Tag="title" />
                     </StackPanel>
                     <Button Grid.Column="2" Style="{StaticResource QuietButton}" Width="24" Height="24"
                             Content="&#xE711;" FontSize="10" Click="OnCloseTabClick"
-                            ToolTipService.ToolTip="Close (Ctrl+W)"
+                            ToolTipService.ToolTip="{x:Bind local:KeyHints.With('Close', 'close')}"
                             Visibility="{x:Bind IsSelected, Mode=OneWay}" />
                 </Grid>
             </DataTemplate>
@@ -100,11 +99,11 @@
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
-            <RowDefinition x:Name="TopRow" Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- Glass's grain (Settings › Window), under everything; the page covers it. -->
+        <!-- Glass's grain (Settings › Appearance), under everything; the page covers it. -->
         <look:GrainLayer x:Name="Grain" Grid.ColumnSpan="2" Grid.RowSpan="2" Visibility="Collapsed" />
 
         <!-- Tabs across the top (Ctrl+Shift+S); hidden while they run down the side. -->
@@ -115,7 +114,7 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" MinWidth="120" />
                 <ColumnDefinition x:Name="TopAddressColumn" Width="320" />
-                <ColumnDefinition x:Name="TopCaptionSpace" Width="140" />
+                <ColumnDefinition Width="140" />
             </Grid.ColumnDefinitions>
             <StackPanel x:Name="TopNavSlot" Orientation="Horizontal" VerticalAlignment="Center" />
             <ListView x:Name="TopPinnedView" Grid.Column="1" SelectionMode="None" IsItemClickEnabled="True"
@@ -163,20 +162,20 @@
             <!-- Its own ground, only while it is out over the page from the window's edge. -->
             <Border x:Name="SidebarGround" Grid.RowSpan="5" Margin="-8,0,-6,-8" Visibility="Collapsed"
                     Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource PanelBorderBrush}"
-                    BorderThickness="0,0,1,0" CornerRadius="0,8,8,0" />
+                    BorderThickness="0,0,1,0" CornerRadius="{StaticResource PageRightCorner}" />
 
             <StackPanel x:Name="NavButtons" Orientation="Horizontal" Spacing="2" VerticalAlignment="Bottom">
                 <Button x:Name="BackButton" Style="{StaticResource QuietButton}" Content="&#xE72B;"
-                        Click="OnBackClick" ToolTipService.ToolTip="Back (Alt+Left)" />
+                        Click="OnBackClick" />
                 <Button x:Name="ForwardButton" Style="{StaticResource QuietButton}" Content="&#xE72A;"
-                        Click="OnForwardClick" ToolTipService.ToolTip="Forward (Alt+Right)" />
+                        Click="OnForwardClick" />
                 <Button x:Name="ReloadButton" Style="{StaticResource QuietButton}" Content="&#xE72C;"
-                        Click="OnReloadClick" ToolTipService.ToolTip="Reload (Ctrl+R)" />
+                        Click="OnReloadClick" />
             </StackPanel>
 
             <!-- The one field: address or words; suggestions only from your own history. -->
             <Border x:Name="SideAddressSlot" Grid.Row="1">
-                <Grid x:Name="AddressField" CornerRadius="8" Background="{ThemeResource FieldBrush}"
+                <Grid x:Name="AddressField" CornerRadius="{StaticResource CardCorner}" Background="{ThemeResource FieldBrush}"
                       BorderThickness="1" BorderBrush="Transparent" Tapped="OnAddressFieldTapped">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
@@ -212,10 +211,10 @@
                         <!-- Filled when the page is bookmarked; click (or Ctrl+D) to toggle. -->
                         <Button x:Name="StarButton" Style="{StaticResource QuietButton}"
                                 Width="26" Content="&#xE734;" FontSize="12" Click="OnStarClick"
-                                ToolTipService.ToolTip="Bookmark this page (Ctrl+D)" Visibility="Collapsed" />
+                                Visibility="Collapsed" />
                         <Button x:Name="ShieldButton" Style="{StaticResource QuietButton}"
                                 Width="Auto" MinWidth="30" Padding="6,0" Margin="0,0,2,0"
-                                ToolTipService.ToolTip="Blocker on this site">
+                                ToolTipService.ToolTip="This site">
                             <StackPanel Orientation="Horizontal" Spacing="4">
                                 <FontIcon x:Name="ShieldIcon" Glyph="&#xEA18;" FontSize="12"
                                           Foreground="{ThemeResource ShieldBrush}" />
@@ -226,8 +225,7 @@
                                 <Flyout x:Name="ShieldFlyout" Opening="OnShieldFlyoutOpening">
                                     <!-- The site card: everything about this site in one place. -->
                                     <StackPanel Width="290" Spacing="8">
-                                        <TextBlock x:Name="ShieldSiteText" FontWeight="SemiBold" FontSize="15"
-                                                   TextTrimming="CharacterEllipsis" />
+                                        <TextBlock x:Name="ShieldSiteText" Style="{StaticResource PanelTitle}" />
                                         <StackPanel Orientation="Horizontal" Spacing="6">
                                             <FontIcon x:Name="ConnectionIcon" FontSize="12" />
                                             <TextBlock x:Name="ConnectionText" FontSize="12" />
@@ -241,11 +239,11 @@
                                                       ToolTipService.ToolTip="Its tabs never sleep, at the cost of memory" />
                                         <ToggleSwitch x:Name="PopupsToggle" Header="Let it open pop-ups"
                                                       Toggled="OnPopupsToggled" />
-                                        <TextBlock Text="Permissions" FontSize="13" FontWeight="SemiBold" Margin="0,4,0,0" />
+                                        <TextBlock Text="Permissions" Style="{StaticResource SettingGroupHeader}" Margin="0,4,0,0" />
                                         <StackPanel x:Name="PermissionsPanel" Spacing="4" />
                                         <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource MutedTextBrush}"
                                                    Text="Zoom with Ctrl + and Ctrl −; the size is remembered for the site." />
-                                        <Button x:Name="ClearSiteButton" Content="Clear this site's cookies and data"
+                                        <Button Content="Clear this site's cookies and data"
                                                 Click="OnClearSiteClick" HorizontalAlignment="Stretch" />
                                     </StackPanel>
                                 </Flyout>
@@ -263,7 +261,7 @@
                           ZoomMode="Disabled" IsHorizontalRailEnabled="True"
                           HorizontalSnapPointsType="MandatorySingle" HorizontalSnapPointsAlignment="Near"
                           ViewChanged="OnSpaceSwiperViewChanged" SizeChanged="OnSpaceSwiperSizeChanged">
-                <StackPanel x:Name="SwipePages" Orientation="Horizontal">
+                <StackPanel Orientation="Horizontal">
                     <Grid x:Name="SwipePrevious" Padding="6,4,0,0">
                         <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
                             <FontIcon x:Name="SwipePreviousIcon" FontSize="14" />
@@ -279,7 +277,7 @@
                         </Grid.RowDefinitions>
                         <!-- The space's name (when there's more than one), above everything in it;
                              on its right, a new tab and the menu of downloads, bookmarks, history and extensions. -->
-                        <Grid x:Name="SpaceHeader" Margin="0,0,0,4">
+                        <Grid Margin="0,0,0,4">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
@@ -290,8 +288,7 @@
                             <StackPanel x:Name="SpaceButtons" Grid.Column="1" Orientation="Horizontal" Spacing="2"
                                         VerticalAlignment="Center">
                                 <Button x:Name="NewTabButton" Style="{StaticResource QuietButton}" Width="26" Height="26"
-                                        Content="&#xE710;" FontSize="12" Click="OnNewTabClick"
-                                        ToolTipService.ToolTip="New tab (Ctrl+T)" />
+                                        Content="&#xE710;" FontSize="12" Click="OnNewTabClick" />
                                 <!-- Downloads, bookmarks, history and extensions; a ring while something is downloading. -->
                                 <Grid>
                                     <Button x:Name="MoreButton" Style="{StaticResource QuietButton}" Width="26" Height="26"
@@ -301,16 +298,13 @@
                                         </FontIcon>
                                         <Button.Flyout>
                                             <MenuFlyout Placement="BottomEdgeAlignedRight">
-                                                <MenuFlyoutItem Text="Downloads" Click="OnDownloadsClick"
-                                                                KeyboardAcceleratorTextOverride="Ctrl+J">
+                                                <MenuFlyoutItem x:Name="DownloadsMenuItem" Text="Downloads" Click="OnDownloadsClick">
                                                     <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE896;" /></MenuFlyoutItem.Icon>
                                                 </MenuFlyoutItem>
-                                                <MenuFlyoutItem Text="Bookmarks" Click="OnBookmarksClick"
-                                                                KeyboardAcceleratorTextOverride="Ctrl+Shift+O">
+                                                <MenuFlyoutItem x:Name="BookmarksMenuItem" Text="Bookmarks" Click="OnBookmarksClick">
                                                     <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE734;" /></MenuFlyoutItem.Icon>
                                                 </MenuFlyoutItem>
-                                                <MenuFlyoutItem Text="History" Click="OnHistoryClick"
-                                                                KeyboardAcceleratorTextOverride="Ctrl+Y">
+                                                <MenuFlyoutItem x:Name="HistoryMenuItem" Text="History" Click="OnHistoryClick">
                                                     <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE81C;" /></MenuFlyoutItem.Icon>
                                                 </MenuFlyoutItem>
                                                 <MenuFlyoutSeparator />
@@ -326,7 +320,7 @@
                             </StackPanel>
                         </Grid>
                         <!-- While a tab is dragged and nothing is pinned yet: drop it here to pin it. -->
-                        <Border x:Name="PinDropZone" Grid.Row="1" Height="38" Margin="0,0,0,6" CornerRadius="8"
+                        <Border x:Name="PinDropZone" Grid.Row="1" Height="38" Margin="0,0,0,6" CornerRadius="{StaticResource CardCorner}"
                                 BorderThickness="1" BorderBrush="{ThemeResource FieldFocusBorderBrush}"
                                 Background="{ThemeResource PinTileBrush}" Visibility="Collapsed"
                                 AllowDrop="True" DragOver="OnPinDragOver" Drop="OnPinDrop">
@@ -382,7 +376,7 @@
 
             <StackPanel x:Name="SidebarFoot" Grid.Row="4" Spacing="4">
             <!-- What another tab is playing: pause it, play it again, or go to it. -->
-            <Grid x:Name="NowPlaying" Visibility="Collapsed" ColumnSpacing="4" Padding="6,2,2,2" CornerRadius="8"
+            <Grid x:Name="NowPlaying" Visibility="Collapsed" ColumnSpacing="4" Padding="6,2,2,2" CornerRadius="{StaticResource CardCorner}"
                   Background="{ThemeResource PinTileBrush}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -420,19 +414,19 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <Button Style="{StaticResource QuietButton}" Width="28" Height="28" Content="&#xE710;"
-                        FontSize="11" Click="OnNewSpaceClick" ToolTipService.ToolTip="New space (Ctrl+Alt+Shift+N)" />
+                <Button x:Name="NewSpaceButton" Style="{StaticResource QuietButton}" Width="28" Height="28" Content="&#xE710;"
+                        FontSize="12" Click="OnNewSpaceClick" />
             </StackPanel>
             <!-- Pinned extensions get a button (their popup opens in a flyout); then settings. -->
-            <StackPanel x:Name="FootButtons" Orientation="Horizontal" Spacing="2" HorizontalAlignment="Right">
+            <StackPanel Orientation="Horizontal" Spacing="2" HorizontalAlignment="Right">
                 <StackPanel x:Name="PinnedExtensionsPanel" Orientation="Horizontal" Spacing="2" />
                 <Grid>
                     <Button x:Name="SettingsButton" Style="{StaticResource QuietButton}" Width="28" Height="28"
                             Content="&#xE713;" FontSize="13"
-                            Click="OnSettingsClick" ToolTipService.ToolTip="Settings (Ctrl+,)" />
+                            Click="OnSettingsClick" />
                     <!-- A new version is ready: it takes over at the next launch. -->
                     <Border x:Name="UpdateDot" Width="7" Height="7" CornerRadius="4" IsHitTestVisible="False"
-                            Background="{ThemeResource ShieldBrush}" HorizontalAlignment="Right"
+                            Background="{ThemeResource IconBrush}" HorizontalAlignment="Right"
                             VerticalAlignment="Top" Margin="0,4,4,0" Visibility="Collapsed" />
                 </Grid>
             </StackPanel>
@@ -446,13 +440,13 @@
             <TextBlock x:Name="PageTitleText" HorizontalAlignment="Center" VerticalAlignment="Center"
                        Margin="12,0,150,0" FontSize="12" TextTrimming="CharacterEllipsis"
                        Foreground="{ThemeResource MutedTextBrush}" />
-            <!-- The one field, here when it sits above the page (Settings > Appearance). Its
+            <!-- The one field, here when it sits above the page (Settings › Address bar). Its
                  room is left out of the area the window is dragged by. -->
             <Border x:Name="TitleAddressSlot" HorizontalAlignment="Center" VerticalAlignment="Center"
                     Height="28" Visibility="Collapsed" SizeChanged="OnTitleAddressSizeChanged" />
         </Grid>
 
-        <!-- Bookmarks in a row above the page (Settings › Appearance › Bookmarks bar). -->
+        <!-- Bookmarks in a row above the page (Settings › Bookmarks bar). -->
         <ScrollViewer x:Name="BookmarksBar" Grid.Column="1" Grid.Row="1" VerticalAlignment="Top" Height="32"
                       HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Hidden"
                       VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" Visibility="Collapsed">
@@ -510,7 +504,7 @@
         <Border x:Name="EdgeStrip" Grid.Column="1" Grid.RowSpan="2" Width="8" HorizontalAlignment="Left"
                 Background="Transparent" Visibility="Collapsed" PointerEntered="OnEdgeStripEntered" />
 
-        <!-- Peek: a link previewed over the page (Alt+click); Esc closes, Open as tab keeps it. -->
+        <!-- Peek: a link previewed over the page (Shift+click); Esc closes, Open in new tab keeps it. -->
         <Grid x:Name="PeekOverlay" Grid.Column="1" Grid.Row="1" Margin="0,0,8,8" Visibility="Collapsed"
               Background="{ThemeResource ScrimBrush}" Tapped="OnPeekBackgroundTapped" KeyDown="OnPeekKeyDown">
             <Border x:Name="PeekCard" Style="{StaticResource PanelBorder}" Margin="36,24" Tapped="OnPeekCardTapped">
@@ -527,12 +521,12 @@
                         </Grid.ColumnDefinitions>
                         <TextBlock x:Name="PeekUrlText" VerticalAlignment="Center" FontSize="12"
                                    TextTrimming="CharacterEllipsis" Foreground="{ThemeResource MutedTextBrush}" />
-                        <Button Grid.Column="1" Content="Open as tab" Click="OnPeekOpenClick"
-                                ToolTipService.ToolTip="Open as tab (Ctrl+Enter)" />
-                        <Button Grid.Column="2" Style="{StaticResource QuietButton}" Content="&#xE711;"
+                        <Button Grid.Column="1" Content="Open in new tab" Click="OnPeekOpenClick"
+                                ToolTipService.ToolTip="Open in new tab (Ctrl+Enter)" />
+                        <Button Grid.Column="2" Style="{StaticResource QuietButton}" Content="&#xE711;" FontSize="10"
                                 Click="OnPeekCloseClick" ToolTipService.ToolTip="Close (Esc)" />
                     </Grid>
-                    <Grid x:Name="PeekHost" Grid.Row="1" CornerRadius="0,0,10,10" />
+                    <Grid x:Name="PeekHost" Grid.Row="1" CornerRadius="{StaticResource PanelBottomCorner}" />
                 </Grid>
             </Border>
         </Grid>
@@ -551,10 +545,10 @@
                         <TextBlock x:Name="ExtensionWindowTitle" VerticalAlignment="Center" FontSize="12"
                                    TextTrimming="CharacterEllipsis" Foreground="{ThemeResource MutedTextBrush}"
                                    Margin="0,0,40,0" />
-                        <Button Style="{StaticResource QuietButton}" Content="&#xE711;" HorizontalAlignment="Right"
+                        <Button Style="{StaticResource QuietButton}" Content="&#xE711;" FontSize="10" HorizontalAlignment="Right"
                                 Click="OnExtensionWindowCloseClick" ToolTipService.ToolTip="Close" />
                     </Grid>
-                    <Grid x:Name="ExtensionWindowHost" Grid.Row="1" CornerRadius="0,0,10,10" />
+                    <Grid x:Name="ExtensionWindowHost" Grid.Row="1" CornerRadius="{StaticResource PanelBottomCorner}" />
                 </Grid>
             </Border>
         </Grid>

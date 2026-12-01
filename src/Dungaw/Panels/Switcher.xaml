@@ -6,16 +6,15 @@
     xmlns:tabs="using:Dungaw.Tabs">
 
     <!-- Ctrl+K: type part of a tab's name or address, Enter to go there. -->
-    <Border Style="{StaticResource PanelBorder}" Width="540" VerticalAlignment="Top" Margin="0,90,0,0"
-            HorizontalAlignment="Center" Padding="8">
+    <Border Style="{StaticResource OverlayPanel}" Width="{StaticResource CompactPanelWidth}" VerticalAlignment="Top">
         <StackPanel Spacing="6">
-            <TextBox x:Name="Query" PlaceholderText="Switch to tab" BorderThickness="0"
+            <TextBox x:Name="Query" PlaceholderText="Switch to a tab"
                      TextChanged="OnQueryChanged" KeyDown="OnQueryKeyDown" />
             <ListView x:Name="Results" MaxHeight="380" SelectionMode="Single" IsItemClickEnabled="True"
                       ItemClick="OnResultClick">
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="tabs:Tab">
-                        <Grid ColumnSpacing="10" Padding="0,6">
+                        <Grid ColumnSpacing="12" Padding="0,6">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="16" />
                                 <ColumnDefinition Width="*" />
@@ -24,15 +23,17 @@
                             <Image Source="{x:Bind Icon, Mode=OneWay}" Width="16" Height="16"
                                    Visibility="{x:Bind HasIcon, Mode=OneWay}" />
                             <TextBlock Text="{x:Bind Letter, Mode=OneWay}" FontSize="11" FontWeight="SemiBold"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"
                                        Visibility="{x:Bind ShowLetter, Mode=OneWay}" />
                             <TextBlock Grid.Column="1" Text="{x:Bind DisplayTitle, Mode=OneWay}"
-                                       TextTrimming="CharacterEllipsis" />
+                                       TextTrimming="CharacterEllipsis" Tag="title" />
                             <TextBlock Grid.Column="2" Text="{x:Bind Host, Mode=OneWay}" FontSize="12"
                                        Foreground="{ThemeResource MutedTextBrush}" />
                         </Grid>
                     </DataTemplate>
                 </ListView.ItemTemplate>
             </ListView>
+            <TextBlock x:Name="EmptyText" Text="No tabs match" Style="{StaticResource EmptyState}" Visibility="Collapsed" />
         </StackPanel>
     </Border>
 </UserControl>

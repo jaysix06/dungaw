@@ -44,6 +44,7 @@ public sealed partial class Switcher : UserControl
                    .Select(x => x.Tab)
                    .ToList();
         Results.ItemsSource = matches;
+        EmptyText.Visibility = matches.Count == 0 && _tabs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (matches.Count > 0) Results.SelectedIndex = 0;
     }
 

@@ -188,13 +188,13 @@ public sealed class Pages
 
     readonly Border _divider = new()
     {
-        Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent),
+        Background = Look.Palette.Transparent,
         Visibility = Visibility.Collapsed,
     };
     readonly Border _outline = new()
     {
         BorderThickness = new Thickness(2),
-        CornerRadius = new CornerRadius(6),
+        CornerRadius = new CornerRadius(8),
         IsHitTestVisible = false,
         Visibility = Visibility.Collapsed,
     };
@@ -212,7 +212,7 @@ public sealed class Pages
         _host.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0) });
         _host.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0) });
         Grid.SetColumn(_divider, 1);
-        _outline.BorderBrush = Look.Palette.Brush("ShieldBrush");
+        _outline.BorderBrush = Look.Palette.Brush("SelectedRingBrush");
         Canvas.SetZIndex(_outline, 10);
         Canvas.SetZIndex(_divider, 11);
         _host.Children.Add(_divider);
@@ -971,8 +971,7 @@ public sealed class Pages
                 else if (root.TryGetProperty("debug", out var debug))
                     try { File.AppendAllText(AppInfo.PathFor("debug.log"), $"{DateTime.Now:T} {debug.GetString()}\n"); } catch (IOException) { }
                 else if (root.TryGetProperty("peek", out var peek) && peek.GetString() is { } link
-                         && (link.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
-                             || link.StartsWith("http://", StringComparison.OrdinalIgnoreCase)))
+                         && Domains.IsWeb(link))
                     PeekRequested?.Invoke(tab, link);
                 else if (root.TryGetProperty("css", out var css) && css.GetString() is { } url)
                     // The page's own rules missed it (it loaded before they were in place).

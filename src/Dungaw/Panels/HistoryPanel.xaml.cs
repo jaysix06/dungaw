@@ -2,7 +2,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Dungaw.Store;
-using Windows.System;
 
 namespace Dungaw;
 
@@ -45,24 +44,13 @@ public sealed partial class HistoryPanel : UserControl
             .ToList();
         Results.ItemsSource = matching.Take(Shown)
             .Select(v => new HistoryRow(v.Url, v.Title.Length > 0 ? v.Title : History.Bare(v.Url),
-                History.Bare(v.Url), When(v.LastVisit, now)))
+                History.Bare(v.Url), Words.When(v.LastVisit, now)))
             .ToList();
-        CountText.Text = matching.Count switch
-        {
-            0 => "No pages",
-            1 => "1 page",
-            var n when n > Shown => $"{n:N0} pages, newest {Shown} shown",
-            var n => $"{n:N0} pages",
-        };
-    }
-
-    static string When(DateTime utc, DateTime now)
-    {
-        var local = utc.ToLocalTime();
-        var today = now.ToLocalTime().Date;
-        if (local.Date == today) return local.ToString("t");
-        if (local.Date == today.AddDays(-1)) return "Yesterday";
-        return local.Year == today.Year ? local.ToString("d MMM") : local.ToString("d MMM yyyy");
+        PanelKeys.ShowEmpty(Results, EmptyText, matching.Count == 0,
+            History.Visits.Count == 0 ? "No history yet" : "No pages match");
+        CountText.Text = matching.Count > Shown
+            ? $"{Words.Count(matching.Count, "page")}, newest {Shown} shown"
+            : matching.Count == 0 ? "" : Words.Count(matching.Count, "page");
     }
 
     void OnResultClick(object sender, ItemClickEventArgs e)
@@ -88,31 +76,8 @@ public sealed partial class HistoryPanel : UserControl
         Refresh();
     }
 
-    void OnKeyDown(object sender, KeyRoutedEventArgs e)
-    {
-        switch (e.Key)
-        {
-            case VirtualKey.Escape:
-                Dismissed?.Invoke();
-                e.Handled = true;
-                break;
-            case VirtualKey.Delete when Results.SelectedItem is not null && e.OriginalSource is not TextBox:
-                RemoveSelected();
-                e.Handled = true;
-                break;
-            case VirtualKey.Down when e.OriginalSource is TextBox && Results.Items.Count > 0:
-                Results.SelectedIndex = 0;
-                (Results.ContainerFromIndex(0) as ListViewItem)?.Focus(FocusState.Keyboard);
-                e.Handled = true;
-                break;
-            case VirtualKey.Enter when e.OriginalSource is TextBox && Results.Items.Count > 0:
-                if (Results.Items[0] is HistoryRow first) OpenRequested?.Invoke(first.Url);
-                e.Handled = true;
-                break;
-            case VirtualKey.Enter when Results.SelectedItem is HistoryRow row:
-                OpenRequested?.Invoke(row.Url);
-                e.Handled = true;
-                break;
-        }
-    }
+    void OnKeyDown(object sender, KeyRoutedEventArgs e) =>
+        PanelKeys.Handle(e, Results, () => Dismissed?.Invoke(),
+            open: row => OpenRequested?.Invoke(((HistoryRow)row).Url),
+            remove: _ => RemoveSelected());
 }

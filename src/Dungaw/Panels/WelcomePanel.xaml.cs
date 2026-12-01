@@ -100,7 +100,8 @@ public sealed partial class WelcomePanel : UserControl
         };
     }
 
-    Style S(string key) => (Style)Resources[key];
+    /// A style of the welcome's own, or one shared by the app (Design.xaml).
+    Style S(string key) => (Style)(Resources.TryGetValue(key, out var own) ? own : Application.Current.Resources[key]);
 
     void Changed()
     {

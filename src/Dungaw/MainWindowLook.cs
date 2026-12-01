@@ -20,7 +20,7 @@ public sealed partial class MainWindow
     void ApplyBackdrop()
     {
         var look = LookNow;
-        var accent = Space.ColorOf(_space.Accent);
+        var accent = Look.Palette.Parse(_space.Accent);
         bool dark = Root.ActualTheme == ElementTheme.Dark;
         switch (look.GroundNow)
         {
@@ -99,7 +99,7 @@ public sealed partial class MainWindow
         {
             "solid" => Look.Grounds.Solid(accent, dark),
             "frosted" or "clear" => Look.Grounds.Mix(Look.Grounds.Base(dark), accent, dark ? 0.3 : 0.2),
-            _ => dark ? Windows.UI.Color.FromArgb(255, 0x20, 0x20, 0x20) : Windows.UI.Color.FromArgb(255, 0xF3, 0xF3, 0xF3),
+            _ => Look.Grounds.Mica(dark),
         };
         foreach (var cap in new[] { CornerTopLeft, CornerTopRight, CornerBottomLeft, CornerBottomRight })
             cap.Fill = new SolidColorBrush(colour);

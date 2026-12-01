@@ -33,7 +33,18 @@ public static class Motion
     /// Ease in and out, for things that drift.
     static CompositionEasingFunction InOut() => C.CreateCubicBezierEasingFunction(new(0.45f, 0f), new(0.55f, 1f));
 
+    /// The window's durations, in milliseconds: a small thing going (a ring, a
+    /// row), a panel going, a fade in, and a card or screen settling.
+    public const int Quick = 120, Exit = 160, Fade = 200, Settle = 320;
+
+    /// The springs' feel: how bouncy (lower is more) and how quick a swing.
+    const float RiseDamping = 0.75f;
+    const int RisePeriodMs = 60;
+
     static int Ms(int ms) => On ? ms : 1;
+
+    /// Waits as long as a beat of motion takes, or not at all with animation effects off.
+    public static Task Wait(int ms, int withoutMotion = 0) => Task.Delay(On ? ms : withoutMotion);
     static TimeSpan T(int ms) => TimeSpan.FromMilliseconds(Math.Max(1, Ms(ms)));
 
     static ScalarKeyFrameAnimation Scalar(string target, float from, float to, int ms, int delay, CompositionEasingFunction ease)
@@ -61,7 +72,7 @@ public static class Motion
     }
 
     /// Scale about the element's middle, whatever its size becomes.
-    public static void CenterScale(UIElement e)
+    static void CenterScale(UIElement e)
     {
         var center = C.CreateExpressionAnimation("Vector3(this.Target.ActualSize.X * 0.5, this.Target.ActualSize.Y * 0.5, 0)");
         center.Target = "CenterPoint";
@@ -110,7 +121,7 @@ public static class Motion
         return Done(delay, ms);
     }
 
-    public static Task FadeOut(UIElement e, int ms = 200, int delay = 0)
+    public static Task FadeOut(UIElement e, int ms = Fade, int delay = 0)
     {
         e.StartAnimation(Scalar("Opacity", 1, 0, ms, delay, In()));
         return Done(delay, ms);
@@ -152,7 +163,7 @@ public static class Motion
     // ------------------------------------------------------------ springs
 
     /// Springs to a scale from wherever it is: hover and press.
-    public static void SpringScale(UIElement e, float to, float damping = 0.6f, int periodMs = 50)
+    static void SpringScale(UIElement e, float to, float damping = 0.6f, int periodMs = 50)
     {
         CenterScale(e);
         if (!On) { e.StartAnimation(Vector("Scale", new(to), new(to), 1, 0, Out())); return; }
@@ -207,8 +218,8 @@ public static class Motion
         move.Target = "Translation";
         move.InitialValue = new Vector3(0, 24, 0);
         move.FinalValue = Vector3.Zero;
-        move.DampingRatio = 0.75f;
-        move.Period = TimeSpan.FromMilliseconds(60);
+        move.DampingRatio = RiseDamping;
+        move.Period = TimeSpan.FromMilliseconds(RisePeriodMs);
         move.DelayTime = TimeSpan.FromMilliseconds(delay);
         move.DelayBehavior = AnimationDelayBehavior.SetInitialValueBeforeDelay;
         e.StartAnimation(move);
@@ -216,8 +227,8 @@ public static class Motion
         scale.Target = "Scale";
         scale.InitialValue = new Vector3(0.96f, 0.96f, 1);
         scale.FinalValue = Vector3.One;
-        scale.DampingRatio = 0.75f;
-        scale.Period = TimeSpan.FromMilliseconds(60);
+        scale.DampingRatio = RiseDamping;
+        scale.Period = TimeSpan.FromMilliseconds(RisePeriodMs);
         scale.DelayTime = TimeSpan.FromMilliseconds(delay);
         scale.DelayBehavior = AnimationDelayBehavior.SetInitialValueBeforeDelay;
         e.StartAnimation(scale);
@@ -369,6 +380,10 @@ public static class Motion
         _ = show ? Open(e, enter) : Close(e, exit);
     }
 
+    /// Toggle for a small thing (a loading line, a ring, a card): out with a fade.
+    public static void Toggle(UIElement e, bool show, Func<UIElement, Task> enter, int outMs = Fade) =>
+        Toggle(e, show, enter, x => FadeOut(x, outMs));
+
     // ------------------------------------------------------------ under the pointer
 
     /// Springs up a touch under the pointer and down when pressed: buttons, tiles.
@@ -400,7 +415,7 @@ public static class Motion
         {
             var move = visual.Compositor.CreateVector3KeyFrameAnimation();
             move.Target = "Offset";
-            move.InsertExpressionKeyFrame(1, "this.FinalValue", visual.Compositor.CreateCubicBezierEasingFunction(new(0.2f, 0.8f), new(0.2f, 1f)));
+            move.InsertExpressionKeyFrame(1, "this.FinalValue", Out());
             move.Duration = TimeSpan.FromMilliseconds(ms);
             set = visual.Compositor.CreateImplicitAnimationCollection();
             set["Offset"] = move;

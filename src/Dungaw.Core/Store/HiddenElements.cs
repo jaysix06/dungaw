@@ -32,8 +32,7 @@ public sealed class HiddenElements
     /// "www.example.com" and "example.com" are one site here; other subdomains aren't.
     public static string Key(string host)
     {
-        var h = host.Trim().ToLowerInvariant();
-        return h.StartsWith("www.", StringComparison.Ordinal) ? h[4..] : h;
+        return Domains.WithoutWww(host.Trim().ToLowerInvariant());
     }
 
     /// A selector that can't break out of its rule.

@@ -1,9 +1,7 @@
-using System.Diagnostics;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Dungaw.Tabs;
-using Windows.System;
 
 namespace Dungaw;
 
@@ -48,9 +46,11 @@ public sealed partial class DownloadsPanel : UserControl
             : _downloads.Items.Where(i => i.FileName.Contains(q, StringComparison.OrdinalIgnoreCase)
                                        || i.Url.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
         int n = _downloads.Items.Count, active = _downloads.ActiveCount;
-        CountText.Text = n == 0 ? "No downloads yet"
-            : active > 0 ? $"{active} downloading, {n} in all"
-            : $"{n} download{(n == 1 ? "" : "s")}";
+        bool none = q.Length > 0 ? ((ICollection<DownloadItem>)Results.ItemsSource).Count == 0 : n == 0;
+        PanelKeys.ShowEmpty(Results, EmptyText, none, n == 0 ? "No downloads yet" : "No downloads match");
+        CountText.Text = n == 0 ? ""
+            : active > 0 ? $"{active:N0} downloading, {n:N0} in all"
+            : Words.Count(n, "download");
     }
 
     static DownloadItem? ItemOf(object sender) => (sender as FrameworkElement)?.DataContext as DownloadItem;
@@ -72,16 +72,8 @@ public sealed partial class DownloadsPanel : UserControl
 
     void OnClearClick(object sender, RoutedEventArgs e) { _downloads?.ClearFinished(); Refresh(); }
 
-    void OnFolderClick(object sender, RoutedEventArgs e)
-    {
-        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
-        if (Directory.Exists(folder)) Process.Start("explorer.exe", $"\"{folder}\"");
-    }
+    void OnFolderClick(object sender, RoutedEventArgs e) =>
+        Downloads.ShowFolder(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"));
 
-    void OnKeyDown(object sender, KeyRoutedEventArgs e)
-    {
-        if (e.Key != VirtualKey.Escape) return;
-        Dismissed?.Invoke();
-        e.Handled = true;
-    }
+    void OnKeyDown(object sender, KeyRoutedEventArgs e) => PanelKeys.Handle(e, Results, () => Dismissed?.Invoke());
 }

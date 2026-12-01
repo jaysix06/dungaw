@@ -69,10 +69,9 @@ public sealed partial class KeyCapture : StackPanel
         var b = new Button
         {
             Content = content,
-            Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent),
-            BorderThickness = new Thickness(0),
+            Style = (Style)Application.Current.Resources["QuietTextButton"],
+            Height = double.NaN,
             Padding = new Thickness(3),
-            CornerRadius = new CornerRadius(7),
             VerticalAlignment = VerticalAlignment.Center,
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, automationName);
@@ -145,12 +144,12 @@ public sealed partial class KeyCapture : StackPanel
             Content = content,
             MinHeight = 28,
             Padding = new Thickness(10, 3, 10, 3),
-            CornerRadius = new CornerRadius(6),
-            BorderBrush = Palette.Brush("ShieldBrush", ActualTheme),
+            CornerRadius = (CornerRadius)Application.Current.Resources["ControlCorner"],
+            BorderBrush = Palette.Brush("SelectedRingBrush", ActualTheme),
             BorderThickness = new Thickness(1.5),
             VerticalAlignment = VerticalAlignment.Center,
         };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, $"Recording keys for {_name}. Press the keys, or Escape to cancel.");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, $"Recording keys for {_name}. Press the keys, or Esc to cancel.");
         b.PreviewKeyDown += OnRecorderKeyDown;
         b.LostFocus += (_, _) => { if (_editing >= 0) StopRecording(); };
         b.Loaded += (_, _) =>

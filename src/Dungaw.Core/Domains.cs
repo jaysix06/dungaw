@@ -31,12 +31,24 @@ public static class Domains
         "cloudfront.net", "s3.amazonaws.com", "fly.dev", "onrender.com", "glitch.me", "neocities.org",
     };
 
-    /// The lower-case host of a URL, without "www." removed; "" when it has none.
+    /// The lower-case host of a URL, "www." and all; "" when it has none.
     public static string HostOf(string url)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return "";
         return uri.IdnHost.ToLowerInvariant();
     }
+
+    /// A host (or an address without its scheme) without a leading "www.", the way
+    /// people say and type it: "www.example.com" is shown as example.com.
+    public static string WithoutWww(string host) =>
+        host.Length > 4 && host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? host[4..] : host;
+
+    /// Whether an address is a web page's (http or https), not a file, data or the browser's own.
+    public static bool IsWeb(string url) =>
+        url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+        || url.StartsWith("http://", StringComparison.OrdinalIgnoreCase);
+
+    public static bool IsHttps(string url) => url.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
 
     public static bool IsIpAddress(string host) =>
         host.Length > 0 && (host[0] == '[' || IPAddress.TryParse(host, out _));
