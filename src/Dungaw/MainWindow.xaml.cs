@@ -1020,7 +1020,9 @@ public sealed partial class MainWindow : Window
         Activate();
     }
 
-    void SetFullScreen(bool on)
+    /// The window full screen with nothing but the page, or back as it was
+    /// (SetFullScreen, in MainWindowMotion, moves between them).
+    void ApplyFullScreen(bool on)
     {
         AppWindow.SetPresenter(on ? AppWindowPresenterKind.FullScreen : AppWindowPresenterKind.Default);
         if (on)

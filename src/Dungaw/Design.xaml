@@ -19,6 +19,7 @@
             <SolidColorBrush x:Key="FieldBrush" Color="#0A000000" />
             <SolidColorBrush x:Key="FieldFocusedBrush" Color="#FFFFFF" />
             <SolidColorBrush x:Key="PinTileBrush" Color="#0F000000" />
+            <SolidColorBrush x:Key="PinTileHoverBrush" Color="#0A000000" />
             <SolidColorBrush x:Key="PrivateBrush" Color="#7A4FD6" />
             <SolidColorBrush x:Key="ShieldBrush" Color="#2F7D5B" />
             <SolidColorBrush x:Key="ScrimBrush" Color="#33000000" />
@@ -99,6 +100,7 @@
             <SolidColorBrush x:Key="FieldBrush" Color="#0FFFFFFF" />
             <SolidColorBrush x:Key="FieldFocusedBrush" Color="#262626" />
             <SolidColorBrush x:Key="PinTileBrush" Color="#12FFFFFF" />
+            <SolidColorBrush x:Key="PinTileHoverBrush" Color="#0FFFFFFF" />
             <SolidColorBrush x:Key="PrivateBrush" Color="#B79CFF" />
             <SolidColorBrush x:Key="ShieldBrush" Color="#6FD0A2" />
             <SolidColorBrush x:Key="ScrimBrush" Color="#66000000" />

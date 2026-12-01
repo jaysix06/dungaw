@@ -177,6 +177,16 @@ public static class Motion
         return Done(0, ms);
     }
 
+    /// Fades in while settling to its size from a little smaller (or larger), about
+    /// its middle: a whole surface arriving, such as the page going full screen.
+    public static Task SettleIn(UIElement e, float from, int ms = 420, int delay = 0)
+    {
+        CenterScale(e);
+        e.StartAnimation(Scalar("Opacity", 0, 1, ms, delay, Out()));
+        e.StartAnimation(Vector("Scale", new(from, from, 1), Vector3.One, ms, delay, Drawer()));
+        return Done(delay, ms);
+    }
+
     /// How long the side and the page take to move together.
     public const int Drawn = 360;
 

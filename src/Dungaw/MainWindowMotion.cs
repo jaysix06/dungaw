@@ -42,13 +42,28 @@ public sealed partial class MainWindow
         Motion.Glide(item);
         if (item.ContentTemplateRoot is not FrameworkElement row) return;
         bool tile = sender == PinnedView || sender == TopPinnedView;
-        if (tile) Lift.SetOn(row, true);
+        if (tile) { Lift.SetOn(row, true); TintOnHover(row); }
         if (args.Item is Tab tab && tab == _arriving)
         {
             _arriving = null;
             _ = tile ? Motion.Pop(row, 0, 0.7f) : Motion.FadeUp(row, 0, 8, 320);
         }
         else Motion.Rest(row);
+    }
+
+    readonly System.Runtime.CompilerServices.ConditionalWeakTable<FrameworkElement, UIElement> _tints = new();
+
+    /// A pinned tile's tint (the part of its template tagged "hover") fades in
+    /// under the pointer. It is inside the tile, so it grows with the tile's
+    /// spring; a square of the list's own behind it would stay put and show round it.
+    void TintOnHover(FrameworkElement tile)
+    {
+        if (_tints.TryGetValue(tile, out _) || tile is not Panel panel
+            || panel.Children.FirstOrDefault(c => c is FrameworkElement { Tag: "hover" }) is not { } tint) return;
+        _tints.Add(tile, tint);
+        tile.PointerEntered += (_, _) => Motion.FadeTo(tint, 1, Motion.Quick);
+        tile.PointerExited += (_, _) => Motion.FadeTo(tint, 0, Motion.Fade);
+        tile.PointerCanceled += (_, _) => Motion.FadeTo(tint, 0, Motion.Fade);
     }
 
     readonly HashSet<Tab> _leaving = [];
@@ -227,6 +242,41 @@ public sealed partial class MainWindow
         if (turn != _foldTurn) return;
         _foldHeld?.Invoke(true);
         _foldHeld = null;
+    }
+
+    // ------------------------------------------------------------ full screen
+
+    int _fullScreenTurn;
+
+    /// A page takes the whole screen (a video's button) or gives it back.
+    ///
+    /// Windows doesn't grow a window smoothly: it jumps, shows what was drawn
+    /// before at the old size for a frame or two, and the page then draws itself
+    /// at the new size a frame or two after that. Nothing that moves with the
+    /// window's size can hide that, so the window's content fades out first, the
+    /// window changes while nothing is drawn, and the page then settles in at its
+    /// new size: from a little smaller going full screen, a little larger coming
+    /// back, with the side and the strip above it returning beside it.
+    async void SetFullScreen(bool on)
+    {
+        bool change = on != (AppWindow.Presenter.Kind == Microsoft.UI.Windowing.AppWindowPresenterKind.FullScreen);
+        int turn = ++_fullScreenTurn;
+        bool fade = change && Motion.On;
+        if (fade)
+        {
+            Motion.FadeTo(Root, 0, Motion.Quick);
+            await Motion.Wait(Motion.Quick);
+            if (turn != _fullScreenTurn) return;
+        }
+        ApplyFullScreen(on);
+        if (!fade) return;
+        Motion.FadeTo(Root, 1, 1);
+        // A moment's pause, so the page has drawn itself at its new size before it shows.
+        _ = Motion.SettleIn(PageFrame, on ? 0.97f : 1.02f, 420, 60);
+        if (on) return;
+        if (Sidebar.Visibility == Visibility.Visible) _ = Motion.SlideIn(Sidebar, -20, 420, 60);
+        foreach (var strip in new UIElement[] { TitleStrip, TopBar, BookmarksBar })
+            if (strip.Visibility == Visibility.Visible) _ = Motion.FadeIn(strip, 320, 160);
     }
 
     /// The sidebar is about to fold, become a strip or slide away with the keyboard

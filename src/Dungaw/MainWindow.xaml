@@ -27,6 +27,8 @@
                             <MenuFlyoutItem Text="Close" Click="OnCloseTabClick" />
                         </MenuFlyout>
                     </Grid.ContextFlyout>
+                    <!-- Under the pointer: a tint inside the tile, so it grows with the tile's spring. -->
+                    <Border Background="{ThemeResource PinTileHoverBrush}" Opacity="0" IsHitTestVisible="False" Tag="hover" />
                     <Image Source="{x:Bind Icon, Mode=OneWay}" Width="18" Height="18"
                            Visibility="{x:Bind HasIcon, Mode=OneWay}" />
                     <TextBlock Text="{x:Bind Letter, Mode=OneWay}" FontWeight="SemiBold"
@@ -122,6 +124,10 @@
                       ContainerContentChanging="OnTabContainerChanging"
                       ScrollViewer.HorizontalScrollMode="Enabled" ScrollViewer.VerticalScrollMode="Disabled"
                       ScrollViewer.HorizontalScrollBarVisibility="Hidden">
+                <ListView.Resources>
+                    <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="Transparent" />
+                    <SolidColorBrush x:Key="ListViewItemBackgroundPressed" Color="Transparent" />
+                </ListView.Resources>
                 <ListView.ItemContainerTransitions><TransitionCollection /></ListView.ItemContainerTransitions>
                 <ListView.ItemsPanel>
                     <ItemsPanelTemplate><ItemsStackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
@@ -337,6 +343,11 @@
                                   DragOver="OnPinDragOver" Drop="OnPinDrop"
                                   ContainerContentChanging="OnTabContainerChanging"
                                   Padding="0">
+                            <!-- The tile shows the pointer itself: no square of the list's own behind it. -->
+                            <GridView.Resources>
+                                <SolidColorBrush x:Key="GridViewItemBackgroundPointerOver" Color="Transparent" />
+                                <SolidColorBrush x:Key="GridViewItemBackgroundPressed" Color="Transparent" />
+                            </GridView.Resources>
                             <GridView.ItemContainerTransitions><TransitionCollection /></GridView.ItemContainerTransitions>
                             <GridView.ItemContainerStyle>
                                 <Style TargetType="GridViewItem" BasedOn="{StaticResource DefaultGridViewItemStyle}">
