@@ -45,11 +45,11 @@ Pages are drawn by **WebView2**, the Microsoft Edge engine that's already part o
   Each style shows a live preview, and dot size and contrast can be changed. The wall is drawn once at your screen's real pixel size and kept, so it costs nothing while you browse. It's off until you choose one. See `docs/wall-effects.png`.
 - **Your own shortcuts** (Settings › Shortcuts): every command, with its keys editable (two per command if you like) and clashes pointed out. Changes apply at once, in pages too.
 - **Chrome extensions.**
-  - Open the puzzle button at the foot of the sidebar and paste a Chrome Web Store link (or the extension's id). Dungaw downloads the extension, checks that its CRX3 signature matches the extension's id before unpacking anything, and keeps the same id it has in Chrome.
+  - Choose Extensions from the ⋮ menu beside the space's name and paste a Chrome Web Store link (or the extension's id). Dungaw downloads the extension, checks that its CRX3 signature matches the extension's id before unpacking anything, and keeps the same id it has in Chrome.
   - Pin the ones you use; their popup opens in a small panel. Turn them off or remove them from the same menu.
   - Developing one? Choose Load a folder…, then Reload after each change.
   - Extensions run on WebView2's own support for them. Most work, but not every Chrome feature is there.
-- **Bitwarden.** Add it from the puzzle button with its store link (https://chromewebstore.google.com/detail/bitwarden-password-manager/nngceckbapebfimnlniiiahkandclblb), pin it, and sign in from its popup. For passkeys, set Bitwarden as a passkey provider in its Windows desktop app (Settings › Passkey provider); Windows then offers your Bitwarden passkeys when a site in Dungaw asks for one.
+- **Bitwarden.** Add it from ⋮ › Extensions with its store link (https://chromewebstore.google.com/detail/bitwarden-password-manager/nngceckbapebfimnlniiiahkandclblb), pin it, and sign in from its popup. For passkeys, set Bitwarden as a passkey provider in its Windows desktop app (Settings › Passkey provider); Windows then offers your Bitwarden passkeys when a site in Dungaw asks for one.
 - **Light, dark, or the same as Windows**, for the window and the pages.
 - **History** (Ctrl+Y), searchable, with a way to remove entries or clear it all.
 - **Passwords and form entries** are saved by the engine, encrypted for your Windows account, but never for private tabs.

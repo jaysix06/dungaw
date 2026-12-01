@@ -246,7 +246,10 @@ public sealed partial class MainWindow : Window
         bool hadFocus = FocusedElement() is TextBox box && IsInAddressBox(box);
         // Never pulled away from under your typing: it moves once you're done.
         if (hadFocus && _addressEdited) return;
-        _movingAddress = hadFocus;
+        // Another tab, a page, came to the front: the keyboard goes to its page, not
+        // along with the field.
+        bool carry = hadFocus && !(_tabSwitched && !blank);
+        _movingAddress = carry;
         MoveAddressField(slot);
         _addressPlace = place;
         CenterAddressSlot.Visibility = place == AddressPlace.Center ? Visibility.Visible : Visibility.Collapsed;
@@ -254,10 +257,16 @@ public sealed partial class MainWindow : Window
         if (place == AddressPlace.Center) _ = Motion.FadeUp(CenterAddressSlot, 0, 10, 360);
         StyleAddressField();
         SizeTitleAddress();
-        if (hadFocus) DispatcherQueue.TryEnqueue(() =>
+        if (carry) DispatcherQueue.TryEnqueue(() =>
         {
             _movingAddress = false;
             AddressBox.Focus(FocusState.Programmatic);
+        });
+        else if (hadFocus) DispatcherQueue.TryEnqueue(() =>
+        {
+            // Taken out of the window with the keyboard in it, it may not hear it leave.
+            StyleAddressField();
+            if (!AddressHasKeyboard) AddressLeft();
         });
     }
 
@@ -786,12 +795,19 @@ public sealed partial class MainWindow : Window
             _pages.ClosePeek();
             _ = Motion.Close(PeekOverlay, e => Motion.FadeOut(e, 180));
         }
+        bool switched = tab != _shownTab;
         if (_shownTab is not null) _shownTab.PropertyChanged -= OnShownTabChanged;
         _shownTab = tab;
         if (tab is not null) tab.PropertyChanged += OnShownTabChanged;
 
         SyncSelection();
+        // What was typed in the field was for the tab left behind (a new tab closed
+        // with Ctrl+W, say): it goes, and on a page the field lets go of the keyboard
+        // instead of following it out of the middle, empty.
+        _tabSwitched = switched;
+        if (switched) _addressEdited = false;
         UpdateChrome();
+        _tabSwitched = false;
         if (tab is not null && tab.Url.Length == 0)
         {
             Run(_pages.ShowAsync(tab));
@@ -811,7 +827,6 @@ public sealed partial class MainWindow : Window
     }
 
     /// True between a keystroke in the address field and submitting or leaving it.
-    /// Meanwhile the star and the shield step aside, so what's typed has the whole field.
     bool _addressEdited
     {
         get => _addressEditedNow;
@@ -819,12 +834,21 @@ public sealed partial class MainWindow : Window
         {
             if (_addressEditedNow == value) return;
             _addressEditedNow = value;
-            Motion.Toggle(FieldButtons, !value, e => Motion.FadeIn(e, 220), e => Motion.FadeOut(e, 90));
+            UpdateFieldButtons();
         }
     }
     bool _addressEditedNow;
 
+    /// The star and the shield step aside from the moment the field has the keyboard,
+    /// not only once something is typed: the whole address gets the whole field.
+    void UpdateFieldButtons() =>
+        Motion.Toggle(FieldButtons, !_addressEditedNow && !AddressHasKeyboard,
+            e => Motion.FadeIn(e, 220), e => Motion.FadeOut(e, 90));
+
     void OnShownTabChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => UpdateChrome();
+
+    /// True while UpdateChrome runs for another tab coming to the front.
+    bool _tabSwitched;
 
     /// Everything outside the page that follows the tab in front.
     void UpdateChrome()
@@ -838,7 +862,7 @@ public sealed partial class MainWindow : Window
         ShowBookmarksBar();
         ShowNowPlaying();
         ReloadButton.Content = tab?.IsLoading == true ? "" : ""; // stop : reload
-        if (!_addressEdited && !AddressHasKeyboard)
+        if (!_addressEdited && (!AddressHasKeyboard || _tabSwitched))
         {
             ShowTabAddress();
             // Show the start of a long address (the site), not its end.
@@ -866,7 +890,7 @@ public sealed partial class MainWindow : Window
     void ShowTabAddress()
     {
         _shownUrl = _tabs.Selected?.Url ?? "";
-        AddressBox.Text = AddressText(_shownUrl, AddressHasKeyboard);
+        SetAddressText(AddressText(_shownUrl, AddressHasKeyboard));
         AlignAddressText();
     }
 
@@ -878,9 +902,39 @@ public sealed partial class MainWindow : Window
         string site = AddressText(_shownUrl, false), whole = AddressText(_shownUrl, true);
         var inner = FindChild<TextBox>(AddressBox);
         if (site == whole || AddressBox.Text != site || inner is not null && inner.Text != site) return;
-        AddressBox.Text = whole;
+        SetAddressText(whole);
         _selectWhenShown = true;
         if (_addressTextAtFocus == site) _addressTextAtFocus = whole;
+    }
+
+    /// Text Dungaw put in the field itself (not typed): the box inside reports catching
+    /// up with it as typing, and late, so it's told apart from a real keystroke by this.
+    string _addressTextSet = "";
+
+    void SetAddressText(string text)
+    {
+        _addressTextSet = text;
+        AddressBox.Text = text;
+    }
+
+    /// All of it selected, its start in sight: selecting leaves the caret at the end,
+    /// which scrolls a long address to its tail; the start ("https://...") is shown instead.
+    void SelectAllFromStart(TextBox box)
+    {
+        box.SelectAll();
+        ShowAddressStart(box);
+    }
+
+    void ShowAddressStart(TextBox box)
+    {
+        void Scroll()
+        {
+            if (box.SelectionLength != box.Text.Length) return;
+            if (FindChild<ScrollViewer>(box) is { } view) view.ChangeView(0, null, null, true);
+        }
+        Scroll();
+        // Again once the box has laid out the new text (and the click that focused it is over).
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, Scroll);
     }
 
     /// The whole address is on its way into the box inside: select it once it's there.
@@ -1005,9 +1059,14 @@ public sealed partial class MainWindow : Window
     /// moment (a new tab asks twice) adds nothing.
     bool _focusAddressPending;
 
+    /// The tab a focus request was for: by the time it lands, that tab may have been
+    /// closed (new tabs opened and closed in a hurry), and then it does nothing.
+    Tab? _focusAddressTab;
+
     void FocusAddress()
     {
         _typedAhead = "";
+        _focusAddressTab = _tabs.Selected;
         PlaceAddressField();
         // On a blank tab, or above the page, the field is in sight; the side needn't come out for it.
         if (_state.Settings.SidebarFolded && !_state.Settings.TabsOnTop && _addressPlace == AddressPlace.Side)
@@ -1035,6 +1094,7 @@ public sealed partial class MainWindow : Window
         DispatcherQueue.TryEnqueue(() =>
         {
             _focusAddressPending = false;
+            if (_tabs.Selected != _focusAddressTab) { _typedAhead = ""; return; }
             ExpandAddress();
             AddressBox.Focus(FocusState.Programmatic);
             _addressTextAtFocus = AddressBox.Text;
@@ -1062,17 +1122,28 @@ public sealed partial class MainWindow : Window
     {
         if (_addressEdited || FindChild<TextBox>(AddressBox) is not { } box) return;
         if (_addressTextAtFocus is { } before && box.Text != before) return;
-        box.SelectAll();
+        SelectAllFromStart(box);
     }
 
     /// What the field held when Dungaw gave it the keyboard: once its text differs,
     /// you've typed, whether or not the change has been reported yet.
     string? _addressTextAtFocus;
 
+    /// A click anywhere in the field, not only on its text: with only the site in its
+    /// middle, the room to its left is outside the box that takes the keyboard.
+    void OnAddressFieldTapped(object sender, TappedRoutedEventArgs e)
+    {
+        if (AddressHasKeyboard || e.OriginalSource is not DependencyObject source) return;
+        for (var d = source; d is not null; d = VisualTreeHelper.GetParent(d))
+            if (d == AddressBox || d == FieldButtons) return;
+        if (FindChild<TextBox>(AddressBox) is { } inner) inner.Focus(FocusState.Pointer);
+    }
+
     void OnAddressGotFocus(object sender, RoutedEventArgs e)
     {
         ExpandAddress();
         StyleAddressField();
+        UpdateFieldButtons();
         // All of it selected, unless something has been typed since it was given the
         // keyboard: this event comes late, after keys already typed, and selecting
         // them would let the next key wipe them.
@@ -1125,6 +1196,12 @@ public sealed partial class MainWindow : Window
     {
         StyleAddressField();
         if (_movingAddress) return;
+        AddressLeft();
+    }
+
+    /// The field is left: back to the tab's address, the star and the shield back.
+    void AddressLeft()
+    {
         _addressTextAtFocus = null;
         if (_addressEdited)
         {
@@ -1135,9 +1212,10 @@ public sealed partial class MainWindow : Window
         else
         {
             // Untouched: only the site again (Settings' minimal address).
-            AddressBox.Text = AddressText(_shownUrl, false);
+            SetAddressText(AddressText(_shownUrl, false));
             AlignAddressText();
         }
+        UpdateFieldButtons();
         RefoldIfNeeded();
     }
 
@@ -1157,12 +1235,14 @@ public sealed partial class MainWindow : Window
             // end: all of it selected again, as long as nothing has been typed.
             _selectWhenShown = false;
             if (!_addressEdited && FindChild<TextBox>(AddressBox) is { } inner && ReferenceEquals(FocusedElement(), inner))
-                inner.SelectAll();
+                SelectAllFromStart(inner);
         }
         if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
-        // The box inside catching up with the whole address put in place of the site
-        // (it reports that as typing, and late): nothing has been typed.
-        if (!_addressEdited && _shownUrl.Length > 0 && sender.Text == AddressText(_shownUrl, true)) return;
+        // The box inside catching up with text Dungaw put there (the whole address in
+        // place of the site, a new tab's empty field: it reports that as typing, and
+        // late): nothing has been typed.
+        if (!_addressEdited && (sender.Text == _addressTextSet
+            || _shownUrl.Length > 0 && sender.Text == AddressText(_shownUrl, true))) return;
         // From the first key on, the field is yours: nothing selects or replaces it.
         _addressEdited = true;
         Suggest(sender);
@@ -1204,7 +1284,7 @@ public sealed partial class MainWindow : Window
     async Task Go(Tab tab, string url)
     {
         _shownUrl = url;
-        AddressBox.Text = AddressText(url, AddressHasKeyboard);
+        SetAddressText(AddressText(url, AddressHasKeyboard));
         await _pages.NavigateAsync(tab, url);
         _pages.Focus(tab);
     }

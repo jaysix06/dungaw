@@ -165,9 +165,6 @@
                     Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource PanelBorderBrush}"
                     BorderThickness="0,0,1,0" CornerRadius="0,8,8,0" />
 
-            <!-- Downloads, bookmarks, history and settings, when they're at the top (Settings › Appearance). -->
-            <StackPanel x:Name="TopButtonsSlot" Orientation="Horizontal" HorizontalAlignment="Right"
-                        VerticalAlignment="Bottom" />
             <StackPanel x:Name="NavButtons" Orientation="Horizontal" Spacing="2" VerticalAlignment="Bottom">
                 <Button x:Name="BackButton" Style="{StaticResource QuietButton}" Content="&#xE72B;"
                         Click="OnBackClick" ToolTipService.ToolTip="Back (Alt+Left)" />
@@ -180,7 +177,7 @@
             <!-- The one field: address or words; suggestions only from your own history. -->
             <Border x:Name="SideAddressSlot" Grid.Row="1">
                 <Grid x:Name="AddressField" CornerRadius="8" Background="{ThemeResource FieldBrush}"
-                      BorderThickness="1" BorderBrush="Transparent">
+                      BorderThickness="1" BorderBrush="Transparent" Tapped="OnAddressFieldTapped">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
@@ -281,7 +278,7 @@
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
                         <!-- The space's name (when there's more than one), above everything in it;
-                             on its right, a new tab and the menu of downloads, bookmarks and history. -->
+                             on its right, a new tab and the menu of downloads, bookmarks, history and extensions. -->
                         <Grid x:Name="SpaceHeader" Margin="0,0,0,4">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -295,10 +292,10 @@
                                 <Button x:Name="NewTabButton" Style="{StaticResource QuietButton}" Width="26" Height="26"
                                         Content="&#xE710;" FontSize="12" Click="OnNewTabClick"
                                         ToolTipService.ToolTip="New tab (Ctrl+T)" />
-                                <!-- Downloads, bookmarks and history; a ring while something is downloading. -->
+                                <!-- Downloads, bookmarks, history and extensions; a ring while something is downloading. -->
                                 <Grid>
                                     <Button x:Name="MoreButton" Style="{StaticResource QuietButton}" Width="26" Height="26"
-                                            ToolTipService.ToolTip="Downloads, bookmarks and history">
+                                            ToolTipService.ToolTip="Downloads, bookmarks, history and extensions">
                                         <FontIcon Glyph="&#xE712;" FontSize="13" RenderTransformOrigin="0.5,0.5">
                                             <FontIcon.RenderTransform><RotateTransform Angle="90" /></FontIcon.RenderTransform>
                                         </FontIcon>
@@ -315,6 +312,10 @@
                                                 <MenuFlyoutItem Text="History" Click="OnHistoryClick"
                                                                 KeyboardAcceleratorTextOverride="Ctrl+Y">
                                                     <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE81C;" /></MenuFlyoutItem.Icon>
+                                                </MenuFlyoutItem>
+                                                <MenuFlyoutSeparator />
+                                                <MenuFlyoutItem Text="Extensions" Click="OnExtensionsClick">
+                                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xEA86;" /></MenuFlyoutItem.Icon>
                                                 </MenuFlyoutItem>
                                             </MenuFlyout>
                                         </Button.Flyout>
@@ -422,25 +423,19 @@
                 <Button Style="{StaticResource QuietButton}" Width="28" Height="28" Content="&#xE710;"
                         FontSize="11" Click="OnNewSpaceClick" ToolTipService.ToolTip="New space (Ctrl+Alt+Shift+N)" />
             </StackPanel>
-            <!-- Extensions: pinned ones get a button (their popup opens in a flyout); the puzzle lists them all. -->
-            <StackPanel x:Name="ExtensionsStrip" Orientation="Horizontal" Spacing="2" HorizontalAlignment="Right">
+            <!-- Pinned extensions get a button (their popup opens in a flyout); then settings. -->
+            <StackPanel x:Name="FootButtons" Orientation="Horizontal" Spacing="2" HorizontalAlignment="Right">
                 <StackPanel x:Name="PinnedExtensionsPanel" Orientation="Horizontal" Spacing="2" />
-                <Button x:Name="ExtensionsButton" Style="{StaticResource QuietButton}" Width="28" Height="28"
-                        Content="&#xEA86;" FontSize="13" Click="OnExtensionsClick"
-                        ToolTipService.ToolTip="Extensions" />
+                <Grid>
+                    <Button x:Name="SettingsButton" Style="{StaticResource QuietButton}" Width="28" Height="28"
+                            Content="&#xE713;" FontSize="13"
+                            Click="OnSettingsClick" ToolTipService.ToolTip="Settings (Ctrl+,)" />
+                    <!-- A new version is ready: it takes over at the next launch. -->
+                    <Border x:Name="UpdateDot" Width="7" Height="7" CornerRadius="4" IsHitTestVisible="False"
+                            Background="{ThemeResource ShieldBrush}" HorizontalAlignment="Right"
+                            VerticalAlignment="Top" Margin="0,4,4,0" Visibility="Collapsed" />
+                </Grid>
             </StackPanel>
-            </Grid>
-            <Grid x:Name="FootRow">
-                <StackPanel x:Name="FootButtons" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="2">
-                    <Grid>
-                        <Button x:Name="SettingsButton" Style="{StaticResource QuietButton}" Content="&#xE713;"
-                                Click="OnSettingsClick" ToolTipService.ToolTip="Settings (Ctrl+,)" />
-                        <!-- A new version is ready: it takes over at the next launch. -->
-                        <Border x:Name="UpdateDot" Width="7" Height="7" CornerRadius="4" IsHitTestVisible="False"
-                                Background="{ThemeResource ShieldBrush}" HorizontalAlignment="Right"
-                                VerticalAlignment="Top" Margin="0,4,4,0" Visibility="Collapsed" />
-                    </Grid>
-                </StackPanel>
             </Grid>
             </StackPanel>
         </Grid>

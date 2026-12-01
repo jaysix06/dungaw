@@ -109,9 +109,6 @@ public sealed class LookPrefs
     public bool FoldToIcons { get; set; }
     /// Tabs show the site's first letter instead of its icon.
     public bool Letters { get; set; }
-    /// Settings at the top of the column, beside back, forward and reload,
-    /// instead of at its foot.
-    public bool ButtonsAtTop { get; set; }
     /// What another tab is playing, at the foot of the column: pause it, play it
     /// again or go to it.
     public bool NowPlaying { get; set; } = true;

@@ -9,7 +9,7 @@ using Microsoft.Windows.Storage.Pickers;
 
 namespace Dungaw;
 
-// The extensions button and its flyout, and pinned extensions' popups.
+// Extensions (from the ⋮ menu) and their flyout, and pinned extensions' popups.
 public sealed partial class MainWindow
 {
     ExtensionManager? _extensions;
@@ -57,7 +57,7 @@ public sealed partial class MainWindow
         panel.Children.Add(new TextBlock { Text = "Extensions", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, FontSize = 15 });
         if (list.Count == 0)
             panel.Children.Add(Muted("None yet. Paste a Chrome Web Store link below."));
-        var flyout = new Flyout { Placement = FlyoutPlacementMode.TopEdgeAlignedRight };
+        var flyout = new Flyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
         foreach (var ext in list)
         {
             var row = new Grid { ColumnSpacing = 8 };
@@ -85,7 +85,7 @@ public sealed partial class MainWindow
                 };
                 menu.Items.Add(item);
             }
-            if (ext.PopupUrl is not null) Item("Open", () => { OpenExtensionPopup(ext, ExtensionsButton); return Task.CompletedTask; });
+            if (ext.PopupUrl is not null) Item("Open", () => { OpenExtensionPopup(ext, MoreButton); return Task.CompletedTask; });
             Item(ext.Pinned ? "Unpin from the sidebar" : "Pin to the sidebar", () => { Extensions.SetPinned(ext.Id, !ext.Pinned); return Task.CompletedTask; });
             Item(ext.Enabled ? "Turn off" : "Turn on", () => Extensions.SetEnabledAsync(ext.Id, !ext.Enabled));
             if (ext.Unpacked) Item("Reload", () => Extensions.ReloadAsync(ext.Id));
@@ -139,12 +139,14 @@ public sealed partial class MainWindow
         panel.Children.Add(link);
         panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { add, unpacked } });
         panel.Children.Add(statusText);
-        panel.Children.Add(Muted("Extensions run on Edge's engine, which supports most but not all of what they use in Chrome."));
+        var engineNote = Muted("Extensions run on Edge's engine, which supports most but not all of what they use in Chrome.");
+        engineNote.TextWrapping = TextWrapping.Wrap;
+        panel.Children.Add(engineNote);
         flyout.Content = panel;
-        flyout.ShowAt(ExtensionsButton);
+        flyout.ShowAt(MoreButton);
     }
 
-    /// The pinned extensions' buttons beside the puzzle.
+    /// The pinned extensions' buttons beside settings.
     async void RefreshPinnedExtensions()
     {
         if (_state.Settings.PinnedExtensions.Count == 0) { PinnedExtensionsPanel.Children.Clear(); return; }
@@ -186,7 +188,12 @@ public sealed partial class MainWindow
         layout.Children.Add(header);
         Grid.SetRow(host, 1);
         layout.Children.Add(host);
-        var flyout = new Flyout { Content = layout, Placement = FlyoutPlacementMode.TopEdgeAlignedRight };
+        // Down from the ⋮ menu at the top, up from a pinned button at the foot.
+        var flyout = new Flyout
+        {
+            Content = layout,
+            Placement = anchor == MoreButton ? FlyoutPlacementMode.BottomEdgeAlignedLeft : FlyoutPlacementMode.TopEdgeAlignedRight,
+        };
         close.Click += (_, _) => flyout.Hide();
         Microsoft.UI.Xaml.Controls.WebView2? view = null;
         // Clicking back into the page puts the popup away, as in other browsers.

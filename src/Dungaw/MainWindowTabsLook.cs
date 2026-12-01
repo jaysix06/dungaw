@@ -5,7 +5,7 @@ using Dungaw.Tabs;
 namespace Dungaw;
 
 /// More of Settings › Appearance, as Search has it: the column folded to a strip
-/// of icons, its buttons at the top, letters instead of site icons, the address's
+/// of icons, letters instead of site icons, the address's
 /// width with tabs across the top, and what another tab is playing.
 public sealed partial class MainWindow
 {
@@ -29,7 +29,7 @@ public sealed partial class MainWindow
         // share one middle.
         Sidebar.Padding = _iconsOnly ? new Thickness(8, 0, 8, 8) : new Thickness(8, 0, 6, 8);
         var full = _iconsOnly ? Visibility.Collapsed : Visibility.Visible;
-        NavButtons.Visibility = TopButtonsSlot.Visibility = SidebarFoot.Visibility = full;
+        NavButtons.Visibility = SidebarFoot.Visibility = full;
         SideAddressSlot.Visibility = _iconsOnly || look.AddressAbovePage && !top ? Visibility.Collapsed : Visibility.Visible;
         // The space's name stays above its pinned tabs, in the middle of a strip.
         SpaceNameText.TextAlignment = _iconsOnly ? TextAlignment.Center : TextAlignment.Left;
@@ -38,15 +38,6 @@ public sealed partial class MainWindow
         SpaceButtons.Visibility = full;
         PinSeparator.Margin = _iconsOnly ? new Thickness(8, 2, 8, 8) : new Thickness(6, 2, 6, 8);
         UpdateSwipeNeighbours();
-
-        // Settings: at the top, or at the foot.
-        // (Parent isn't reliable before the window has loaded: both places are checked by name.)
-        Panel slot = look.ButtonsAtTop ? TopButtonsSlot : FootRow, other = look.ButtonsAtTop ? FootRow : TopButtonsSlot;
-        if (!slot.Children.Contains(FootButtons))
-        {
-            other.Children.Remove(FootButtons);
-            slot.Children.Add(FootButtons);
-        }
 
         TopAddressColumn.Width = new GridLength(Math.Clamp(look.AddressWidth, 200, 800));
 

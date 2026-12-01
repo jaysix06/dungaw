@@ -193,7 +193,6 @@ public sealed partial class SettingsPanel : UserControl
         SidebarAtEdgeToggle.IsOn = look.SidebarAtEdge;
         LoadingLineToggle.IsOn = look.LoadingLine;
         FoldToIconsToggle.IsOn = look.FoldToIcons;
-        ButtonsAtTopToggle.IsOn = look.ButtonsAtTop;
         NowPlayingToggleSwitch.IsOn = look.NowPlaying;
         LettersToggle.IsOn = look.Letters;
         AddressAbovePageToggle.IsOn = look.AddressAbovePage;
@@ -259,7 +258,6 @@ public sealed partial class SettingsPanel : UserControl
         look.SidebarAtEdge = SidebarAtEdgeToggle.IsOn;
         look.LoadingLine = LoadingLineToggle.IsOn;
         look.FoldToIcons = FoldToIconsToggle.IsOn;
-        look.ButtonsAtTop = ButtonsAtTopToggle.IsOn;
         look.NowPlaying = NowPlayingToggleSwitch.IsOn;
         look.Letters = LettersToggle.IsOn;
         look.AddressAbovePage = AddressAbovePageToggle.IsOn;
