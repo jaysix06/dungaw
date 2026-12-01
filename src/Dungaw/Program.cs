@@ -13,7 +13,14 @@ public static class Program
         // First of all: the installer and updater call the app with their own
         // arguments (install, update, uninstall) and expect it to answer and quit.
         // A downloaded update is also swapped in here, before anything opens.
-        Velopack.VelopackApp.Build().SetAutoApplyOnStartup(true).Run();
+        // Installing, updating and uninstalling also put Dungaw on Windows' list of
+        // browsers, or take it off.
+        Velopack.VelopackApp.Build()
+            .SetAutoApplyOnStartup(true)
+            .OnAfterInstallFastCallback(_ => Updates.BrowserRegistration.Register())
+            .OnAfterUpdateFastCallback(_ => Updates.BrowserRegistration.Register())
+            .OnBeforeUninstallFastCallback(_ => Updates.BrowserRegistration.Unregister())
+            .Run();
 
         WinRT.ComWrappersSupport.InitializeComWrappers();
 
@@ -26,6 +33,8 @@ public static class Program
             return 0;
         }
         main.Activated += (_, e) => App.Current?.OnRedirected(e);
+        // Copies installed before Dungaw registered itself, or whose entries went missing.
+        Updates.BrowserRegistration.Refresh();
 
         Application.Start(p =>
         {
