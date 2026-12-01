@@ -127,23 +127,106 @@ public sealed partial class MainWindow
 
     // ------------------------------------------------------------ the side
 
-    /// Ctrl+S: the side folds away (sliding off first), becomes a strip of icons,
-    /// or comes back (sliding in). The column itself snaps: growing it a frame at
-    /// a time would make the page lay itself out on every frame.
+    /// The page and what sits above it: they move as one when the side changes width.
+    UIElement[] PageSide => [TitleStrip, BookmarksBar, PageFrame, PeekOverlay];
+
+    int _foldTurn;
+
+    /// Lets go of what holds the side and the page while they move (true once
+    /// they have arrived, false when another fold takes over midway); null when
+    /// nothing is moving.
+    Action<bool>? _foldHeld;
+
+    /// Ctrl+S: the side folds away, becomes a strip of icons, or comes back.
+    ///
+    /// The column changes width once, and then the side and the page glide to
+    /// their new places together, on the composition thread. A page is never
+    /// resized a frame at a time (it would lay itself out on every frame, and the
+    /// engine draws each new size a frame or two late). Growing, the page takes
+    /// its new width at once and slides over from where it was, so the part it
+    /// hasn't drawn yet starts past the window's edge and is drawn by the time it
+    /// comes into view. Shrinking, it keeps its old width while it slides and
+    /// takes the new one when it arrives.
     async void ToggleFold()
     {
         if (_state.Settings.TabsOnTop) return;
         bool folding = !_state.Settings.SidebarFolded;
         bool away = folding && !LookNow.FoldToIcons;
         KeyboardOutOfSidebar();
-        if (away && Motion.On && Sidebar.Visibility == Visibility.Visible && !_sidebarAtEdge)
-            await Motion.SlideOut(Sidebar, -20, 0, 150);
+
+        // Pressed again while still moving: the next move starts from where things are now.
+        bool moving = _foldHeld is not null;
+        _foldHeld?.Invoke(false);
+        _foldHeld = null;
+        int turn = ++_foldTurn;
+        bool glide = Motion.On && !_sidebarAtEdge;
+        bool shown = Sidebar.Visibility == Visibility.Visible;
+        double from = SidebarColumn.Width.Value;
+        var held = new List<Action<bool>>();
+
+        if (glide && away && shown)
+        {
+            // Going away: the side keeps its width, over where the column was, as it slides off.
+            Grid.SetColumnSpan(Sidebar, 2);
+            Sidebar.Width = from;
+            Sidebar.HorizontalAlignment = HorizontalAlignment.Left;
+            held.Add(arrived =>
+            {
+                if (_sidebarAtEdge) return;
+                Grid.SetColumnSpan(Sidebar, 1);
+                Sidebar.Width = double.NaN;
+                Sidebar.HorizontalAlignment = HorizontalAlignment.Stretch;
+                if (_state.Settings.SidebarFolded && !_iconsOnly) Sidebar.Visibility = Visibility.Collapsed;
+                if (arrived) Motion.Rest(Sidebar);
+            });
+        }
+
         _foldedBeforeAddress = false;
         _state.Settings.SidebarFolded = folding;
         _state.SettingsChanged();
         ApplyLayout();
-        if (Sidebar.Visibility != Visibility.Visible || away) { Motion.Rest(Sidebar); return; }
-        _ = Motion.SlideIn(Sidebar, folding ? -8 : -16, 280);
+
+        if (!glide)
+        {
+            if (Sidebar.Visibility != Visibility.Visible || away) { Motion.Rest(Sidebar); return; }
+            _ = Motion.SlideIn(Sidebar, folding ? -8 : -16, 280);
+            return;
+        }
+
+        float shift = (float)(from - SidebarColumn.Width.Value);
+        if (held.Count > 0)
+        {
+            Sidebar.Visibility = Visibility.Visible;
+            _ = Motion.DrawTo(Sidebar, (float)-from);
+        }
+        else if (!shown && Sidebar.Visibility == Visibility.Visible)
+            // Coming back: in from past the window's edge, beside the page. Caught
+            // midway out, it turns round from where it is.
+            _ = Motion.Carry(Sidebar, moving ? 0 : shift);
+        else if (Sidebar.Visibility == Visibility.Visible)
+            _ = Motion.SlideIn(Sidebar, folding ? -8 : -16, 280);
+        else Motion.Rest(Sidebar);
+
+        if (shift < 0)
+        {
+            // The page will be narrower: it keeps its width until it gets there.
+            var frame = PageFrame.Margin;
+            var holding = new Thickness(frame.Left, frame.Top, frame.Right + shift, frame.Bottom);
+            PageFrame.Margin = PeekOverlay.Margin = holding;
+            held.Add(_ =>
+            {
+                if (PageFrame.Margin == holding) PageFrame.Margin = frame;
+                if (PeekOverlay.Margin == holding) PeekOverlay.Margin = frame;
+            });
+        }
+        if (shift != 0)
+            foreach (var e in PageSide) _ = Motion.Carry(e, shift);
+
+        _foldHeld = arrived => { foreach (var undo in held) undo(arrived); };
+        await Task.Delay(Motion.Drawn);
+        if (turn != _foldTurn) return;
+        _foldHeld?.Invoke(true);
+        _foldHeld = null;
     }
 
     /// The sidebar is about to fold, become a strip or slide away with the keyboard

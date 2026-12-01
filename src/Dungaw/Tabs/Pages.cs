@@ -299,6 +299,7 @@ public sealed class Pages
     void Arrange(Tab? tab)
     {
         _shown = tab;
+        PaintGround();
         var partner = tab?.Partner;
         foreach (var (t, v) in _views)
         {
@@ -346,6 +347,7 @@ public sealed class Pages
         {
             foreach (var t in new[] { _shown, _shown?.Partner })
                 if (t is not null && _views.TryGetValue(t, out var view)) await ResyncAsync(view);
+            if (_shown is { } shown) ReadGround(shown);
         });
         _resync.Poke();
     }
@@ -372,6 +374,54 @@ public sealed class Pages
         view.DispatcherQueue.TryEnqueue(() => view.Margin = margin);
     }
 
+    // ------------------------------------------------------------ the page's colour
+
+    // When a page view grows (the window widened, the side folded away), the
+    // engine draws the new part a frame or two late, and until then what lies
+    // behind the view shows. So behind a page alone in the window lies the page's
+    // own background, read once it has loaded: the late edge then matches it.
+
+    readonly System.Runtime.CompilerServices.ConditionalWeakTable<Tab, Microsoft.UI.Xaml.Media.SolidColorBrush> _grounds = new();
+
+    /// The engine darkens pages itself (Settings › Page), so their own colours aren't what shows.
+    bool _darkened;
+
+    /// The colour of the page's canvas: the root's background, else the body's
+    /// (CSS hands it up), else the engine's own for the page's colour scheme.
+    const string GroundScript = """
+        (() => {
+          const solid = el => {
+            if (!el) return null;
+            const n = (getComputedStyle(el).backgroundColor.match(/[\d.]+/g) || []).map(Number);
+            return n.length >= 3 && (n.length < 4 || n[3] === 1) ? n.slice(0, 3).join(' ') : null;
+          };
+          const scheme = getComputedStyle(document.documentElement).colorScheme;
+          const dark = scheme.includes('dark') && (!scheme.includes('light') || matchMedia('(prefers-color-scheme: dark)').matches);
+          return solid(document.documentElement) || solid(document.body) || (dark ? '18 18 18' : '255 255 255');
+        })()
+        """;
+
+    async void ReadGround(Tab tab)
+    {
+        if (_darkened || !_views.TryGetValue(tab, out var view) || view.CoreWebView2 is not { } core) return;
+        string answer;
+        try { answer = await core.ExecuteScriptAsync(GroundScript); }
+        catch (Exception) { return; }
+        var parts = answer.Trim('"').Split(' ');
+        if (parts.Length != 3 || !byte.TryParse(parts[0], out var r) || !byte.TryParse(parts[1], out var g)
+            || !byte.TryParse(parts[2], out var b)) return;
+        var colour = Windows.UI.Color.FromArgb(255, r, g, b);
+        if (_grounds.TryGetValue(tab, out var known) && known.Color == colour) return;
+        _grounds.AddOrUpdate(tab, new Microsoft.UI.Xaml.Media.SolidColorBrush(colour));
+        if (tab == _shown) PaintGround();
+    }
+
+    /// Behind the page in front, its colour; nothing behind a blank tab (its wall
+    /// shows there) or a split (the gap between the halves is the window's).
+    void PaintGround() =>
+        _host.Background = _shown is { Partner: null, Url.Length: > 0 } tab && _views.ContainsKey(tab)
+            && _grounds.TryGetValue(tab, out var ground) ? ground : null;
+
     public Task<CoreWebView2Environment> EnvironmentAsync() =>
         _environment ??= CoreWebView2Environment.CreateWithOptionsAsync(
             null, AppInfo.PathFor("WebView"),
@@ -388,7 +438,7 @@ public sealed class Pages
         var look = _state.Settings.Look;
         var features = new List<string>();
         // Pages with no dark look darkened: only while Dungaw is dark.
-        if (look.DarkenPages && DarkAtStart()) features.Add("WebContentsForceDark");
+        if (look.DarkenPages && DarkAtStart()) { features.Add("WebContentsForceDark"); _darkened = true; }
         // Edge's thin overlay scroll bars, which fade when scrolling stops.
         if (look.FadeScrollbars)
             features.AddRange(["msOverlayScrollbarWinStyle:scrollbar_mode/full_mode", "msOverlayScrollbarWinStyleAnimation"]);
@@ -744,6 +794,7 @@ public sealed class Pages
             if (e.IsSuccess && !tab.IsPrivate)
                 _state.History.Record(core.Source, core.DocumentTitle, DateTime.UtcNow);
             if (tab == _shown || tab == _shown?.Partner) ResyncSoon();
+            ReadGround(tab);
         };
         core.FaviconChanged += async (_, _) =>
         {

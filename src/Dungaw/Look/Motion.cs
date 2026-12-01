@@ -32,6 +32,8 @@ public static class Motion
     static CompositionEasingFunction In() => C.CreateCubicBezierEasingFunction(new(0.4f, 0f), new(1f, 1f));
     /// Ease in and out, for things that drift.
     static CompositionEasingFunction InOut() => C.CreateCubicBezierEasingFunction(new(0.45f, 0f), new(0.55f, 1f));
+    /// A soft start and a long, even settle: large surfaces moving together (the side and the page).
+    static CompositionEasingFunction Drawer() => C.CreateCubicBezierEasingFunction(new(0.2f, 0f), new(0f, 1f));
 
     /// The window's durations, in milliseconds: a small thing going (a ring, a
     /// row), a panel going, a fade in, and a card or screen settling.
@@ -148,6 +150,35 @@ public static class Motion
         a.Duration = T(ms);
         e.StartAnimation(a);
     }
+
+    /// Layout has just moved it dx to the left (or right, when negative): it carries
+    /// on from where it was on screen, moving into its new place. If it was already
+    /// moving, it continues from where it was, so a quick second change has no jump.
+    public static Task Carry(UIElement e, float dx, int ms = Drawn)
+    {
+        var a = C.CreateVector3KeyFrameAnimation();
+        a.Target = "Translation";
+        a.InsertExpressionKeyFrame(0, "this.StartingValue + Vector3(" + dx.ToString(System.Globalization.CultureInfo.InvariantCulture) + ", 0, 0)");
+        a.InsertKeyFrame(1, Vector3.Zero, Drawer());
+        a.Duration = T(ms);
+        e.StartAnimation(a);
+        return Done(0, ms);
+    }
+
+    /// Slides sideways to x from wherever it is now, as Carry moves things beside it.
+    public static Task DrawTo(UIElement e, float x, int ms = Drawn)
+    {
+        var a = C.CreateVector3KeyFrameAnimation();
+        a.Target = "Translation";
+        a.InsertExpressionKeyFrame(0, "this.StartingValue");
+        a.InsertKeyFrame(1, new(x, 0, 0), Drawer());
+        a.Duration = T(ms);
+        e.StartAnimation(a);
+        return Done(0, ms);
+    }
+
+    /// How long the side and the page take to move together.
+    public const int Drawn = 360;
 
     /// Where an element rests: fully shown, in place, at its size.
     public static void Rest(UIElement e)
