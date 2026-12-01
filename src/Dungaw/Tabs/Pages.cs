@@ -337,24 +337,17 @@ public sealed class Pages
     // in front is asked how wide it thinks it is; if that isn't its place on
     // screen, the view is made to lay out again, which hands the engine its size.
 
-    Microsoft.UI.Dispatching.DispatcherQueueTimer? _resyncTimer;
+    Look.Debounce? _resync;
 
     /// Checks the page in front's width once things have settled.
     public void ResyncSoon()
     {
-        if (_resyncTimer is null)
+        _resync ??= new Look.Debounce(_host.DispatcherQueue, 250, async () =>
         {
-            _resyncTimer = _host.DispatcherQueue.CreateTimer();
-            _resyncTimer.Interval = TimeSpan.FromMilliseconds(250);
-            _resyncTimer.IsRepeating = false;
-            _resyncTimer.Tick += async (_, _) =>
-            {
-                foreach (var t in new[] { _shown, _shown?.Partner })
-                    if (t is not null && _views.TryGetValue(t, out var view)) await ResyncAsync(view);
-            };
-        }
-        _resyncTimer.Stop();
-        _resyncTimer.Start();
+            foreach (var t in new[] { _shown, _shown?.Partner })
+                if (t is not null && _views.TryGetValue(t, out var view)) await ResyncAsync(view);
+        });
+        _resync.Poke();
     }
 
     static async Task ResyncAsync(WebView2 view)

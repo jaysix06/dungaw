@@ -195,7 +195,7 @@ public sealed partial class MainWindow
             Placement = anchor == MoreButton ? FlyoutPlacementMode.BottomEdgeAlignedLeft : FlyoutPlacementMode.TopEdgeAlignedRight,
         };
         close.Click += (_, _) => flyout.Hide();
-        Microsoft.UI.Xaml.Controls.WebView2? view = null;
+        WebView2? view = null;
         // Clicking back into the page puts the popup away, as in other browsers.
         void PageFocused(object s, RoutedEventArgs a) => flyout.Hide();
         PageHost.GotFocus += PageFocused;
@@ -225,7 +225,7 @@ public sealed partial class MainWindow
     /// The extension windows open in the panel, the newest last (and on top). An
     /// extension can have more than one going: a passkey sign-in can ask for two
     /// Bitwarden windows at once, and Bitwarden then closes the one it gave up on.
-    readonly List<Microsoft.UI.Xaml.Controls.WebView2> _extensionWindows = [];
+    readonly List<WebView2> _extensionWindows = [];
     Flyout? _extensionPopup;
 
     /// An extension's pop-up window, in a panel sized as it asked (within the window).
@@ -242,7 +242,7 @@ public sealed partial class MainWindow
             _ = Look.Motion.Open(ExtensionWindowOverlay, o => Look.Motion.FadeIn(o, 200));
             _ = Look.Motion.Rise(ExtensionWindowCard);
         }
-        Microsoft.UI.Xaml.Controls.WebView2? view = null;
+        WebView2? view = null;
         bool closedEarly = false;
         void Closed() => DispatcherQueue.TryEnqueue(() =>
         {
@@ -284,7 +284,7 @@ public sealed partial class MainWindow
 
     /// Closes one extension window (the newest if none is named); the panel goes
     /// with the last one.
-    void CloseExtensionWindow(Microsoft.UI.Xaml.Controls.WebView2? view = null, string why = "")
+    void CloseExtensionWindow(WebView2? view = null, string why = "")
     {
         view ??= _extensionWindows.Count > 0 ? _extensionWindows[^1] : null;
         if (view is not null && _extensionWindows.Remove(view))
@@ -313,7 +313,7 @@ public sealed partial class MainWindow
     /// would be cut off), narrower for one whose body stops short of the edge. Only
     /// ever taller. Measured again as the page draws, since extension pages build
     /// themselves after they load.
-    void FitToPage(Microsoft.UI.Xaml.Controls.WebView2 view, FrameworkElement box, double maxW, double maxH)
+    void FitToPage(WebView2 view, FrameworkElement box, double maxW, double maxH)
     {
         async Task Fit()
         {
@@ -362,13 +362,10 @@ public sealed partial class MainWindow
             return new Image { Width = size, Height = size, Source = new BitmapImage(new Uri(path)) };
         return new TextBlock
         {
-            Text = ext.Name.Length > 0 ? ext.Name[..1].ToUpperInvariant() : "?", Width = size,
+            Text = ext.Name.Length > 0 ? Tab.LetterOf(ext.Name) : "?", Width = size,
             TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
         };
     }
 
-    static TextBlock Muted(string text) => new()
-    {
-        Text = text, FontSize = 12, Foreground = Look.Palette.Brush("MutedTextBrush"),
-    };
+    static TextBlock Muted(string text) => new() { Text = text, Style = (Style)Application.Current.Resources["CaptionText"] };
 }

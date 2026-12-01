@@ -1,4 +1,3 @@
-using System.Text;
 
 namespace Dungaw.Store;
 
@@ -65,10 +64,5 @@ public sealed class HiddenElements
     }
 
     /// One rule per selector, so a selector that stops matching harms nothing else.
-    public string CssFor(string host)
-    {
-        var sb = new StringBuilder();
-        foreach (var e in For(host)) sb.Append(e.Selector).Append("{display:none!important}\n");
-        return sb.ToString();
-    }
+    public string CssFor(string host) => Shield.CosmeticFilters.Css(For(host).Select(e => e.Selector));
 }

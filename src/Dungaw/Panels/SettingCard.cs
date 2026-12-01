@@ -1,8 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
 using Dungaw.Look;
 
 namespace Dungaw;
@@ -114,17 +112,11 @@ public sealed partial class SettingCard : ContentControl
         base.OnTapped(e);
         if (e.Handled || Toggle is not { IsEnabled: true } toggle) return;
         // A tap on the switch itself already flipped it.
-        if (e.OriginalSource is DependencyObject source && IsInside(source, toggle)) return;
+        if (e.OriginalSource is DependencyObject source && VisualTree.IsInside(source, toggle)) return;
         toggle.IsOn = !toggle.IsOn;
         e.Handled = true;
     }
 
-    static bool IsInside(DependencyObject element, DependencyObject ancestor)
-    {
-        for (var e = element; e is not null; e = VisualTreeHelper.GetParent(e))
-            if (e == ancestor) return true;
-        return false;
-    }
 
     /// The card a search led to: brought into view, a soft flash and a beat.
     public async void Point()

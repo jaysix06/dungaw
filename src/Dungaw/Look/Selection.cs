@@ -39,6 +39,7 @@ public static class Selection
             title.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
     }
 
+    /// Like VisualTree.FindChild, but it looks inside panels not drawn yet and skips icons.
     static TextBlock? Find(DependencyObject root, Func<TextBlock, bool> match)
     {
         if (root is TextBlock t && match(t)) return t;

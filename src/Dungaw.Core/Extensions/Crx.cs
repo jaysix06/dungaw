@@ -30,13 +30,14 @@ public static class Crx
 
     public static string IdFromPublicKey(byte[] subjectPublicKeyInfo)
     {
-        var hash = SHA256.HashData(subjectPublicKeyInfo);
-        var sb = new StringBuilder(32);
-        for (int i = 0; i < 16; i++)
-        {
-            sb.Append((char)('a' + (hash[i] >> 4)));
-            sb.Append((char)('a' + (hash[i] & 0xF)));
-        }
+        return Letters(SHA256.HashData(subjectPublicKeyInfo).AsSpan(0, 16));
+    }
+
+    /// Chrome's way of writing an extension id: each half-byte as a letter, a to p.
+    static string Letters(ReadOnlySpan<byte> bytes)
+    {
+        var sb = new StringBuilder(bytes.Length * 2);
+        foreach (var b in bytes) sb.Append((char)('a' + (b >> 4))).Append((char)('a' + (b & 0xF)));
         return sb.ToString();
     }
 
@@ -76,7 +77,7 @@ public static class Crx
         byte[]? crxId = null;
         foreach (var (f, v) in Fields(signedHeaderData)) if (f == 1) crxId = v;
         if (crxId is null || crxId.Length != 16) throw new CrxException("The package doesn't name its extension.");
-        var declaredId = string.Concat(crxId.Select(b => $"{(char)('a' + (b >> 4))}{(char)('a' + (b & 0xF))}"));
+        var declaredId = Letters(crxId);
         if (declaredId != expectedId) throw new CrxException("The package is for a different extension.");
 
         // What the signatures cover: a prefix, the signed header's length and bytes, then the archive.

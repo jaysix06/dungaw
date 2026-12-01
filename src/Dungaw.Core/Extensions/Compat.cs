@@ -30,15 +30,7 @@ public static class Compat
     /// Adds the script to the extension in folder, once. True if anything changed.
     public static bool Apply(string folder)
     {
-        var manifestPath = Path.Combine(folder, "manifest.json");
-        if (!File.Exists(manifestPath)) return false;
-        JsonObject manifest;
-        try
-        {
-            manifest = JsonNode.Parse(File.ReadAllText(manifestPath),
-                documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true })!.AsObject();
-        }
-        catch (JsonException) { return false; }
+        if (Manifest.Load(folder) is not { } manifest) return false;
         if (manifest["background"] is not JsonObject background
             || background["service_worker"]?.GetValue<string>() is not { Length: > 0 } worker) return false;
 
@@ -71,8 +63,7 @@ public static class Compat
                 manifestChanged = true;
             }
         }
-        if (manifestChanged)
-            File.WriteAllText(manifestPath, manifest.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+        if (manifestChanged) Manifest.Save(folder, manifest);
         return changed || manifestChanged;
     }
 

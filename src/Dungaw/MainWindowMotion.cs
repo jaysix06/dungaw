@@ -6,7 +6,7 @@ using Dungaw.Tabs;
 
 namespace Dungaw;
 
-/// How things come and go in the window, all with Look.Motion (the welcome's
+/// How things come and go in the window, all with Motion (the welcome's
 /// motion): panels rise over a fading scrim, tabs arrive and leave, the side
 /// slides, notes drift up. Only the window's own parts move: a page can't be
 /// faded or clipped, so the page itself never does.
@@ -107,7 +107,7 @@ public sealed partial class MainWindow
         void Laid(object? sender, object e)
         {
             panel.LayoutUpdated -= Laid;
-            if (FindChild<ListViewBase>(panel) is not { } list) return;
+            if (VisualTree.FindChild<ListViewBase>(panel) is not { } list) return;
             var rows = new List<UIElement>();
             for (int i = 0; i < Math.Min(8, list.Items.Count); i++)
                 if (list.ContainerFromIndex(i) is SelectorItem { ContentTemplateRoot: UIElement row }) rows.Add(row);

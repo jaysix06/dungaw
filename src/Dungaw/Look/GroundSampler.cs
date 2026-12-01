@@ -16,57 +16,41 @@ public static class GroundSampler
     public static double? Luminance(int x, int y, int width, int height)
     {
         if (width < 4 || height < 4) return null;
-        nint screen = GetDC(0);
-        if (screen == 0) return null;
-        nint memory = CreateCompatibleDC(screen);
-        nint bitmap = CreateCompatibleBitmap(screen, SampleWidth, SampleHeight);
-        nint old = SelectObject(memory, bitmap);
-        try
-        {
-            SetStretchBltMode(memory, 4); // HALFTONE: each dot the average of its block
-            SetBrushOrgEx(memory, 0, 0, 0);
-            if (!StretchBlt(memory, 0, 0, SampleWidth, SampleHeight, screen, x, y, width, height, 0x00CC0020)) return null;
-            var info = new BitmapInfoHeader
-            {
-                Size = Marshal.SizeOf<BitmapInfoHeader>(), Width = SampleWidth, Height = -SampleHeight,
-                Planes = 1, BitCount = 32,
-            };
-            var pixels = new int[SampleWidth * SampleHeight];
-            SelectObject(memory, old);
-            if (GetDIBits(memory, bitmap, 0, SampleHeight, pixels, ref info, 0) == 0) return null;
-            // The middle value, not the mean: the text and the tab in front are a
-            // small share of the area and shouldn't sway it.
-            var values = pixels.Select(p => Relative((byte)(p >> 16), (byte)(p >> 8), (byte)p)).Order().ToArray();
-            return values[values.Length / 2];
-        }
-        finally
-        {
-            SelectObject(memory, old);
-            DeleteObject(bitmap);
-            DeleteDC(memory);
-            ReleaseDC(0, screen);
-        }
+        if (Sample(x, y, width, height, SampleWidth, SampleHeight) is not { } pixels) return null;
+        // The middle value, not the mean: the text and the tab in front are a
+        // small share of the area and shouldn't sway it.
+        var values = pixels.Select(p => Relative((byte)(p >> 16), (byte)(p >> 8), (byte)p)).Order().ToArray();
+        return values[values.Length / 2];
     }
 
     /// The average colour of a small rectangle of the screen, in screen pixels.
     public static Windows.UI.Color? Colour(int x, int y, int width, int height)
     {
+        if (Sample(x, y, Math.Max(1, width), Math.Max(1, height), 1, 1) is not [var p]) return null;
+        return Windows.UI.Color.FromArgb(255, (byte)(p >> 16), (byte)(p >> 8), (byte)p);
+    }
+
+    /// A rectangle of the screen shrunk to columns x rows dots, each the average of
+    /// its block, as 0xRRGGBB; null if the screen couldn't be read.
+    static int[]? Sample(int x, int y, int width, int height, int columns, int rows)
+    {
         nint screen = GetDC(0);
         if (screen == 0) return null;
         nint memory = CreateCompatibleDC(screen);
-        nint bitmap = CreateCompatibleBitmap(screen, 1, 1);
+        nint bitmap = CreateCompatibleBitmap(screen, columns, rows);
         nint old = SelectObject(memory, bitmap);
         try
         {
-            SetStretchBltMode(memory, 4);
+            SetStretchBltMode(memory, 4); // HALFTONE: each dot the average of its block
             SetBrushOrgEx(memory, 0, 0, 0);
-            if (!StretchBlt(memory, 0, 0, 1, 1, screen, x, y, Math.Max(1, width), Math.Max(1, height), 0x00CC0020)) return null;
-            var info = new BitmapInfoHeader { Size = Marshal.SizeOf<BitmapInfoHeader>(), Width = 1, Height = -1, Planes = 1, BitCount = 32 };
-            var pixel = new int[1];
+            if (!StretchBlt(memory, 0, 0, columns, rows, screen, x, y, width, height, 0x00CC0020)) return null;
+            var info = new BitmapInfoHeader
+            {
+                Size = Marshal.SizeOf<BitmapInfoHeader>(), Width = columns, Height = -rows, Planes = 1, BitCount = 32,
+            };
+            var pixels = new int[columns * rows];
             SelectObject(memory, old);
-            if (GetDIBits(memory, bitmap, 0, 1, pixel, ref info, 0) == 0) return null;
-            int p = pixel[0];
-            return Windows.UI.Color.FromArgb(255, (byte)(p >> 16), (byte)(p >> 8), (byte)p);
+            return GetDIBits(memory, bitmap, 0, rows, pixels, ref info, 0) == 0 ? null : pixels;
         }
         finally
         {

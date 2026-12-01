@@ -31,8 +31,7 @@ public sealed class NetworkMatcher
         _pageExceptions = pageExceptions;
     }
 
-    public int BlockRuleCount => _blocks.Count;
-    public int ExceptionRuleCount => _exceptions.Count + _pageExceptions.Count;
+    /// Rules with no token to file them under, checked against every request (tests keep it at 0).
     public int UntokenizedRuleCount => _blocks.FallbackCount + _exceptions.FallbackCount;
 
     public MatchResult Match(Request request)

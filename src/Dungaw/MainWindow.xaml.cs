@@ -94,7 +94,7 @@ public sealed partial class MainWindow : Window
         if (File.Exists(icon)) AppWindow.SetIcon(icon);
         Root.ActualThemeChanged += (_, _) =>
         {
-            Look.Palette.Theme = Root.ActualTheme;
+            Palette.Theme = Root.ActualTheme;
             UpdateCaptionColors(); UpdateWall(); ApplyBackdrop(); StyleAddressField(); UpdateStar();
         };
         TabsView.ContainerContentChanging += (list, args) => StyleTabRow(list, args.ItemContainer as ListViewItem);
@@ -167,11 +167,11 @@ public sealed partial class MainWindow : Window
         // The same colours as the tabs: text, the soft fill under the pointer, quieter when inactive.
         var theme = ChromeTheme;
         var bar = AppWindow.TitleBar;
-        bar.ButtonForegroundColor = Look.Palette.ColorOf("TextBrush", theme);
-        bar.ButtonHoverBackgroundColor = Look.Palette.ColorOf("ListViewItemBackgroundSelected", theme);
+        bar.ButtonForegroundColor = Palette.ColorOf("TextBrush", theme);
+        bar.ButtonHoverBackgroundColor = Palette.ColorOf("ListViewItemBackgroundSelected", theme);
         bar.ButtonHoverForegroundColor = bar.ButtonForegroundColor;
-        bar.ButtonPressedBackgroundColor = Look.Palette.ColorOf("ListViewItemBackgroundSelectedPressed", theme);
-        bar.ButtonInactiveForegroundColor = Look.Palette.ColorOf("MutedTextBrush", theme);
+        bar.ButtonPressedBackgroundColor = Palette.ColorOf("ListViewItemBackgroundSelectedPressed", theme);
+        bar.ButtonInactiveForegroundColor = Palette.ColorOf("MutedTextBrush", theme);
     }
 
     void ApplyTheme()
@@ -182,7 +182,7 @@ public sealed partial class MainWindow : Window
             Theme.Dark => ElementTheme.Dark,
             _ => ElementTheme.Default,
         };
-        Look.Palette.Theme = Root.ActualTheme;
+        Palette.Theme = Root.ActualTheme;
         _pages.ApplyTheme();
         UpdateCaptionColors();
     }
@@ -213,7 +213,7 @@ public sealed partial class MainWindow : Window
         // The field moved: show the start of the address again (only the site, if
         // Settings says so), unless you're typing in it.
         if (!_addressEdited && !AddressHasKeyboard) ShowTabAddress();
-        if (FindChild<TextBox>(AddressBox) is { } inner && !ReferenceEquals(FocusedElement(), inner))
+        if (VisualTree.FindChild<TextBox>(AddressBox) is { } inner && !ReferenceEquals(FocusedElement(), inner))
             DispatcherQueue.TryEnqueue(() => inner.Select(0, 0));
     }
 
@@ -293,10 +293,10 @@ public sealed partial class MainWindow : Window
         AddressField.CornerRadius = new CornerRadius(center ? 14 : 8);
         AddressField.Padding = new Thickness(center ? 8 : 0, 0, center ? 6 : 0, 0);
         // A soft outline while it has the keyboard, never a box inside a box.
-        AddressField.BorderBrush = focused ? Look.Palette.Brush("FieldFocusBorderBrush", theme)
-            : center ? Look.Palette.Brush("PanelBorderBrush", theme)
-            : Look.Palette.Transparent;
-        AddressField.Background = Look.Palette.Brush(center ? "PanelBrush" : focused ? "FieldFocusedBrush" : "FieldBrush", theme);
+        AddressField.BorderBrush = focused ? Palette.Brush("FieldFocusBorderBrush", theme)
+            : center ? Palette.Brush("PanelBorderBrush", theme)
+            : Palette.Transparent;
+        AddressField.Background = Palette.Brush(center ? "PanelBrush" : focused ? "FieldFocusedBrush" : "FieldBrush", theme);
         AddressBox.FontSize = center ? 17 : title ? 13 : 14;
         AddressBox.VerticalAlignment = center || title ? VerticalAlignment.Center : VerticalAlignment.Stretch;
         AddressBox.PlaceholderText = center ? "Search or type an address" : "Address or search";
@@ -307,7 +307,7 @@ public sealed partial class MainWindow : Window
     /// address); the whole address from its start once it has the keyboard.
     void AlignAddressText()
     {
-        if (FindChild<TextBox>(AddressBox) is not { } inner) return;
+        if (VisualTree.FindChild<TextBox>(AddressBox) is not { } inner) return;
         bool middle = LookNow.MinimalAddress && !AddressHasKeyboard && _addressPlace != AddressPlace.Center;
         inner.TextAlignment = middle ? TextAlignment.Center : TextAlignment.Left;
         // In the middle of the whole field, not just of the text box: the star and the
@@ -320,7 +320,7 @@ public sealed partial class MainWindow : Window
         {
             // Measured where it can be: the text's area moved over until it's as far from
             // the field's left edge as from its right (only its left edge moves with the margin).
-            if (FindChild<ScrollViewer>(inner) is { ActualWidth: > 0 } area && AddressField.ActualWidth > 0)
+            if (VisualTree.FindChild<ScrollViewer>(inner) is { ActualWidth: > 0 } area && AddressField.ActualWidth > 0)
             {
                 var at = area.TransformToVisual(AddressField)
                     .TransformBounds(new Windows.Foundation.Rect(0, 0, area.ActualWidth, area.ActualHeight));
@@ -458,7 +458,8 @@ public sealed partial class MainWindow : Window
             space.Selected = all.Count > 0 ? all[Math.Clamp(saved.SelectedIndex, 0, all.Count - 1)] : null;
             foreach (var split in saved.Splits)
                 if (split.Left >= 0 && split.Left < all.Count && split.Right >= 0 && split.Right < all.Count)
-                    PairTabs(all[split.Left], all[split.Right], split.Ratio);
+                    if (split.Left != split.Right && !all[split.Left].IsSplit && !all[split.Right].IsSplit)
+                        TabList.Pair(all[split.Left], all[split.Right], split.Ratio);
             _spaces.Add(space);
         }
         _space = _spaces.FirstOrDefault(s => s.Id == _state.Session.ActiveSpace) ?? _spaces[0];
@@ -471,14 +472,6 @@ public sealed partial class MainWindow : Window
         ApplyBackdrop();
     }
 
-    /// Two tabs of a saved space, paired again (TabList.Split, for tabs not yet loaded).
-    static void PairTabs(Tab left, Tab right, double ratio)
-    {
-        if (left == right || left.IsSplit || right.IsSplit) return;
-        left.Partner = right; right.Partner = left;
-        left.IsSplitLeft = true; right.IsSplitLeft = false;
-        left.SplitRatio = right.SplitRatio = Math.Clamp(ratio, 0.2, 0.8);
-    }
 
     SessionState CaptureSession()
     {
@@ -615,7 +608,7 @@ public sealed partial class MainWindow : Window
             var swatch = new Button
             {
                 Width = 24, Height = 24, CornerRadius = new CornerRadius(12), Padding = new Thickness(0),
-                Background = new SolidColorBrush(Look.Palette.Parse(hex)), BorderThickness = new Thickness(0),
+                Background = new SolidColorBrush(Palette.Parse(hex)), BorderThickness = new Thickness(0),
             };
             swatch.Click += (_, _) => { space.Accent = hex; _state.SessionChanged(); ApplyBackdrop(); };
             colours.Children.Add(swatch);
@@ -668,7 +661,7 @@ public sealed partial class MainWindow : Window
     // ================================================================ the wall
 
     string? _wallKey;
-    Microsoft.UI.Dispatching.DispatcherQueueTimer? _wallTimer;
+    Debounce? _wallSoon;
     int _wallRequest;
 
     /// The wall behind a blank tab: shown when the tab in front is empty (and not
@@ -704,18 +697,8 @@ public sealed partial class MainWindow : Window
     void UpdateWallSoon()
     {
         if (!_state.Settings.Wall.IsOn) return;
-        _wallTimer ??= CreateWallTimer();
-        _wallTimer.Stop();
-        _wallTimer.Start();
-    }
-
-    Microsoft.UI.Dispatching.DispatcherQueueTimer CreateWallTimer()
-    {
-        var timer = DispatcherQueue.CreateTimer();
-        timer.Interval = TimeSpan.FromMilliseconds(250);
-        timer.IsRepeating = false;
-        timer.Tick += (_, _) => UpdateWall();
-        return timer;
+        _wallSoon ??= new Debounce(DispatcherQueue, 250, UpdateWall);
+        _wallSoon.Poke();
     }
 
     // ================================================================ peek
@@ -732,12 +715,13 @@ public sealed partial class MainWindow : Window
         await _pages.PeekAsync(opener, PeekHost, url);
     }
 
-    void ClosePeek()
+    /// The peek goes; the keyboard goes back to the page in front, unless another tab is coming.
+    void ClosePeek(bool refocus = true)
     {
         if (!Motion.IsShown(PeekOverlay)) return;
         _pages.ClosePeek();
         _ = Motion.Close(PeekOverlay, e => Motion.FadeOut(e, 180));
-        if (_tabs.Selected is { Url.Length: > 0 } t) _pages.Focus(t);
+        if (refocus && _tabs.Selected is { Url.Length: > 0 } t) _pages.Focus(t);
     }
 
     /// Keeps the peeked page: a new tab after the one it came from.
@@ -799,11 +783,7 @@ public sealed partial class MainWindow : Window
             tab.LastActive = DateTime.UtcNow;
             if (tab.Partner is { } partner) partner.LastActive = DateTime.UtcNow;
         }
-        if (Motion.IsShown(PeekOverlay))
-        {
-            _pages.ClosePeek();
-            _ = Motion.Close(PeekOverlay, e => Motion.FadeOut(e, 180));
-        }
+        ClosePeek(refocus: false);
         bool switched = tab != _shownTab;
         if (_shownTab is not null) _shownTab.PropertyChanged -= OnShownTabChanged;
         _shownTab = tab;
@@ -875,7 +855,7 @@ public sealed partial class MainWindow : Window
         {
             ShowTabAddress();
             // Show the start of a long address (the site), not its end.
-            if (FindChild<TextBox>(AddressBox) is { } inner) inner.Select(0, 0);
+            if (VisualTree.FindChild<TextBox>(AddressBox) is { } inner) inner.Select(0, 0);
         }
         UpdateShield();
         UpdateStar();
@@ -909,7 +889,7 @@ public sealed partial class MainWindow : Window
     {
         if (_addressEdited || !LookNow.MinimalAddress || _shownUrl.Length == 0) return;
         string site = AddressText(_shownUrl, false), whole = AddressText(_shownUrl, true);
-        var inner = FindChild<TextBox>(AddressBox);
+        var inner = VisualTree.FindChild<TextBox>(AddressBox);
         if (site == whole || AddressBox.Text != site || inner is not null && inner.Text != site) return;
         SetAddressText(whole);
         _selectWhenShown = true;
@@ -939,7 +919,7 @@ public sealed partial class MainWindow : Window
         void Scroll()
         {
             if (box.SelectionLength != box.Text.Length) return;
-            if (FindChild<ScrollViewer>(box) is { } view) view.ChangeView(0, null, null, true);
+            if (VisualTree.FindChild<ScrollViewer>(box) is { } view) view.ChangeView(0, null, null, true);
         }
         Scroll();
         // Again once the box has laid out the new text (and the click that focused it is over).
@@ -949,12 +929,7 @@ public sealed partial class MainWindow : Window
     /// The whole address is on its way into the box inside: select it once it's there.
     bool _selectWhenShown;
 
-    bool IsInAddressBox(DependencyObject element)
-    {
-        for (var e = element; e is not null; e = VisualTreeHelper.GetParent(e))
-            if (e == AddressBox) return true;
-        return false;
-    }
+    bool IsInAddressBox(DependencyObject element) => VisualTree.IsInside(element, AddressBox);
 
     void SyncSelection()
     {
@@ -1092,7 +1067,7 @@ public sealed partial class MainWindow : Window
         // (It may only just have moved: laid out now, it can take the keyboard now.)
         AddressField.UpdateLayout();
         ExpandAddress();
-        if (FindChild<TextBox>(AddressBox) is { } inner && inner.Focus(FocusState.Programmatic))
+        if (VisualTree.FindChild<TextBox>(AddressBox) is { } inner && inner.Focus(FocusState.Programmatic))
         {
             _addressTextAtFocus = inner.Text;
             SelectAllInAddress();
@@ -1109,12 +1084,7 @@ public sealed partial class MainWindow : Window
             _addressTextAtFocus = AddressBox.Text;
             SelectAllInAddress();
             // What was typed meanwhile (caught by OnCharacterBeforeAddress), in order.
-            if (_typedAhead.Length > 0 && FindChild<TextBox>(AddressBox) is { } box)
-            {
-                var text = _typedAhead;
-                _typedAhead = "";
-                TypeIntoAddress(box, text);
-            }
+            TypeAheadIntoAddress();
         });
     }
 
@@ -1129,7 +1099,7 @@ public sealed partial class MainWindow : Window
 
     void SelectAllInAddress()
     {
-        if (_addressEdited || FindChild<TextBox>(AddressBox) is not { } box) return;
+        if (_addressEdited || VisualTree.FindChild<TextBox>(AddressBox) is not { } box) return;
         if (_addressTextAtFocus is { } before && box.Text != before) return;
         SelectAllFromStart(box);
     }
@@ -1143,9 +1113,8 @@ public sealed partial class MainWindow : Window
     void OnAddressFieldTapped(object sender, TappedRoutedEventArgs e)
     {
         if (AddressHasKeyboard || e.OriginalSource is not DependencyObject source) return;
-        for (var d = source; d is not null; d = VisualTreeHelper.GetParent(d))
-            if (d == AddressBox || d == FieldButtons) return;
-        if (FindChild<TextBox>(AddressBox) is { } inner) inner.Focus(FocusState.Pointer);
+        if (VisualTree.IsInside(source, AddressBox) || VisualTree.IsInside(source, FieldButtons)) return;
+        if (VisualTree.FindChild<TextBox>(AddressBox) is { } inner) inner.Focus(FocusState.Pointer);
     }
 
     void OnAddressGotFocus(object sender, RoutedEventArgs e)
@@ -1157,12 +1126,16 @@ public sealed partial class MainWindow : Window
         // keyboard: this event comes late, after keys already typed, and selecting
         // them would let the next key wipe them.
         SelectAllInAddress();
-        if (_typedAhead.Length > 0 && FindChild<TextBox>(AddressBox) is { } box)
-        {
-            var text = _typedAhead;
-            _typedAhead = "";
-            TypeIntoAddress(box, text);
-        }
+        TypeAheadIntoAddress();
+    }
+
+    /// Letters kept while the address bar was on its way to the keyboard, into it now.
+    void TypeAheadIntoAddress()
+    {
+        if (_typedAhead.Length == 0 || VisualTree.FindChild<TextBox>(AddressBox) is not { } box) return;
+        var text = _typedAhead;
+        _typedAhead = "";
+        TypeIntoAddress(box, text);
     }
 
     /// Letters typed in the page between Ctrl+T (or Ctrl+L) and the field getting
@@ -1171,7 +1144,7 @@ public sealed partial class MainWindow : Window
 
     void OnTypedAhead(string text)
     {
-        if (FindChild<TextBox>(AddressBox) is { } box && ReferenceEquals(FocusedElement(), box)) TypeIntoAddress(box, text);
+        if (VisualTree.FindChild<TextBox>(AddressBox) is { } box && ReferenceEquals(FocusedElement(), box)) TypeIntoAddress(box, text);
         else _typedAhead += text;
     }
 
@@ -1243,7 +1216,7 @@ public sealed partial class MainWindow : Window
             // The whole address has reached the box inside, which put the caret at its
             // end: all of it selected again, as long as nothing has been typed.
             _selectWhenShown = false;
-            if (!_addressEdited && FindChild<TextBox>(AddressBox) is { } inner && ReferenceEquals(FocusedElement(), inner))
+            if (!_addressEdited && VisualTree.FindChild<TextBox>(AddressBox) is { } inner && ReferenceEquals(FocusedElement(), inner))
                 SelectAllFromStart(inner);
         }
         if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
@@ -1371,8 +1344,8 @@ public sealed partial class MainWindow : Window
         bool secure = Domains.IsHttps(tab.Url);
         ConnectionIcon.Glyph = secure ? "" : ""; // lock : warning
         ConnectionIcon.Foreground = secure
-            ? Look.Palette.Brush("ShieldBrush")
-            : Look.Palette.Brush("WarningTextBrush");
+            ? Palette.Brush("IconBrush")
+            : Palette.Brush("WarningTextBrush");
         ConnectionText.Text = secure ? "Secure connection (HTTPS)" : "Not secure: what you send here can be read on the way";
         KeepAwakeToggle.IsOn = tab.IsPrivate ? tab.KeepAwake : _state.Sites.KeepAwake(host);
         KeepAwakeToggle.Header = tab.IsPrivate ? "Keep this tab awake" : "Keep this site awake";
@@ -1387,7 +1360,7 @@ public sealed partial class MainWindow : Window
             PermissionsPanel.Children.Add(new TextBlock
             {
                 Text = "None asked for yet.", FontSize = 12,
-                Foreground = Look.Palette.Brush("MutedTextBrush"),
+                Foreground = Palette.Brush("MutedTextBrush"),
             });
         foreach (var (kind, decision) in decided.OrderBy(kv => kv.Key).ToList())
         {
@@ -1450,9 +1423,7 @@ public sealed partial class MainWindow : Window
             : _state.Sites.Decision(host, kind);
         if (decision != SiteDecision.Ask)
         {
-            e.State = decision == SiteDecision.Allow
-                ? Microsoft.Web.WebView2.Core.CoreWebView2PermissionState.Allow
-                : Microsoft.Web.WebView2.Core.CoreWebView2PermissionState.Deny;
+            e.State = StateOf(decision);
             deferral.Complete();
             return;
         }
@@ -1477,12 +1448,15 @@ public sealed partial class MainWindow : Window
         var kind = e.PermissionKind.ToString();
         if (tab.IsPrivate) tab.PrivatePermissions[kind] = decision;
         else _state.Sites.SetDecision(Domains.HostOf(e.Uri), kind, decision);
-        e.State = decision == SiteDecision.Allow
-            ? Microsoft.Web.WebView2.Core.CoreWebView2PermissionState.Allow
-            : Microsoft.Web.WebView2.Core.CoreWebView2PermissionState.Deny;
+        e.State = StateOf(decision);
         deferral.Complete();
         ShowNextAsk();
     }
+
+    static Microsoft.Web.WebView2.Core.CoreWebView2PermissionState StateOf(SiteDecision decision) =>
+        decision == SiteDecision.Allow
+            ? Microsoft.Web.WebView2.Core.CoreWebView2PermissionState.Allow
+            : Microsoft.Web.WebView2.Core.CoreWebView2PermissionState.Deny;
 
     void OnPermissionAllow(object sender, RoutedEventArgs e) => Answer(SiteDecision.Allow);
     void OnPermissionBlock(object sender, RoutedEventArgs e) => Answer(SiteDecision.Block);
@@ -1776,7 +1750,7 @@ public sealed partial class MainWindow : Window
         if (!web) return;
         bool marked = _state.Bookmarks.Find(tab!.Url) is not null;
         StarButton.Content = marked ? "" : ""; // filled : outline star
-        StarButton.Foreground = Look.Palette.Brush(marked ? "TextBrush" : "IconBrush", ChromeTheme);
+        StarButton.Foreground = Palette.Brush(marked ? "TextBrush" : "IconBrush", ChromeTheme);
         ToolTipService.SetToolTip(StarButton, KeyHints.With(marked ? "Remove bookmark" : "Bookmark this page", "bookmark"));
     }
 
@@ -1809,24 +1783,15 @@ public sealed partial class MainWindow : Window
         Run(Go(tab, url));
     }
 
-    Microsoft.UI.Dispatching.DispatcherQueueTimer? _noticeTimer;
+    Debounce? _noticeAway;
 
     void ShowNotice(string text)
     {
         NoticeText.Text = text;
         if (!Motion.IsShown(Notice)) _ = Motion.Open(Notice, e => Motion.FadeUp(e, 0, 10, 320));
-        _noticeTimer ??= CreateNoticeTimer();
-        _noticeTimer.Stop();
-        _noticeTimer.Start();
-    }
-
-    Microsoft.UI.Dispatching.DispatcherQueueTimer CreateNoticeTimer()
-    {
-        var timer = DispatcherQueue.CreateTimer();
-        timer.Interval = TimeSpan.FromSeconds(4);
-        timer.IsRepeating = false;
-        timer.Tick += (_, _) => _ = Motion.Close(Notice, e => Motion.FadeOut(e, 240));
-        return timer;
+        // It goes four seconds after the last one.
+        _noticeAway ??= new Debounce(DispatcherQueue, 4000, () => _ = Motion.Close(Notice, e => Motion.FadeOut(e, 240)));
+        _noticeAway.Poke();
     }
 
     // ================================================================ overlays
@@ -1942,15 +1907,4 @@ public sealed partial class MainWindow : Window
 
     object? FocusedElement() => Root.XamlRoot is { } root ? FocusManager.GetFocusedElement(root) : null;
 
-    static T? FindChild<T>(DependencyObject parent) where T : DependencyObject
-    {
-        int count = VisualTreeHelper.GetChildrenCount(parent);
-        for (int i = 0; i < count; i++)
-        {
-            var child = VisualTreeHelper.GetChild(parent, i);
-            if (child is T match) return match;
-            if (FindChild<T>(child) is { } deeper) return deeper;
-        }
-        return null;
-    }
 }

@@ -92,11 +92,7 @@ public sealed partial class KeyCapture : StackPanel
             keys.RemoveAt(index);
             KeysChanged?.Invoke(keys);
             // Keep the keyboard nearby: the next chip, or +.
-            DispatcherQueue.TryEnqueue(() =>
-            {
-                if (Children.Count > 0 && Children[Math.Min(index, Children.Count - 1)] is Control next)
-                    next.Focus(FocusState.Keyboard);
-            });
+            FocusAfter(index);
         };
         return b;
     }
@@ -175,7 +171,8 @@ public sealed partial class KeyCapture : StackPanel
         Render();
     }
 
-    static bool Down(VirtualKey key) =>
+    /// Whether a key (Ctrl, Shift, Alt…) is held down right now.
+    public static bool IsDown(VirtualKey key) =>
         InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(CoreVirtualKeyStates.Down);
 
     static readonly VirtualKey[] Modifiers =
@@ -198,7 +195,7 @@ public sealed partial class KeyCapture : StackPanel
             FocusAfter(was);
             return;
         }
-        bool ctrl = Down(VirtualKey.Control), shift = Down(VirtualKey.Shift), alt = Down(VirtualKey.Menu);
+        bool ctrl = IsDown(VirtualKey.Control), shift = IsDown(VirtualKey.Shift), alt = IsDown(VirtualKey.Menu);
         var shortcut = Shortcut.FromVirtualKey((int)e.Key, ctrl, shift, alt);
         if (shortcut is null) { Refuse("That key can't be a shortcut"); return; }
         bool functionKey = shortcut.Key.Length > 1 && shortcut.Key[0] == 'F' && char.IsDigit(shortcut.Key[1]);

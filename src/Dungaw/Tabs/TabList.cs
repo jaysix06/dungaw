@@ -77,11 +77,16 @@ public sealed class TabList
     public void SelectAway(Tab tab)
     {
         if (tab != _selected) return;
+        if (Neighbour(tab) is { } next) Select(next);
+    }
+
+    /// The tab that takes this one's place when it closes: the next one down, or
+    /// the one above if it was last.
+    Tab? Neighbour(Tab tab)
+    {
         var all = All.ToList();
         int at = all.IndexOf(tab);
-        if (at < 0) return;
-        Tab? next = at + 1 < all.Count ? all[at + 1] : at > 0 ? all[at - 1] : null;
-        if (next is not null) Select(next);
+        return at < 0 ? null : at + 1 < all.Count ? all[at + 1] : at > 0 ? all[at - 1] : null;
     }
 
     public void Close(Tab tab)
@@ -90,14 +95,7 @@ public sealed class TabList
         int index = list.IndexOf(tab);
         if (index < 0) return;
 
-        if (tab == _selected)
-        {
-            // The next tab down takes its place; the one above if it was last.
-            var all = All.ToList();
-            int at = all.IndexOf(tab);
-            Tab? next = at + 1 < all.Count ? all[at + 1] : at > 0 ? all[at - 1] : null;
-            Select(next);
-        }
+        if (tab == _selected) Select(Neighbour(tab));
         // Its split partner gets the whole area.
         Unsplit(tab);
         list.RemoveAt(index);
@@ -167,12 +165,18 @@ public sealed class TabList
         if (left == right) return;
         Unsplit(left);
         Unsplit(right);
+        Pair(left, right, ratio);
+        Changed?.Invoke();
+    }
+
+    /// Makes two tabs a split pair, left and right (also for a saved space's tabs, not loaded yet).
+    public static void Pair(Tab left, Tab right, double ratio)
+    {
         left.Partner = right;
         right.Partner = left;
         left.IsSplitLeft = true;
         right.IsSplitLeft = false;
         left.SplitRatio = right.SplitRatio = Math.Clamp(ratio, 0.2, 0.8);
-        Changed?.Invoke();
     }
 
     public void Unsplit(Tab tab)

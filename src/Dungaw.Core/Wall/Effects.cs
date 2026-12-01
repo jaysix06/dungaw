@@ -53,9 +53,7 @@ public static class Effects
     {
         var (r, g, b) = Pixels.Split(c);
         int max = Math.Max(r, Math.Max(g, b));
-        if (max == 0) return Pixels.Rgb(0, 0, 0);
-        double k = 255.0 / max;
-        return Pixels.Rgb((int)Math.Round(r * k), (int)Math.Round(g * k), (int)Math.Round(b * k));
+        return max == 0 ? Pixels.Rgb(0, 0, 0) : Scale(c, 255.0 / max);
     }
 
     static uint Scale(uint c, double k)

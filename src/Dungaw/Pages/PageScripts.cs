@@ -1,4 +1,3 @@
-using System.Reflection;
 
 // In Dungaw.Tabs, beside Pages: a Dungaw.Pages namespace would hide that class's name.
 namespace Dungaw.Tabs;

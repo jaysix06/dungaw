@@ -42,14 +42,10 @@ public sealed class Tab : Observable
         : Host.Length > 0 ? Host
         : IsPrivate ? "Private tab" : "New tab";
 
-    public string Letter
-    {
-        get
-        {
-            var source = Host.Length > 0 ? Host : DisplayTitle;
-            return source.Length > 0 ? char.ToUpperInvariant(source[0]).ToString() : "";
-        }
-    }
+    public string Letter => LetterOf(Host.Length > 0 ? Host : DisplayTitle);
+
+    /// What stands in for an icon: the first letter, in capitals ("" for nothing).
+    public static string LetterOf(string name) => name.Length > 0 ? char.ToUpperInvariant(name[0]).ToString() : "";
 
     ImageSource? _icon;
     public ImageSource? Icon

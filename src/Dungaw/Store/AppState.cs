@@ -3,7 +3,7 @@ using Dungaw.Store;
 
 namespace Dungaw;
 
-/// The app's files — settings, history, open tabs, hidden elements — loaded at
+/// The app's files (settings, history, open tabs, bookmarks, sites, hidden elements), loaded at
 /// launch and written a moment after they change, so a burst of changes is one write.
 public sealed class AppState
 {
@@ -24,7 +24,7 @@ public sealed class AppState
     /// Supplies the current tabs when the session is written.
     public Func<SessionState>? CaptureSession { get; set; }
 
-    readonly DispatcherQueueTimer _timer;
+    readonly Look.Debounce _save;
     bool _settingsDirty, _historyDirty, _sessionDirty, _hiddenDirty, _bookmarksDirty, _sitesDirty;
 
     /// No settings file yet: Dungaw's first launch on this computer (or in this profile).
@@ -44,10 +44,7 @@ public sealed class AppState
         Sites = new Sites(JsonStore.Load<Dictionary<string, SitePrefs>>(SitesPath));
         Sites.Changed += () => MarkDirty(ref _sitesDirty);
 
-        _timer = queue.CreateTimer();
-        _timer.Interval = TimeSpan.FromSeconds(1.5);
-        _timer.IsRepeating = false;
-        _timer.Tick += (_, _) => Flush();
+        _save = new Look.Debounce(queue, 1500, Flush);
     }
 
     public void SettingsChanged() => MarkDirty(ref _settingsDirty);
@@ -56,14 +53,13 @@ public sealed class AppState
     void MarkDirty(ref bool flag)
     {
         flag = true;
-        _timer.Stop();
-        _timer.Start();
+        _save.Poke();
     }
 
     /// Writes whatever changed; also called when the window closes.
     public void Flush()
     {
-        _timer.Stop();
+        _save.Cancel();
         try
         {
             if (_settingsDirty) { JsonStore.Save(SettingsPath, Settings); _settingsDirty = false; }

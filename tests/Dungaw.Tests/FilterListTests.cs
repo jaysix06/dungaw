@@ -1,5 +1,4 @@
 using Dungaw.Shield;
-using Xunit;
 
 namespace Dungaw.Tests;
 

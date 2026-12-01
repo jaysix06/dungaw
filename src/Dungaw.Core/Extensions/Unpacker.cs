@@ -26,12 +26,10 @@ public static class Unpacker
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 entry.ExtractToFile(target, overwrite: true);
             }
-        var manifestPath = Path.Combine(folder, "manifest.json");
-        if (!File.Exists(manifestPath)) throw new CrxException("The package has no manifest.json.");
-        var manifest = JsonNode.Parse(File.ReadAllText(manifestPath),
-            documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true })!.AsObject();
+        if (!File.Exists(Manifest.PathIn(folder))) throw new CrxException("The package has no manifest.json.");
+        var manifest = Manifest.Load(folder) ?? throw new CrxException("The package's manifest.json can't be read.");
         manifest["key"] = Convert.ToBase64String(publicKey);
-        File.WriteAllText(manifestPath, manifest.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+        Manifest.Save(folder, manifest);
         Compat.Apply(folder);
     }
 
@@ -39,15 +37,7 @@ public static class Unpacker
     /// "__MSG_name__" names are looked up in _locales (English, then the default).
     public static ManifestInfo? Read(string folder)
     {
-        var path = Path.Combine(folder, "manifest.json");
-        if (!File.Exists(path)) return null;
-        JsonObject m;
-        try
-        {
-            m = JsonNode.Parse(File.ReadAllText(path),
-                documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true })!.AsObject();
-        }
-        catch (JsonException) { return null; }
+        if (Manifest.Load(folder) is not { } m) return null;
         string name = Localize(folder, m, m["name"]?.GetValue<string>() ?? Path.GetFileName(folder));
         // version_name first: the extension's own, where Dungaw marked the version (Compat).
         string version = m["version_name"]?.GetValue<string>() ?? m["version"]?.GetValue<string>() ?? "";

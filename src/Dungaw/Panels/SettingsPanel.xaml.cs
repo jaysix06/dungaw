@@ -1,4 +1,3 @@
-using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -8,7 +7,6 @@ using Dungaw.Shield;
 using Dungaw.Store;
 using Dungaw.Tabs;
 using Windows.System;
-using Windows.UI.Core;
 
 namespace Dungaw;
 
@@ -608,12 +606,10 @@ public sealed partial class SettingsPanel : UserControl
 
     void OnCloseClick(object sender, RoutedEventArgs e) => Dismissed?.Invoke();
 
-    static bool Down(VirtualKey key) =>
-        InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(CoreVirtualKeyStates.Down);
 
     void OnKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (e.Key == VirtualKey.F && Down(VirtualKey.Control))
+        if (e.Key == VirtualKey.F && KeyCapture.IsDown(VirtualKey.Control))
         {
             SearchBox.Focus(FocusState.Keyboard);
             e.Handled = true;

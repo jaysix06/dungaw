@@ -13,7 +13,6 @@ public sealed class CosmeticFilters
     readonly List<(string Selector, string[] Exclude)> _genericExcept;
     readonly Dictionary<string, List<(string Selector, string[]? Exclude)>> _specific;
     readonly Dictionary<string, HashSet<string>> _exceptions;
-    readonly string _genericCss;
 
     CosmeticFilters(List<string> generic, List<(string, string[])> genericExcept,
         Dictionary<string, List<(string, string[]?)>> specific,
@@ -23,11 +22,8 @@ public sealed class CosmeticFilters
         _genericExcept = genericExcept;
         _specific = specific;
         _exceptions = exceptions;
-        _genericCss = Css(generic);
     }
 
-    public int GenericCount => _generic.Count + _genericExcept.Count;
-    public int SpecificCount => _specific.Values.Sum(l => l.Count);
 
     /// What a page gets on top of the shared stylesheet: its site's own rules,
     /// the shared selectors to take back out, and whether to drop the shared
@@ -79,47 +75,14 @@ public sealed class CosmeticFilters
     HashSet<string>? _genericSetCache;
     HashSet<string> GenericSelectorSet => _genericSetCache ??= new HashSet<string>(_generic, StringComparer.Ordinal);
 
-    /// The stylesheet for a page on host, after its page exemptions.
+    /// Everything a page on host ends up hiding, as one stylesheet: the shared
+    /// sheet less what its plan takes out, then its own rules. For checking a plan.
     public string CssFor(string host, PageExemption exemption = PageExemption.None)
     {
-        if ((exemption & PageExemption.ElemHide) != 0) return "";
-
-        var keys = KeysFor(host);
-        HashSet<string>? siteExceptions = null;
-        foreach (var key in keys)
-            if (_exceptions.TryGetValue(key, out var set))
-                (siteExceptions ??= new HashSet<string>(StringComparer.Ordinal)).UnionWith(set);
-
-        var extra = new List<string>();
-        if ((exemption & PageExemption.SpecificHide) == 0)
-        {
-            foreach (var key in keys)
-            {
-                if (!_specific.TryGetValue(key, out var entries)) continue;
-                foreach (var (selector, exclude) in entries)
-                {
-                    if (siteExceptions?.Contains(selector) == true) continue;
-                    if (exclude is not null && exclude.Any(d => Domains.Matches(host, d))) continue;
-                    extra.Add(selector);
-                }
-            }
-        }
-
-        var sb = new StringBuilder();
-        if ((exemption & PageExemption.GenericHide) == 0)
-        {
-            if (siteExceptions is null) sb.Append(_genericCss);
-            else sb.Append(Css(_generic.Where(s => !siteExceptions.Contains(s))));
-
-            foreach (var (selector, exclude) in _genericExcept)
-            {
-                if (siteExceptions?.Contains(selector) == true) continue;
-                if (exclude.Any(d => Domains.Matches(host, d))) continue;
-                extra.Add(selector);
-            }
-        }
-        sb.Append(Css(extra));
-        return sb.ToString();
+        var plan = PlanFor(host, exemption);
+        if (plan.NoShared) return plan.SpecificCss;
+        var removed = plan.RemoveFromShared.ToHashSet(StringComparer.Ordinal);
+        return Css(_generic.Concat(_genericExcept.Select(g => g.Selector)).Where(s => !removed.Contains(s))) + plan.SpecificCss;
     }
 
     /// The host, its parents, and its entity ("example.*"), as rules are filed.
@@ -130,7 +93,9 @@ public sealed class CosmeticFilters
         return keys;
     }
 
-    static string Css(IEnumerable<string> selectors)
+    /// One rule per selector, so a selector the engine doesn't understand drops
+    /// only itself. Also what the elements you hid yourself become (HiddenElements).
+    public static string Css(IEnumerable<string> selectors)
     {
         var sb = new StringBuilder();
         foreach (var s in selectors)

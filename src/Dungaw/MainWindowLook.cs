@@ -3,7 +3,6 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Dungaw.Store;
-using Dungaw.Tabs;
 
 namespace Dungaw;
 
@@ -139,7 +138,7 @@ public sealed partial class MainWindow
     /// text over a light desk, light text over a dark one).
     ElementTheme _chromeTheme;
     Microsoft.UI.Dispatching.DispatcherQueueTimer? _groundTimer;
-    Microsoft.UI.Dispatching.DispatcherQueueTimer? _movedTimer;
+    Look.Debounce? _moved;
 
     ElementTheme ChromeTheme => _chromeTheme == ElementTheme.Default ? Root.ActualTheme : _chromeTheme;
 
@@ -160,17 +159,14 @@ public sealed partial class MainWindow
             _groundTimer.Interval = TimeSpan.FromSeconds(1.5);
             _groundTimer.Tick += (_, _) => SampleGround();
             // Moved or resized: what is behind has changed; look again once it settles.
-            var moved = _movedTimer = DispatcherQueue.CreateTimer();
-            moved.Interval = TimeSpan.FromMilliseconds(250);
-            moved.IsRepeating = false;
-            moved.Tick += (_, _) => SampleGround();
+            var moved = _moved = new Look.Debounce(DispatcherQueue, 250, SampleGround);
             AppWindow.Changed += (_, e) =>
             {
-                if (e.DidPositionChange || e.DidSizeChange) { moved.Stop(); moved.Start(); }
+                if (e.DidPositionChange || e.DidSizeChange) moved.Poke();
             };
             Activated += (_, e) =>
             {
-                if (e.WindowActivationState != WindowActivationState.Deactivated) moved.Start();
+                if (e.WindowActivationState != WindowActivationState.Deactivated) moved.Poke();
             };
         }
         _groundTimer.Start();
@@ -237,7 +233,7 @@ public sealed partial class MainWindow
         item.CornerRadius = new CornerRadius(iconsOnly ? 8 : 4);
         row.Padding = iconsOnly ? new Thickness(0) : new Thickness(2, 0, 0, 0);
         row.HorizontalAlignment = iconsOnly ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
-        if (FindTagged(row, "title") is TextBlock title)
+        if (Look.VisualTree.FindChild<TextBlock>(row, t => t.Tag is "title") is { } title)
         {
             title.FontSize = roomy ? 14.5 : 13;
             // A strip of icons: the title (and what goes with it) and the close button go.
@@ -262,21 +258,11 @@ public sealed partial class MainWindow
                 tile.Margin = _iconsOnly ? new Thickness(0, 0, 0, 4) : new Thickness(0, 0, 4, 4);
     }
 
-    static FrameworkElement? FindTagged(DependencyObject root, string tag)
-    {
-        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
-        {
-            var child = VisualTreeHelper.GetChild(root, i);
-            if (child is FrameworkElement { Tag: string t } f && t == tag) return f;
-            if (FindTagged(child, tag) is { } found) return found;
-        }
-        return null;
-    }
 
     // ------------------------------------------------------------ the side at the edge
 
     bool _sidebarAtEdge;
-    DispatcherTimer? _sidebarAwayTimer;
+    Look.Debounce? _sidebarAway;
 
     /// The pointer at the window's left edge, with the side folded away: the side
     /// comes out over the page, and goes again once the pointer leaves it.
@@ -303,7 +289,7 @@ public sealed partial class MainWindow
 
     void OnSidebarPointerEntered(object sender, PointerRoutedEventArgs e)
     {
-        _sidebarAwayTimer?.Stop();
+        _sidebarAway?.Cancel();
         if (_sidebarAtEdge && _sidebarLeaving)
         {
             // Caught on its way off: back it comes.
@@ -319,31 +305,25 @@ public sealed partial class MainWindow
     {
         if (!_sidebarAtEdge) return;
         // A moment's grace, so a pointer that slips off and back doesn't make it flicker.
-        _sidebarAwayTimer ??= MakeSidebarAwayTimer();
-        _sidebarAwayTimer.Start();
+        _sidebarAway ??= new Look.Debounce(DispatcherQueue, 350, SendSidebarAway);
+        _sidebarAway.Poke();
     }
 
-    DispatcherTimer MakeSidebarAwayTimer()
+    async void SendSidebarAway()
     {
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
-        timer.Tick += async (_, _) =>
-        {
-            timer.Stop();
-            // Not while you're typing in its field.
-            if (FocusedElement() is TextBox box && IsInAddressBox(box)) return;
-            int turn = ++_awayTurn;
-            _sidebarLeaving = true;
-            await Look.Motion.SlideOut(Sidebar, -24, 0, 170);
-            if (turn != _awayTurn) return;
-            PutSidebarAway();
-        };
-        return timer;
+        // Not while you're typing in its address bar.
+        if (AddressHasKeyboard) return;
+        int turn = ++_awayTurn;
+        _sidebarLeaving = true;
+        await Look.Motion.SlideOut(Sidebar, -24, 0, 170);
+        if (turn != _awayTurn) return;
+        PutSidebarAway();
     }
 
     /// The side back in its column (or folded away, as ApplyLayout left it).
     void PutSidebarAway()
     {
-        _sidebarAwayTimer?.Stop();
+        _sidebarAway?.Cancel();
         if (!_sidebarAtEdge) return;
         _sidebarAtEdge = false;
         _sidebarLeaving = false;

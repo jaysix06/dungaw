@@ -1,5 +1,4 @@
 using System.Numerics;
-using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -14,7 +13,6 @@ using Dungaw.Store;
 using Dungaw.Tabs;
 using Dungaw.Wall;
 using Windows.System;
-using Windows.UI.Core;
 
 namespace Dungaw;
 
@@ -341,7 +339,7 @@ public sealed partial class WelcomePanel : UserControl
 
     void OnKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        bool alt = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Menu).HasFlag(CoreVirtualKeyStates.Down);
+        bool alt = KeyCapture.IsDown(VirtualKey.Menu);
         switch (e.Key)
         {
             case VirtualKey.Enter:
@@ -385,7 +383,7 @@ public sealed partial class WelcomePanel : UserControl
         foreach (var (theme, name) in Themes.All)
         {
             var content = new StackPanel { Spacing = 10, Padding = new Thickness(10, 10, 10, 12) };
-            var mini = Look.MiniWindow.ForTheme(theme, 172, 104);
+            var mini = MiniWindow.ForTheme(theme, 172, 104);
             content.Children.Add(mini);
             content.Children.Add(new TextBlock { Text = name, Style = S("CardTitle"), HorizontalAlignment = HorizontalAlignment.Center });
             var choice = MakeCard(content, theme, 192, double.NaN, name);
@@ -704,7 +702,7 @@ public sealed partial class WelcomePanel : UserControl
     {
         var g = new Grid { Width = 26, Height = 26, HorizontalAlignment = HorizontalAlignment.Left };
         g.Children.Add(new Ellipse { Style = S("AccentSoftFill") });
-        g.Children.Add(new TextBlock { Text = name[..1], FontWeight = Microsoft.UI.Text.FontWeights.Bold, FontSize = 13, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+        g.Children.Add(new TextBlock { Text = Tab.LetterOf(name), FontWeight = Microsoft.UI.Text.FontWeights.Bold, FontSize = 13, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
         return g;
     }
 
