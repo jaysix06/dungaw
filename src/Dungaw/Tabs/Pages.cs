@@ -22,6 +22,9 @@ public sealed class Pages
 
     /// A shortcut pressed while a page had the keyboard ("close", "newtab", ...).
     public event Action<Tab, string>? Command;
+    /// Keys typed in a page just after a shortcut that hands the address field the
+    /// keyboard, before it got there ("" is Backspace).
+    public event Action<string>? TypedAhead;
     /// A page asked for a new window (a link with target=_blank, window.open):
     /// return the new tab for it.
     public Func<Tab, bool, Tab>? OpenPopupTab { get; set; }
@@ -284,8 +287,66 @@ public sealed class Pages
             return;
         }
         ApplyRatio(tab.SplitRatio);
-        _divider.Visibility = _outline.Visibility = Visibility.Visible;
+        if (_divider.Visibility != Visibility.Visible)
+        {
+            _divider.Visibility = _outline.Visibility = Visibility.Visible;
+            _ = Look.Motion.FadeIn(_divider, 260);
+            _ = Look.Motion.FadeIn(_outline, 260);
+        }
         Grid.SetColumn(_outline, tab.IsSplitLeft ? 0 : 2);
+        ResyncSoon();
+    }
+
+    // ------------------------------------------------------------ the page's width
+
+    // A page view keeps its own idea of its size (the engine's bounds), which XAML
+    // updates as the view is laid out. Now and then the two drift apart (a view
+    // made while hidden, a resize or a change of display scale while its tab was
+    // away): the page then lays itself out at the old, often wider, size, and a
+    // sideways scroll bar appears. So after anything that could move it, the page
+    // in front is asked how wide it thinks it is; if that isn't its place on
+    // screen, the view is made to lay out again, which hands the engine its size.
+
+    Microsoft.UI.Dispatching.DispatcherQueueTimer? _resyncTimer;
+
+    /// Checks the page in front's width once things have settled.
+    public void ResyncSoon()
+    {
+        if (_resyncTimer is null)
+        {
+            _resyncTimer = _host.DispatcherQueue.CreateTimer();
+            _resyncTimer.Interval = TimeSpan.FromMilliseconds(250);
+            _resyncTimer.IsRepeating = false;
+            _resyncTimer.Tick += async (_, _) =>
+            {
+                foreach (var t in new[] { _shown, _shown?.Partner })
+                    if (t is not null && _views.TryGetValue(t, out var view)) await ResyncAsync(view);
+            };
+        }
+        _resyncTimer.Stop();
+        _resyncTimer.Start();
+    }
+
+    static async Task ResyncAsync(WebView2 view)
+    {
+        if (view.Visibility != Visibility.Visible || view.ActualWidth <= 0 || view.XamlRoot is not { } root
+            || view.CoreWebView2 is not { } core) return;
+        string answer;
+        try { answer = await core.ExecuteScriptAsync("[window.innerWidth, window.devicePixelRatio].join(' ')"); }
+        catch (Exception) { return; }
+        var parts = answer.Trim('"').Split(' ');
+        if (parts.Length != 2
+            || !double.TryParse(parts[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var css)
+            || !double.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var ratio)
+            || css <= 0 || ratio <= 0) return;
+        double page = css * ratio, place = view.ActualWidth * root.RasterizationScale;
+        // innerWidth is whole CSS pixels: allow for its rounding at the page's zoom.
+        if (Math.Abs(page - place) <= ratio * 2 + 1) return;
+        App.Debug($"page width {page:0}px but its place is {place:0}px: laying it out again");
+        var margin = view.Margin;
+        view.Margin = new Thickness(margin.Left, margin.Top, margin.Right + 1, margin.Bottom);
+        view.UpdateLayout();
+        view.DispatcherQueue.TryEnqueue(() => view.Margin = margin);
     }
 
     public Task<CoreWebView2Environment> EnvironmentAsync() =>
@@ -663,6 +724,7 @@ public sealed class Pages
             tab.PendingTopUri = null;
             if (e.IsSuccess && !tab.IsPrivate)
                 _state.History.Record(core.Source, core.DocumentTitle, DateTime.UtcNow);
+            if (tab == _shown || tab == _shown?.Partner) ResyncSoon();
         };
         core.FaviconChanged += async (_, _) =>
         {
@@ -829,6 +891,18 @@ public sealed class Pages
               const n = '{{_nonce}}';
               const keys = {{json}};
               const editing = el => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+              // After a shortcut that gives the address field the keyboard (Ctrl+T, Ctrl+L),
+              // letters typed before it gets there are handed to it, not left to the page.
+              const toField = { address: 1, newtab: 1, private: 1 };
+              let holdUntil = 0;
+              addEventListener('keydown', e => {
+                if (Date.now() > holdUntil || e.ctrlKey || e.altKey || e.metaKey) return;
+                if (e.key.length !== 1 && e.key !== 'Backspace') return;
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                post({ dungaw: n, typed: e.key === 'Backspace' ? '\b' : e.key });
+              }, true);
+              addEventListener('blur', () => { holdUntil = 0; }, true);
               addEventListener('keydown', e => {
                 // Windows reports Ctrl+Alt as AltGr. Leave it to the page only when it
                 // types a character there (an accented letter on many layouts).
@@ -838,6 +912,7 @@ public sealed class Pages
                 if (!k || (k.t && editing(document.activeElement))) return;
                 e.preventDefault();
                 e.stopImmediatePropagation();
+                if (toField[k.id]) holdUntil = Date.now() + 1500;
                 post({ dungaw: n, key: k.id });
               }, true);
               // Peek: the chosen modifier + click on a link previews it over the page.
@@ -890,6 +965,8 @@ public sealed class Pages
             {
                 if (root.TryGetProperty("key", out var key) && key.GetString() is { } id)
                     Command?.Invoke(tab, id);
+                else if (root.TryGetProperty("typed", out var typed) && typed.GetString() is { Length: > 0 } text)
+                    TypedAhead?.Invoke(text);
                 else if (root.TryGetProperty("debug", out var debug))
                     try { File.AppendAllText(AppInfo.PathFor("debug.log"), $"{DateTime.Now:T} {debug.GetString()}\n"); } catch (IOException) { }
                 else if (root.TryGetProperty("peek", out var peek) && peek.GetString() is { } link

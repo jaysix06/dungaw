@@ -22,6 +22,9 @@ public sealed class TabList
     public event Action<Tab>? Closed;
     /// Raised when the row changes in a way worth saving.
     public event Action? Changed;
+    /// Raised as a tab comes into the row (new, reopened, pinned or unpinned), not
+    /// when a space's tabs are swapped in.
+    public event Action<Tab>? Added;
 
     public Tab Add(Tab tab, Tab? after = null, bool select = true)
     {
@@ -29,6 +32,7 @@ public sealed class TabList
         int index = after is not null && !tab.IsPinned && Normal.IndexOf(after) is var i and >= 0
             ? i + 1
             : list.Count;
+        Added?.Invoke(tab);
         list.Insert(index, tab);
         tab.PropertyChanged += OnTabChanged;
         if (select || _selected is null) Select(tab);
@@ -69,6 +73,17 @@ public sealed class TabList
         Select(all[((i + step) % all.Count + all.Count) % all.Count]);
     }
 
+    /// If tab is in front, the tab that would take its place on closing comes to the front.
+    public void SelectAway(Tab tab)
+    {
+        if (tab != _selected) return;
+        var all = All.ToList();
+        int at = all.IndexOf(tab);
+        if (at < 0) return;
+        Tab? next = at + 1 < all.Count ? all[at + 1] : at > 0 ? all[at - 1] : null;
+        if (next is not null) Select(next);
+    }
+
     public void Close(Tab tab)
     {
         var list = tab.IsPinned ? Pinned : Normal;
@@ -99,6 +114,7 @@ public sealed class TabList
         var (url, title, pinned, index) = _closed.Pop();
         var tab = new Tab(url, title, pinned);
         var list = pinned ? Pinned : Normal;
+        Added?.Invoke(tab);
         list.Insert(Math.Min(index, list.Count), tab);
         tab.PropertyChanged += OnTabChanged;
         Select(tab);
@@ -115,6 +131,7 @@ public sealed class TabList
         tab.IsPinned = pinned;
         var list = pinned ? Pinned : Normal;
         int index = at >= 0 ? Math.Min(at, list.Count) : pinned ? list.Count : 0;
+        Added?.Invoke(tab);
         list.Insert(index, tab);
         Changed?.Invoke();
     }

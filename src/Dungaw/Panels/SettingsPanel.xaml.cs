@@ -27,6 +27,7 @@ public sealed partial class SettingsPanel : UserControl
     public SettingsPanel()
     {
         InitializeComponent();
+        Look.Selection.BoldSelected(SectionList);
     }
 
     public void Initialize(AppState state, ShieldService shield, Pages pages, Updates.Updater updater)
@@ -151,6 +152,7 @@ public sealed partial class SettingsPanel : UserControl
 
     void ShowSection(string tag)
     {
+        bool changed = tag != _section;
         _section = tag;
         GeneralSection.Visibility = tag == "General" ? Visibility.Visible : Visibility.Collapsed;
         AppearanceSection.Visibility = tag == "Appearance" ? Visibility.Visible : Visibility.Collapsed;
@@ -159,6 +161,9 @@ public sealed partial class SettingsPanel : UserControl
         ShortcutsSection.Visibility = tag == "Shortcuts" ? Visibility.Visible : Visibility.Collapsed;
         PrivacySection.Visibility = tag == "Privacy" ? Visibility.Visible : Visibility.Collapsed;
         AboutSection.Visibility = tag == "About" ? Visibility.Visible : Visibility.Collapsed;
+        if (changed)
+            foreach (var section in new UIElement[] { GeneralSection, AppearanceSection, WindowSection, WallSection, ShortcutsSection, PrivacySection, AboutSection })
+                if (section.Visibility == Visibility.Visible) _ = Look.Motion.FadeUp(section, 0, 8, 260);
         SectionTitle.Text = tag switch
         {
             "Appearance" => "Appearance",

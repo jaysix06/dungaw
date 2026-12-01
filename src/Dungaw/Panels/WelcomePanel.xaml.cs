@@ -1066,11 +1066,11 @@ public sealed partial class WelcomePanel : UserControl
     /// Springs up a touch under the pointer and down when pressed; washes the card if it has one.
     static void Hoverable(Button b, UIElement? wash = null, float lift = 1.02f)
     {
-        b.PointerEntered += (_, _) => { Motion.SpringScale(b, lift); if (wash is not null) Motion.FadeTo(wash, 1, 160); };
-        b.PointerExited += (_, _) => { Motion.SpringScale(b, 1); if (wash is not null) Motion.FadeTo(wash, 0, 260); };
-        b.PointerCanceled += (_, _) => { Motion.SpringScale(b, 1); if (wash is not null) Motion.FadeTo(wash, 0, 260); };
-        b.AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => Motion.SpringScale(b, 0.97f, 0.7f, 40)), true);
-        b.AddHandler(PointerReleasedEvent, new PointerEventHandler((_, _) => Motion.SpringScale(b, lift)), true);
+        Motion.Hover(b, lift, 0.97f);
+        if (wash is null) return;
+        b.PointerEntered += (_, _) => Motion.FadeTo(wash, 1, 160);
+        b.PointerExited += (_, _) => Motion.FadeTo(wash, 0, 260);
+        b.PointerCanceled += (_, _) => Motion.FadeTo(wash, 0, 260);
     }
 
     sealed record Choice(Button Button, Border Ring, Grid Badge, object Value)

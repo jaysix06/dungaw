@@ -20,6 +20,7 @@ public sealed partial class BookmarksPanel : UserControl
     public BookmarksPanel()
     {
         InitializeComponent();
+        Look.Selection.BoldSelected(Results);
     }
 
     public void Open(Bookmarks bookmarks)

@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Dungaw.Address;
+using Dungaw.Look;
 using Dungaw.Shield;
 using Dungaw.Store;
 using Dungaw.Tabs;
@@ -41,6 +42,8 @@ public sealed partial class MainWindow : Window
 
         SetUpWindow();
         SetUpTabs();
+        SetUpSwiper();
+        SetUpMotion();
         SetUpShortcuts();
         SetUpPanels();
         ApplyTheme();
@@ -57,7 +60,7 @@ public sealed partial class MainWindow : Window
         _ = _shield.StartAsync();
         _shield.Updated += UpdateShield;
         _updater.Changed += () =>
-            UpdateDot.Visibility = _updater.State == Updates.UpdateState.Ready ? Visibility.Visible : Visibility.Collapsed;
+            Toggle(UpdateDot, _updater.State == Updates.UpdateState.Ready, e => Motion.Pop(e, 120, 0.2f));
         _updater.Start();
 
         Closed += (_, _) => SaveEverything();
@@ -99,13 +102,33 @@ public sealed partial class MainWindow : Window
 
         if (_state.Settings.Window is { } w && w.Width > 200 && w.Height > 200 && IsOnScreen(w))
         {
-            AppWindow.MoveAndResize(new RectInt32(w.X, w.Y, w.Width, w.Height));
+            var area = DisplayArea.GetFromRect(new RectInt32(w.X, w.Y, w.Width, w.Height), DisplayAreaFallback.Nearest).WorkArea;
+            int width = Math.Min(w.Width, area.Width), height = Math.Min(w.Height, area.Height);
+            int x = Math.Clamp(w.X, area.X, area.X + area.Width - width), y = Math.Clamp(w.Y, area.Y, area.Y + area.Height - height);
+            AppWindow.MoveAndResize(new RectInt32(x, y, width, height));
             if (w.Maximized && AppWindow.Presenter is OverlappedPresenter p) p.Maximize();
         }
         else
         {
-            AppWindow.Resize(new SizeInt32(1280, 840));
+            // No bigger than the screen it opens on (a small laptop's, at a large scale).
+            var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
+            AppWindow.Resize(new SizeInt32(Math.Min(1280, area.Width - 40), Math.Min(840, area.Height - 40)));
         }
+        if (AppWindow.Presenter is OverlappedPresenter overlapped)
+        {
+            // Room for the side and a page beside it.
+            double scale = DpiScale();
+            overlapped.PreferredMinimumWidth = (int)(560 * scale);
+            overlapped.PreferredMinimumHeight = (int)(400 * scale);
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern uint GetDpiForWindow(nint hwnd);
+
+    double DpiScale()
+    {
+        try { return GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0; }
+        catch (Exception) { return 1; }
     }
 
     static bool IsOnScreen(WindowPlacement w)
@@ -219,14 +242,26 @@ public sealed partial class MainWindow : Window
         PageTitleText.Visibility = AddressAbovePage ? Visibility.Collapsed : Visibility.Visible;
         if (slot.Child == AddressField && place == _addressPlace) return;
         bool hadFocus = FocusedElement() is TextBox box && IsInAddressBox(box);
+        // Never pulled away from under your typing: it moves once you're done.
+        if (hadFocus && _addressEdited) return;
+        _movingAddress = hadFocus;
         MoveAddressField(slot);
         _addressPlace = place;
         CenterAddressSlot.Visibility = place == AddressPlace.Center ? Visibility.Visible : Visibility.Collapsed;
         TitleAddressSlot.Visibility = place == AddressPlace.Title ? Visibility.Visible : Visibility.Collapsed;
+        if (place == AddressPlace.Center) _ = Motion.FadeUp(CenterAddressSlot, 0, 10, 360);
         StyleAddressField();
         SizeTitleAddress();
-        if (hadFocus) DispatcherQueue.TryEnqueue(() => AddressBox.Focus(FocusState.Programmatic));
+        if (hadFocus) DispatcherQueue.TryEnqueue(() =>
+        {
+            _movingAddress = false;
+            AddressBox.Focus(FocusState.Programmatic);
+        });
     }
+
+    /// True while the field moves to another place with the keyboard in it: the
+    /// moment it's out of the window isn't you leaving it.
+    bool _movingAddress;
 
     /// The field's look for where it is, whether it has the keyboard, and the mode.
     void StyleAddressField()
@@ -303,6 +338,8 @@ public sealed partial class MainWindow : Window
         _tabs.Closed += tab => _pages.Remove(tab);
         _tabs.Changed += () => _state.SessionChanged();
         _pages.Command += (_, id) => Run(id);
+        _pages.TypedAhead += OnTypedAhead;
+        Root.CharacterReceived += OnCharacterBeforeAddress;
         _pages.OpenPopupTab = (opener, select) =>
             _tabs.Add(new Tab("", "", false, opener.IsPrivate, opener.ProfileName), after: opener, select: select);
         _pages.FullScreenChanged += SetFullScreen;
@@ -393,9 +430,13 @@ public sealed partial class MainWindow : Window
         };
     }
 
-    void SwitchSpace(Space target)
+    void SwitchSpace(Space target, bool swiped = false)
     {
         if (target == _space) return;
+        // Which way it lies, for the slide (a swipe has moved it already).
+        int from = _spaces.IndexOf(_space), to = _spaces.IndexOf(target);
+        int way = to > from ? 1 : -1;
+        if (_spaces.Count > 2 && Math.Abs(to - from) == _spaces.Count - 1) way = -way; // round the end
         CloseOverlays();
         (_space.Pinned, _space.Normal, _space.Selected) = _tabs.Snapshot();
         _space.IsActive = false;
@@ -406,13 +447,17 @@ public sealed partial class MainWindow : Window
         UpdateSpaceName();
         ApplyBackdrop();
         ShowNotice(_space.Name);
+        if (!swiped) _ = Motion.SlideIn(SpacePage, 28 * way, 300);
+        if (SpacesView.ContainerFromItem(target) is ContentPresenter { Content: not null } holder
+            && VisualTreeHelper.GetChildrenCount(holder) > 0 && VisualTreeHelper.GetChild(holder, 0) is UIElement button)
+            _ = Motion.Pop(button, 0, 0.8f);
     }
 
-    void SwitchSpaceBy(int step)
+    void SwitchSpaceBy(int step, bool swiped = false)
     {
         if (_spaces.Count < 2) return;
         int i = _spaces.IndexOf(_space);
-        SwitchSpace(_spaces[((i + step) % _spaces.Count + _spaces.Count) % _spaces.Count]);
+        SwitchSpace(_spaces[((i + step) % _spaces.Count + _spaces.Count) % _spaces.Count], swiped);
     }
 
     void NewSpace()
@@ -435,9 +480,13 @@ public sealed partial class MainWindow : Window
         bool many = _spaces.Count > 1;
         SpaceNameText.Text = _space.Name;
         SpaceNameText.Visibility = many ? Visibility.Visible : Visibility.Collapsed;
-        TabsView.Margin = new Thickness(0, many ? 18 : 0, 0, 0);
+        UpdatePinSeparator();
         UpdateSwipeNeighbours();
     }
+
+    /// The line between the pinned tabs and the rest, while anything is pinned.
+    void UpdatePinSeparator() =>
+        PinSeparator.Visibility = _tabs.Pinned.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
     void OnSpaceClick(object sender, RoutedEventArgs e)
     {
@@ -600,15 +649,16 @@ public sealed partial class MainWindow : Window
         CloseOverlays();
         _peekOpener = opener;
         PeekUrlText.Text = Omnibox.Display(url);
-        PeekOverlay.Visibility = Visibility.Visible;
+        _ = Motion.Open(PeekOverlay, e => Motion.FadeIn(e, 200));
+        _ = Motion.Rise(PeekCard);
         await _pages.PeekAsync(opener, PeekHost, url);
     }
 
     void ClosePeek()
     {
-        if (PeekOverlay.Visibility != Visibility.Visible) return;
+        if (!Motion.IsShown(PeekOverlay)) return;
         _pages.ClosePeek();
-        PeekOverlay.Visibility = Visibility.Collapsed;
+        _ = Motion.Close(PeekOverlay, e => Motion.FadeOut(e, 180));
         if (_tabs.Selected is { Url.Length: > 0 } t) _pages.Focus(t);
     }
 
@@ -671,10 +721,10 @@ public sealed partial class MainWindow : Window
             tab.LastActive = DateTime.UtcNow;
             if (tab.Partner is { } partner) partner.LastActive = DateTime.UtcNow;
         }
-        if (PeekOverlay.Visibility == Visibility.Visible)
+        if (Motion.IsShown(PeekOverlay))
         {
             _pages.ClosePeek();
-            PeekOverlay.Visibility = Visibility.Collapsed;
+            _ = Motion.Close(PeekOverlay, e => Motion.FadeOut(e, 180));
         }
         if (_shownTab is not null) _shownTab.PropertyChanged -= OnShownTabChanged;
         _shownTab = tab;
@@ -712,11 +762,12 @@ public sealed partial class MainWindow : Window
         PageTitleText.Text = tab?.Title ?? "";
         BackButton.IsEnabled = tab?.CanGoBack == true;
         ForwardButton.IsEnabled = tab?.CanGoForward == true;
-        LoadingBar.Visibility = tab?.IsLoading == true && LookNow.LoadingLine ? Visibility.Visible : Visibility.Collapsed;
+        Motion.Toggle(LoadingBar, tab?.IsLoading == true && LookNow.LoadingLine,
+            e => Motion.FadeIn(e, 200, 0, 0, 0.7f), e => Motion.FadeIn(e, 260, 0, 0.7f, 0));
         ShowBookmarksBar();
         ShowNowPlaying();
         ReloadButton.Content = tab?.IsLoading == true ? "" : ""; // stop : reload
-        if (FocusedElement() is not TextBox box || !IsInAddressBox(box))
+        if (!_addressEdited && (FocusedElement() is not TextBox box || !IsInAddressBox(box)))
         {
             AddressBox.Text = tab is null || tab.Url.Length == 0 ? "" : Omnibox.Display(tab.Url);
             // Show the start of a long address (the site), not its end.
@@ -763,7 +814,7 @@ public sealed partial class MainWindow : Window
         if (e.GetCurrentPoint(null).Properties.PointerUpdateKind == PointerUpdateKind.MiddleButtonReleased
             && (sender as FrameworkElement)?.DataContext is Tab tab)
         {
-            _tabs.Close(tab);
+            if (tab.IsPinned) _tabs.Close(tab); else CloseWithMotion(tab);
             e.Handled = true;
         }
     }
@@ -800,8 +851,7 @@ public sealed partial class MainWindow : Window
     {
         // Ctrl+W on a pinned tab unpins it first, so a pin is never lost by accident.
         if (tab.IsPinned) { _tabs.SetPinned(tab, false); SyncSelection(); return; }
-        _tabs.Close(tab);
-        if (_tabs.Count == 0) NewTab();
+        CloseWithMotion(tab);
     }
 
     void Duplicate(Tab tab)
@@ -845,8 +895,13 @@ public sealed partial class MainWindow : Window
 
     // ================================================================ the one field
 
+    /// A request for the field's keyboard is on its way: a second one in the same
+    /// moment (a new tab asks twice) adds nothing.
+    bool _focusAddressPending;
+
     void FocusAddress()
     {
+        _typedAhead = "";
         PlaceAddressField();
         // On a blank tab, or above the page, the field is in sight; the side needn't come out for it.
         if (_state.Settings.SidebarFolded && !_state.Settings.TabsOnTop && _addressPlace == AddressPlace.Side)
@@ -856,28 +911,119 @@ public sealed partial class MainWindow : Window
             _state.Settings.SidebarFolded = false;
             ApplyLayout();
         }
+        // At once if it can take it, so the first letters typed already land in it;
+        // else as soon as it's in place. Either way it's all selected only while
+        // nothing has been typed: a late select-all would let the next key wipe
+        // what came before it.
+        // (It may only just have moved: laid out now, it can take the keyboard now.)
+        AddressField.UpdateLayout();
+        if (FindChild<TextBox>(AddressBox) is { } inner && inner.Focus(FocusState.Programmatic))
+        {
+            _addressTextAtFocus = inner.Text;
+            SelectAllInAddress();
+            return;
+        }
+        if (_focusAddressPending) return;
+        _focusAddressPending = true;
         DispatcherQueue.TryEnqueue(() =>
         {
+            _focusAddressPending = false;
             AddressBox.Focus(FocusState.Programmatic);
+            _addressTextAtFocus = AddressBox.Text;
             SelectAllInAddress();
+            // What was typed meanwhile (caught by OnCharacterBeforeAddress), in order.
+            if (_typedAhead.Length > 0 && FindChild<TextBox>(AddressBox) is { } box)
+            {
+                var text = _typedAhead;
+                _typedAhead = "";
+                TypeIntoAddress(box, text);
+            }
         });
+    }
+
+    /// While the field is on its way to having the keyboard, letters typed into
+    /// whatever has it now (the New tab button just clicked) are kept for the field.
+    void OnCharacterBeforeAddress(UIElement sender, Microsoft.UI.Xaml.Input.CharacterReceivedRoutedEventArgs e)
+    {
+        if (!_focusAddressPending || char.IsControl(e.Character) && e.Character != '') return;
+        _typedAhead += e.Character;
+        e.Handled = true;
     }
 
     void SelectAllInAddress()
     {
-        if (FindChild<TextBox>(AddressBox) is { } box) box.SelectAll();
+        if (_addressEdited || FindChild<TextBox>(AddressBox) is not { } box) return;
+        if (_addressTextAtFocus is { } before && box.Text != before) return;
+        box.SelectAll();
     }
+
+    /// What the field held when Dungaw gave it the keyboard: once its text differs,
+    /// you've typed, whether or not the change has been reported yet.
+    string? _addressTextAtFocus;
 
     void OnAddressGotFocus(object sender, RoutedEventArgs e)
     {
         StyleAddressField();
+        // All of it selected, unless something has been typed since it was given the
+        // keyboard: this event comes late, after keys already typed, and selecting
+        // them would let the next key wipe them.
         SelectAllInAddress();
+        if (_typedAhead.Length > 0 && FindChild<TextBox>(AddressBox) is { } box)
+        {
+            var text = _typedAhead;
+            _typedAhead = "";
+            TypeIntoAddress(box, text);
+        }
+    }
+
+    /// Letters typed in the page between Ctrl+T (or Ctrl+L) and the field getting
+    /// the keyboard: they go in the field, in order, as if typed there.
+    string _typedAhead = "";
+
+    void OnTypedAhead(string text)
+    {
+        if (FindChild<TextBox>(AddressBox) is { } box && ReferenceEquals(FocusedElement(), box)) TypeIntoAddress(box, text);
+        else _typedAhead += text;
+    }
+
+    void TypeIntoAddress(TextBox box, string text)
+    {
+        string now = box.Text;
+        int at = box.SelectionStart, length = box.SelectionLength;
+        foreach (var c in text)
+        {
+            if (c == '\b')
+            {
+                if (length == 0 && at > 0) { at--; length = 1; }
+                now = now.Remove(at, Math.Min(length, now.Length - at));
+            }
+            else
+            {
+                now = now.Remove(at, Math.Min(length, now.Length - at)).Insert(at, c.ToString());
+                at++;
+            }
+            length = 0;
+        }
+        // The field's own text, so suggestions see it at once; the box inside follows.
+        AddressBox.Text = now;
+        box.Text = now;
+        box.Select(Math.Min(at, now.Length), 0);
+        _addressEdited = true;
+        Suggest(AddressBox);
     }
 
     void OnAddressLostFocus(object sender, RoutedEventArgs e)
     {
         StyleAddressField();
-        _addressEdited = false;
+        if (_movingAddress) return;
+        _addressTextAtFocus = null;
+        if (_addressEdited)
+        {
+            // Left without going anywhere: back to the address of the tab in front.
+            _addressEdited = false;
+            var tab = _tabs.Selected;
+            AddressBox.Text = tab is null || tab.Url.Length == 0 ? "" : Omnibox.Display(tab.Url);
+        }
         RefoldIfNeeded();
     }
 
@@ -892,6 +1038,14 @@ public sealed partial class MainWindow : Window
     void OnAddressTextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
     {
         if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
+        // From the first key on, the field is yours: nothing selects or replaces it.
+        _addressEdited = true;
+        Suggest(sender);
+    }
+
+    /// Suggestions for what's in the field, unless it still shows the page's own address.
+    void Suggest(AutoSuggestBox sender)
+    {
         // The field still shows the page's own address: nothing typed, nothing to suggest.
         var current = _tabs.Selected;
         if (current is not null && current.Url.Length > 0 && sender.Text == Omnibox.Display(current.Url))
@@ -899,7 +1053,6 @@ public sealed partial class MainWindow : Window
             sender.IsSuggestionListOpen = false;
             return;
         }
-        _addressEdited = true;
         // Suggestions come from your own bookmarks and history only; nothing typed
         // leaves the computer. Bookmarks first, then history without repeats.
         var marked = _state.Bookmarks.Suggest(sender.Text);
@@ -1090,12 +1243,12 @@ public sealed partial class MainWindow : Window
 
     void ShowNextAsk()
     {
-        if (_asks.Count == 0) { PermissionBar.Visibility = Visibility.Collapsed; return; }
+        if (_asks.Count == 0) { _ = Motion.Close(PermissionBar, b => Motion.SlideOut(b, 0, -10, 180)); return; }
         var (tab, e, _) = _asks.Peek();
         var site = Domains.Site(Domains.HostOf(e.Uri));
         PermissionText.Text = $"{site} wants to {PermissionVerb(e.PermissionKind.ToString())}." +
                               (tab.IsPrivate ? " (Remembered only in this private tab.)" : "");
-        PermissionBar.Visibility = Visibility.Visible;
+        if (!Motion.IsShown(PermissionBar)) _ = Motion.Open(PermissionBar, b => Motion.FadeUp(b, 0, -12, 360));
     }
 
     void Answer(SiteDecision decision)
@@ -1258,13 +1411,7 @@ public sealed partial class MainWindow : Window
                 _state.SettingsChanged();
                 ApplyLayout();
                 break;
-            case "fold":
-                if (_state.Settings.TabsOnTop) break;
-                _foldedBeforeAddress = false;
-                _state.Settings.SidebarFolded = !_state.Settings.SidebarFolded;
-                _state.SettingsChanged();
-                ApplyLayout();
-                break;
+            case "fold": ToggleFold(); break;
             case "reload": OnReloadClick(this, new RoutedEventArgs()); break;
             case "reloadorigin": if (tab is not null) Run(_pages.ReloadFromOriginAsync(tab)); break;
             case "back": CurrentCore()?.GoBack(); break;
@@ -1333,9 +1480,10 @@ public sealed partial class MainWindow : Window
     void OpenHidden()
     {
         if (WebTab() is not { } tab) { ShowNotice("Open a page to see what's hidden on it."); return; }
-        CloseOverlays();
-        Scrim.Visibility = Visibility.Visible;
+        CloseOverlays(keepScrim: true);
+        ShowScrim();
         HiddenView.Open(_state.Hidden, Domains.HostOf(tab.PageUrl));
+        EnterPanel(HiddenView);
     }
 
     async Task ToggleReader()
@@ -1378,6 +1526,7 @@ public sealed partial class MainWindow : Window
         if (WebTab() is not { } tab) return;
         bool added = _state.Bookmarks.Toggle(tab.Url, tab.Title, DateTime.UtcNow);
         ShowNotice(added ? "Bookmarked. Ctrl+Shift+O lists your bookmarks." : "Bookmark removed.");
+        if (added && StarButton.Visibility == Visibility.Visible) Motion.Pulse(StarButton, 1.3f);
     }
 
     void UpdateStar()
@@ -1398,23 +1547,25 @@ public sealed partial class MainWindow : Window
 
     void OpenBookmarks()
     {
-        CloseOverlays();
-        Scrim.Visibility = Visibility.Visible;
+        CloseOverlays(keepScrim: true);
+        ShowScrim();
         BookmarksView.Open(_state.Bookmarks);
+        EnterPanel(BookmarksView);
     }
 
     void OpenDownloads()
     {
-        CloseOverlays();
-        Scrim.Visibility = Visibility.Visible;
+        CloseOverlays(keepScrim: true);
+        ShowScrim();
         DownloadsView.Open(_pages.Downloads);
+        EnterPanel(DownloadsView);
     }
 
     void UpdateDownloadRing()
     {
         bool busy = _pages.Downloads.ActiveCount > 0;
         DownloadRing.IsActive = busy;
-        DownloadRing.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        Toggle(DownloadRing, busy, e => Motion.Pop(e, 0, 0.6f));
     }
 
     /// Opens an address from a panel: in the empty tab in front, else a new tab.
@@ -1430,7 +1581,7 @@ public sealed partial class MainWindow : Window
     void ShowNotice(string text)
     {
         NoticeText.Text = text;
-        Notice.Visibility = Visibility.Visible;
+        if (!Motion.IsShown(Notice)) _ = Motion.Open(Notice, e => Motion.FadeUp(e, 0, 10, 320));
         _noticeTimer ??= CreateNoticeTimer();
         _noticeTimer.Stop();
         _noticeTimer.Start();
@@ -1441,7 +1592,7 @@ public sealed partial class MainWindow : Window
         var timer = DispatcherQueue.CreateTimer();
         timer.Interval = TimeSpan.FromSeconds(4);
         timer.IsRepeating = false;
-        timer.Tick += (_, _) => Notice.Visibility = Visibility.Collapsed;
+        timer.Tick += (_, _) => _ = Motion.Close(Notice, e => Motion.FadeOut(e, 240));
         return timer;
     }
 
@@ -1515,31 +1666,39 @@ public sealed partial class MainWindow : Window
 
     void OpenSwitcher()
     {
-        CloseOverlays();
-        Scrim.Visibility = Visibility.Visible;
+        CloseOverlays(keepScrim: true);
+        ShowScrim();
         SwitcherPanel.Open(_tabs.All.ToList(), _tabs.Selected);
+        EnterPanel(SwitcherPanel);
     }
 
     void OpenHistory()
     {
-        CloseOverlays();
-        Scrim.Visibility = Visibility.Visible;
+        CloseOverlays(keepScrim: true);
+        ShowScrim();
         HistoryView.Open();
+        EnterPanel(HistoryView);
     }
 
     void OpenSettings()
     {
-        CloseOverlays();
-        Scrim.Visibility = Visibility.Visible;
+        CloseOverlays(keepScrim: true);
+        ShowScrim();
         SettingsView.Open();
+        EnterPanel(SettingsView);
     }
 
-    void CloseOverlays()
+    void CloseOverlays() => CloseOverlays(keepScrim: false);
+
+    /// Whatever panel is open goes; keepScrim when another is about to take its place.
+    void CloseOverlays(bool keepScrim)
     {
-        bool wasOpen = Scrim.Visibility == Visibility.Visible;
-        Scrim.Visibility = SwitcherPanel.Visibility = HistoryView.Visibility = SettingsView.Visibility
-            = HiddenView.Visibility = BookmarksView.Visibility = DownloadsView.Visibility = Visibility.Collapsed;
-        if (wasOpen && _tabs.Selected is { } tab && tab.Url.Length > 0) _pages.Focus(tab);
+        bool wasOpen = Motion.IsShown(Scrim);
+        ClosePanels(keepScrim);
+        if (!wasOpen || keepScrim || _tabs.Selected is not { } tab) return;
+        // The keyboard goes back to the page, or on a blank tab to its field (not to
+        // whatever button happens to be first).
+        if (tab.Url.Length > 0) _pages.Focus(tab); else FocusAddress();
     }
 
     void OnScrimTapped(object sender, TappedRoutedEventArgs e) => CloseOverlays();

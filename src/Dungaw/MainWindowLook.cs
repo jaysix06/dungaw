@@ -76,6 +76,7 @@ public sealed partial class MainWindow
         PutSidebarAway();
         RestyleTabRows();
         ClipPage();
+        _pages.ResyncSoon();
     }
 
     // ------------------------------------------------------------ round corners
@@ -219,14 +220,23 @@ public sealed partial class MainWindow
 
     // ------------------------------------------------------------ tab rows
 
-    /// Roomier rows and titles in the column (Settings › Window › Roomier tabs).
+    /// Roomier rows and titles in the column (Settings › Window › Roomier tabs);
+    /// as a strip of icons, each row a 44 wide tile like a pinned tab, its icon
+    /// in the middle. The row you're on has its title in semibold.
     void StyleTabRow(ListViewBase list, ListViewItem? item)
     {
         if (item?.ContentTemplateRoot is not Grid row) return;
         bool roomy = LookNow.RoomyTabs && list == TabsView;
         bool iconsOnly = _iconsOnly && list == TabsView;
-        row.Height = roomy ? 42 : 34;
-        item.MinHeight = roomy ? 42 : 34;
+        row.Height = iconsOnly ? 36 : roomy ? 42 : 34;
+        item.MinHeight = iconsOnly ? 36 : roomy ? 42 : 34;
+        item.Padding = iconsOnly ? new Thickness(0) : new Thickness(8, 0, 4, 0);
+        // A row is at least 88 wide by default: wider than the strip, which would push its icon off.
+        if (iconsOnly) item.MinWidth = 0; else item.ClearValue(FrameworkElement.MinWidthProperty);
+        item.HorizontalContentAlignment = iconsOnly ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
+        item.CornerRadius = new CornerRadius(iconsOnly ? 8 : 4);
+        row.Padding = iconsOnly ? new Thickness(0) : new Thickness(2, 0, 0, 0);
+        row.HorizontalAlignment = iconsOnly ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
         if (FindTagged(row, "title") is TextBlock title)
         {
             title.FontSize = roomy ? 14.5 : 13;
@@ -235,15 +245,21 @@ public sealed partial class MainWindow
         }
         if (row.ColumnDefinitions.Count == 3)
         {
+            row.ColumnDefinitions[1].Width = iconsOnly ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
             row.ColumnDefinitions[2].Width = iconsOnly ? new GridLength(0) : GridLength.Auto;
             row.ColumnSpacing = iconsOnly ? 0 : 8;
         }
+        Look.Selection.Mark(item, item.IsSelected);
     }
 
     void RestyleTabRows()
     {
         for (int i = 0; i < TabsView.Items.Count; i++)
             StyleTabRow(TabsView, TabsView.ContainerFromIndex(i) as ListViewItem);
+        // Pinned tiles fill a strip of icons exactly: no gap to their right there.
+        for (int i = 0; i < PinnedView.Items.Count; i++)
+            if (PinnedView.ContainerFromIndex(i) is GridViewItem tile)
+                tile.Margin = _iconsOnly ? new Thickness(0, 0, 0, 4) : new Thickness(0, 0, 4, 4);
     }
 
     static FrameworkElement? FindTagged(DependencyObject root, string tag)
@@ -277,9 +293,27 @@ public sealed partial class MainWindow
         // The drag area above the page starts past it, so its buttons take clicks.
         TitleStrip.Margin = new Thickness(_state.Settings.SidebarWidth, 0, 0, 0);
         SyncSelection();
+        _awayTurn++;
+        _ = Look.Motion.SlideIn(Sidebar, -24, 260);
     }
 
-    void OnSidebarPointerEntered(object sender, PointerRoutedEventArgs e) => _sidebarAwayTimer?.Stop();
+    /// Counts the side's comings and goings at the edge, so one that slides off
+    /// doesn't put away a side the pointer has brought back meanwhile.
+    int _awayTurn;
+
+    void OnSidebarPointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        _sidebarAwayTimer?.Stop();
+        if (_sidebarAtEdge && _sidebarLeaving)
+        {
+            // Caught on its way off: back it comes.
+            _sidebarLeaving = false;
+            _awayTurn++;
+            _ = Look.Motion.SlideIn(Sidebar, -12, 220);
+        }
+    }
+
+    bool _sidebarLeaving;
 
     void OnSidebarPointerExited(object sender, PointerRoutedEventArgs e)
     {
@@ -292,11 +326,15 @@ public sealed partial class MainWindow
     DispatcherTimer MakeSidebarAwayTimer()
     {
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
-        timer.Tick += (_, _) =>
+        timer.Tick += async (_, _) =>
         {
             timer.Stop();
             // Not while you're typing in its field.
             if (FocusedElement() is TextBox box && IsInAddressBox(box)) return;
+            int turn = ++_awayTurn;
+            _sidebarLeaving = true;
+            await Look.Motion.SlideOut(Sidebar, -24, 0, 170);
+            if (turn != _awayTurn) return;
             PutSidebarAway();
         };
         return timer;
@@ -308,6 +346,9 @@ public sealed partial class MainWindow
         _sidebarAwayTimer?.Stop();
         if (!_sidebarAtEdge) return;
         _sidebarAtEdge = false;
+        _sidebarLeaving = false;
+        _awayTurn++;
+        Look.Motion.Rest(Sidebar);
         Grid.SetColumnSpan(Sidebar, 1);
         Sidebar.Width = double.NaN;
         Sidebar.HorizontalAlignment = HorizontalAlignment.Stretch;

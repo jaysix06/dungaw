@@ -6,7 +6,7 @@ using Microsoft.UI.Xaml.Media.Animation;
 
 namespace Dungaw.Look;
 
-/// Motion for the welcome, on the composition thread: an element's Opacity,
+/// Motion for the whole window, on the composition thread: an element's Opacity,
 /// Translation and Scale, as UIElement offers them to composition animations, so
 /// it stays smooth however busy the window is. A new animation on a property
 /// replaces the one running, so quick clicks never stack. With Windows' animation
@@ -326,6 +326,96 @@ public static class Motion
     /// Puts it at a translation at once, ending anything moving it (a drift, a sweep).
     public static void Place(UIElement e, Vector3 at) => e.StartAnimation(Vector("Translation", at, at, 1, 0, Out()));
 
+    // ------------------------------------------------------------ coming and going
+
+    sealed class Showing { public int Turn; public bool Closing; }
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<UIElement, Showing> Shows = new();
+
+    /// Visible and not on its way out.
+    public static bool IsShown(UIElement e) =>
+        e.Visibility == Visibility.Visible && !(Shows.TryGetValue(e, out var s) && s.Closing);
+
+    /// Shows it and plays its entrance (FadeUp, Rise, Pop...). Calling it while it
+    /// is leaving brings it straight back.
+    public static Task Open(UIElement e, Func<UIElement, Task> enter)
+    {
+        var s = Shows.GetOrCreateValue(e);
+        s.Turn++;
+        s.Closing = false;
+        e.Visibility = Visibility.Visible;
+        return enter(e);
+    }
+
+    /// Plays its exit, then collapses it, unless it was opened again meanwhile.
+    /// Collapsed, it is put back at rest, so showing it any other way still shows it.
+    public static async Task Close(UIElement e, Func<UIElement, Task> exit)
+    {
+        if (e.Visibility != Visibility.Visible) return;
+        var s = Shows.GetOrCreateValue(e);
+        if (s.Closing) return;
+        int turn = ++s.Turn;
+        s.Closing = true;
+        await exit(e);
+        if (s.Turn != turn) return;
+        s.Closing = false;
+        e.Visibility = Visibility.Collapsed;
+        Rest(e);
+    }
+
+    /// Open or Close, as show says, doing nothing if it is already so.
+    public static void Toggle(UIElement e, bool show, Func<UIElement, Task> enter, Func<UIElement, Task> exit)
+    {
+        if (show == IsShown(e)) return;
+        _ = show ? Open(e, enter) : Close(e, exit);
+    }
+
+    // ------------------------------------------------------------ under the pointer
+
+    /// Springs up a touch under the pointer and down when pressed: buttons, tiles.
+    public static void Hover(UIElement e, float lift = 1.05f, float press = 0.92f)
+    {
+        e.PointerEntered += (_, _) => SpringScale(e, lift);
+        e.PointerExited += (_, _) => SpringScale(e, 1);
+        e.PointerCanceled += (_, _) => SpringScale(e, 1);
+        e.AddHandler(UIElement.PointerPressedEvent,
+            new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => SpringScale(e, press, 0.7f, 40)), true);
+        e.AddHandler(UIElement.PointerReleasedEvent,
+            new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => SpringScale(e, lift)), true);
+    }
+
+    // ------------------------------------------------------------ rows that make room
+
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<UIElement, ImplicitAnimationCollection> Glides = new();
+
+    /// Slides to wherever layout puts it next, instead of jumping: the rows below a
+    /// tab that closes move up, those below a new one move down. Call it each time
+    /// the element is given a new place of its own (a list container getting an
+    /// item): that place is taken at once, and only moves after it glide.
+    /// It works on the element's own composition visual, so don't also Fade or
+    /// Move this same element: animate the content inside it.
+    public static void Glide(FrameworkElement e, int ms = 220)
+    {
+        var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(e);
+        if (!Glides.TryGetValue(e, out var set))
+        {
+            var move = visual.Compositor.CreateVector3KeyFrameAnimation();
+            move.Target = "Offset";
+            move.InsertExpressionKeyFrame(1, "this.FinalValue", visual.Compositor.CreateCubicBezierEasingFunction(new(0.2f, 0.8f), new(0.2f, 1f)));
+            move.Duration = TimeSpan.FromMilliseconds(ms);
+            set = visual.Compositor.CreateImplicitAnimationCollection();
+            set["Offset"] = move;
+            Glides.Add(e, set);
+        }
+        visual.ImplicitAnimations = null;
+        void Settled(object? sender, object args)
+        {
+            e.LayoutUpdated -= Settled;
+            e.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+                () => visual.ImplicitAnimations = On ? set : null);
+        }
+        e.LayoutUpdated += Settled;
+    }
+
     // ------------------------------------------------------------ layout values
 
     /// Width and the like aren't composition properties: these run on the UI thread,
@@ -352,4 +442,18 @@ public static class Motion
     }
 
     public static EasingFunctionBase Springy() => new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.35 };
+}
+
+/// look:Lift.On="True" (the quiet buttons' style sets it) gives an element
+/// Motion.Hover: a small spring under the pointer and a press.
+public sealed class Lift
+{
+    public static readonly DependencyProperty OnProperty = DependencyProperty.RegisterAttached(
+        "On", typeof(bool), typeof(Lift), new PropertyMetadata(false, (d, e) =>
+        {
+            if (d is UIElement element && e.NewValue is true && e.OldValue is not true) Motion.Hover(element);
+        }));
+
+    public static bool GetOn(DependencyObject o) => (bool)o.GetValue(OnProperty);
+    public static void SetOn(DependencyObject o, bool value) => o.SetValue(OnProperty, value);
 }

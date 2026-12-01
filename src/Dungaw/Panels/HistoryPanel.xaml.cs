@@ -20,6 +20,7 @@ public sealed partial class HistoryPanel : UserControl
     public HistoryPanel()
     {
         InitializeComponent();
+        Look.Selection.BoldSelected(Results);
     }
 
     public void Open()

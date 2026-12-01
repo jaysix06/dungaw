@@ -16,6 +16,7 @@ public sealed partial class Switcher : UserControl
     public Switcher()
     {
         InitializeComponent();
+        Look.Selection.BoldSelected(Results);
     }
 
     public void Open(List<Tab> tabs, Tab? current)

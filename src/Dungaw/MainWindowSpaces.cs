@@ -19,19 +19,48 @@ public sealed partial class MainWindow
     // movement is handed out to the swiper.
 
     bool _recentering;
+    /// The swiper's width when it was last put back in the middle. A view change
+    /// at any other width is the column being resized (Ctrl+S to a strip of
+    /// icons, say), which clamps the scroll position: not a swipe.
+    double _swiperWidth;
+
+    /// Until when a view change counts as a swipe: only after a hand moved it (a
+    /// touchpad or touch pan, a sideways wheel), never after layout moved it.
+    DateTime _swipeUntil;
+    bool _swiping;
+
+    void SetUpSwiper()
+    {
+        SpaceSwiper.DirectManipulationStarted += (_, _) => _swiping = true;
+        SpaceSwiper.DirectManipulationCompleted += (_, _) =>
+        {
+            _swiping = false;
+            _swipeUntil = DateTime.UtcNow.AddMilliseconds(600);
+        };
+        SpaceSwiper.AddHandler(UIElement.PointerWheelChangedEvent,
+            new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => _swipeUntil = DateTime.UtcNow.AddSeconds(1)), true);
+    }
+
+    bool HandMovedSwiper => _swiping || DateTime.UtcNow < _swipeUntil;
 
     void OnSpaceSwiperSizeChanged(object sender, SizeChangedEventArgs e)
     {
         double width = e.NewSize.Width;
         if (width <= 0) return;
+        _recentering = true;
         SwipePrevious.Width = SpacePage.Width = SwipeNext.Width = width;
+        _recentering = false;
         RecenterSwiper();
+        // The extent changes once the pages have been laid out at their new width.
+        DispatcherQueue.TryEnqueue(RecenterSwiper);
     }
 
     /// The space in front back in the middle, without moving anything on screen.
     void RecenterSwiper()
     {
-        double offset = SwipePrevious.Visibility == Visibility.Visible ? SpaceSwiper.ActualWidth : 0;
+        double width = SpaceSwiper.ActualWidth;
+        double offset = SwipePrevious.Visibility == Visibility.Visible ? width : 0;
+        _swiperWidth = width;
         if (Math.Abs(SpaceSwiper.HorizontalOffset - offset) < 0.5) return;
         _recentering = true;
         SpaceSwiper.ChangeView(offset, null, null, disableAnimation: true);
@@ -40,11 +69,17 @@ public sealed partial class MainWindow
 
     void OnSpaceSwiperViewChanged(object? sender, ScrollViewerViewChangedEventArgs e)
     {
-        if (e.IsIntermediate || _recentering || _spaces.Count < 2) return;
+        if (e.IsIntermediate || _recentering || _spaces.Count < 2 || _iconsOnly) return;
         double width = SpaceSwiper.ActualWidth, offset = SpaceSwiper.HorizontalOffset;
         if (width <= 0) return;
+        if (!HandMovedSwiper || Math.Abs(width - _swiperWidth) > 0.5 || Math.Abs(SpacePage.Width - width) > 0.5)
+        {
+            // Resized, not swiped: stay on this space.
+            RecenterSwiper();
+            return;
+        }
         int step = offset < width * 0.5 ? -1 : offset > width * 1.5 ? 1 : 0;
-        if (step != 0) SwitchSpaceBy(step);
+        if (step != 0) SwitchSpaceBy(step, swiped: true);
         RecenterSwiper();
     }
 
@@ -52,7 +87,8 @@ public sealed partial class MainWindow
     /// there is nothing to swipe to.
     void UpdateSwipeNeighbours()
     {
-        bool many = _spaces.Count > 1;
+        // Nothing to swipe to with one space, and no room to swipe in a strip of icons.
+        bool many = _spaces.Count > 1 && !_iconsOnly;
         var side = many ? Visibility.Visible : Visibility.Collapsed;
         SwipePrevious.Visibility = SwipeNext.Visibility = side;
         SpaceSwiper.HorizontalScrollMode = many ? ScrollMode.Enabled : ScrollMode.Disabled;
@@ -77,8 +113,8 @@ public sealed partial class MainWindow
 
     /// While a tab is dragged: somewhere to drop it to pin it, even with nothing pinned yet.
     void ShowPinDropZone(bool dragging) =>
-        PinDropZone.Visibility = dragging && _draggedTab is { IsPinned: false } && _tabs.Pinned.Count == 0
-            ? Visibility.Visible : Visibility.Collapsed;
+        Toggle(PinDropZone, dragging && _draggedTab is { IsPinned: false } && _tabs.Pinned.Count == 0,
+            e => Look.Motion.FadeUp(e, 0, -6, 260), 160);
 
     void OnPinDragOver(object sender, DragEventArgs e)
     {

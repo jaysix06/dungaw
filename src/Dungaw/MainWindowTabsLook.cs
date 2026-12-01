@@ -25,10 +25,17 @@ public sealed partial class MainWindow
             Sidebar.Visibility = Visibility.Visible;
             SidebarColumn.Width = new GridLength(IconsOnlyWidth);
         }
+        // Even on both sides as a strip, so its 44 wide pinned tiles and tab icons
+        // share one middle.
+        Sidebar.Padding = _iconsOnly ? new Thickness(8, 0, 8, 8) : new Thickness(8, 0, 6, 8);
         var full = _iconsOnly ? Visibility.Collapsed : Visibility.Visible;
         NavButtons.Visibility = TopButtonsSlot.Visibility = SidebarFoot.Visibility = full;
         SideAddressSlot.Visibility = _iconsOnly || look.AddressAbovePage && !top ? Visibility.Collapsed : Visibility.Visible;
-        if (_iconsOnly) SpaceNameText.Visibility = Visibility.Collapsed;
+        // The space's name stays above its pinned tabs, in the middle of a strip.
+        SpaceNameText.TextAlignment = _iconsOnly ? TextAlignment.Center : TextAlignment.Left;
+        SpaceNameText.Margin = _iconsOnly ? new Thickness(0, 2, 0, 6) : new Thickness(6, 2, 6, 6);
+        PinSeparator.Margin = _iconsOnly ? new Thickness(8, 2, 8, 8) : new Thickness(6, 2, 6, 8);
+        UpdateSwipeNeighbours();
 
         // Downloads, bookmarks, history and settings: at the top, or at the foot.
         // (Parent isn't reliable before the window has loaded: both places are checked by name.)
@@ -77,7 +84,7 @@ public sealed partial class MainWindow
         bool onIt = _nowPlaying is { } p && (p == front || p == front?.Partner);
         if (onIt && _nowPlayingPaused) _nowPlaying = null;
         bool show = LookNow.NowPlaying && _nowPlaying is { } t && !onIt && _tabs.All.Contains(t);
-        NowPlaying.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        Toggle(NowPlaying, show, e => Look.Motion.FadeUp(e, 0, 8, 300));
         if (!show) return;
         var playing = _nowPlaying!;
         NowPlayingText.Text = playing.DisplayTitle;

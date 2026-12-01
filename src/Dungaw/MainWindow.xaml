@@ -120,8 +120,10 @@
             <StackPanel x:Name="TopNavSlot" Orientation="Horizontal" VerticalAlignment="Center" />
             <ListView x:Name="TopPinnedView" Grid.Column="1" SelectionMode="None" IsItemClickEnabled="True"
                       ItemClick="OnTabItemClick" ItemTemplate="{StaticResource PinTemplate}"
+                      ContainerContentChanging="OnTabContainerChanging"
                       ScrollViewer.HorizontalScrollMode="Enabled" ScrollViewer.VerticalScrollMode="Disabled"
                       ScrollViewer.HorizontalScrollBarVisibility="Hidden">
+                <ListView.ItemContainerTransitions><TransitionCollection /></ListView.ItemContainerTransitions>
                 <ListView.ItemsPanel>
                     <ItemsPanelTemplate><ItemsStackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
                 </ListView.ItemsPanel>
@@ -129,8 +131,10 @@
             <ListView x:Name="TopTabsView" Grid.Column="2" SelectionMode="Single"
                       SelectionChanged="OnTabSelectionChanged" ItemTemplate="{StaticResource TabTemplate}"
                       CanReorderItems="True" AllowDrop="True" DragItemsCompleted="OnTabsReordered"
+                      ContainerContentChanging="OnTabContainerChanging"
                       ScrollViewer.HorizontalScrollMode="Enabled" ScrollViewer.VerticalScrollMode="Disabled"
                       ScrollViewer.HorizontalScrollBarVisibility="Hidden">
+                <ListView.ItemContainerTransitions><TransitionCollection /></ListView.ItemContainerTransitions>
                 <ListView.ItemsPanel>
                     <ItemsPanelTemplate><ItemsStackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
                 </ListView.ItemsPanel>
@@ -269,8 +273,13 @@
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
+                        <!-- The space's name, when there's more than one: above everything in it. -->
+                        <TextBlock x:Name="SpaceNameText" FontSize="11" FontWeight="SemiBold" Margin="6,2,6,6"
+                                   TextTrimming="CharacterEllipsis" MaxLines="1"
+                                   Foreground="{ThemeResource MutedTextBrush}" Visibility="Collapsed" />
                         <!-- While a tab is dragged and nothing is pinned yet: drop it here to pin it. -->
                         <Border x:Name="PinDropZone" Grid.Row="1" Height="38" Margin="0,0,0,6" CornerRadius="8"
                                 BorderThickness="1" BorderBrush="{ThemeResource FieldFocusBorderBrush}"
@@ -282,12 +291,14 @@
                                 <TextBlock Text="Drop here to pin" FontSize="12" Foreground="{ThemeResource MutedTextBrush}" />
                             </StackPanel>
                         </Border>
-                        <GridView x:Name="PinnedView" SelectionMode="None" IsItemClickEnabled="True"
+                        <GridView x:Name="PinnedView" Grid.Row="1" SelectionMode="None" IsItemClickEnabled="True"
                                   ItemClick="OnTabItemClick" ItemTemplate="{StaticResource PinTemplate}"
                                   CanReorderItems="True" AllowDrop="True" DragItemsCompleted="OnTabsReordered"
                                   CanDragItems="True" DragItemsStarting="OnTabDragStarting"
                                   DragOver="OnPinDragOver" Drop="OnPinDrop"
-                                  Margin="0,2,0,0" Padding="0">
+                                  ContainerContentChanging="OnTabContainerChanging"
+                                  Padding="0">
+                            <GridView.ItemContainerTransitions><TransitionCollection /></GridView.ItemContainerTransitions>
                             <GridView.ItemContainerStyle>
                                 <Style TargetType="GridViewItem" BasedOn="{StaticResource DefaultGridViewItemStyle}">
                                     <Setter Property="Margin" Value="0,0,4,4" />
@@ -295,15 +306,17 @@
                             </GridView.ItemContainerStyle>
                         </GridView>
 
-                        <!-- The space's name, when there's more than one. -->
-                        <TextBlock x:Name="SpaceNameText" Grid.Row="2" FontSize="11" FontWeight="SemiBold" Margin="6,0,0,0"
-                                   VerticalAlignment="Top" Foreground="{ThemeResource MutedTextBrush}" Visibility="Collapsed" />
-                        <ListView x:Name="TabsView" Grid.Row="2" SelectionMode="Single"
+                        <!-- Between the pinned tabs and the rest. -->
+                        <Border x:Name="PinSeparator" Grid.Row="2" Height="1" Margin="6,2,6,8"
+                                Background="{ThemeResource PageBorderBrush}" Visibility="Collapsed" />
+                        <ListView x:Name="TabsView" Grid.Row="3" SelectionMode="Single"
                                   SelectionChanged="OnTabSelectionChanged" ItemTemplate="{StaticResource TabTemplate}"
                                   CanReorderItems="True" AllowDrop="True" DragItemsCompleted="OnTabsReordered"
                                   CanDragItems="True" DragItemsStarting="OnTabDragStarting"
                                   DragOver="OnTabsDragOver" Drop="OnTabsDrop"
+                                  ContainerContentChanging="OnTabContainerChanging"
                                   Padding="0">
+                            <ListView.ItemContainerTransitions><TransitionCollection /></ListView.ItemContainerTransitions>
                             <ListView.ItemContainerStyle>
                                 <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
                                     <Setter Property="MinHeight" Value="34" />

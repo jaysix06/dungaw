@@ -227,12 +227,13 @@ public sealed partial class MainWindow
     {
         var f = e.WindowFeatures;
         double maxW = Math.Max(320, Root.ActualWidth - 80), maxH = Math.Max(300, Root.ActualHeight - 80);
-        if (ExtensionWindowOverlay.Visibility != Visibility.Visible)
+        if (!Look.Motion.IsShown(ExtensionWindowOverlay))
         {
             ExtensionWindowCard.Width = Math.Clamp(f.HasSize && f.Width > 0 ? f.Width : 420, 320, maxW);
             ExtensionWindowCard.Height = Math.Clamp(f.HasSize && f.Height > 0 ? f.Height + 40 : 620, 300, maxH);
             ExtensionWindowTitle.Text = "";
-            ExtensionWindowOverlay.Visibility = Visibility.Visible;
+            _ = Look.Motion.Open(ExtensionWindowOverlay, o => Look.Motion.FadeIn(o, 200));
+            _ = Look.Motion.Rise(ExtensionWindowCard);
         }
         Microsoft.UI.Xaml.Controls.WebView2? view = null;
         bool closedEarly = false;
@@ -245,7 +246,7 @@ public sealed partial class MainWindow
         if (view is null || closedEarly)
         {
             if (view is not null) { ExtensionWindowHost.Children.Remove(view); view.Close(); }
-            if (_extensionWindows.Count == 0) ExtensionWindowOverlay.Visibility = Visibility.Collapsed;
+            if (_extensionWindows.Count == 0) CloseExtensionOverlay();
             return;
         }
         _extensionWindows.Add(view);
@@ -280,9 +281,11 @@ public sealed partial class MainWindow
             try { view.Close(); } catch (Exception) { /* its page is already gone */ }
             App.Debug($"extension window closed {why} ({_extensionWindows.Count} open)");
         }
-        if (_extensionWindows.Count == 0) ExtensionWindowOverlay.Visibility = Visibility.Collapsed;
+        if (_extensionWindows.Count == 0) CloseExtensionOverlay();
         else ShowTopExtensionWindow();
     }
+
+    void CloseExtensionOverlay() => _ = Look.Motion.Close(ExtensionWindowOverlay, o => Look.Motion.FadeOut(o, 180));
 
     void OnExtensionWindowCloseClick(object sender, RoutedEventArgs e) => CloseExtensionWindow(why: "with its close button");
 

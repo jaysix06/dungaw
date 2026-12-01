@@ -3,7 +3,8 @@
      recur. Nothing else in the app knows which mode it is in. -->
 <ResourceDictionary
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:look="using:Dungaw.Look">
 
     <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
@@ -23,6 +24,11 @@
             <SolidColorBrush x:Key="ScrimBrush" Color="#33000000" />
             <SolidColorBrush x:Key="PanelBrush" Color="#FBFBFB" />
             <SolidColorBrush x:Key="PanelBorderBrush" Color="#1A000000" />
+            <!-- The row you're on (the tab in front, a setting's section...): a soft fill, no bar. -->
+            <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="#14000000" />
+            <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#1C000000" />
+            <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="#22000000" />
+            <x:Boolean x:Key="ListViewItemSelectionIndicatorVisualEnabled">False</x:Boolean>
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
             <SolidColorBrush x:Key="TextBrush" Color="#F4F4F5" />
@@ -40,6 +46,11 @@
             <SolidColorBrush x:Key="ScrimBrush" Color="#66000000" />
             <SolidColorBrush x:Key="PanelBrush" Color="#2A2A2A" />
             <SolidColorBrush x:Key="PanelBorderBrush" Color="#26FFFFFF" />
+            <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="#1FFFFFFF" />
+            <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#29FFFFFF" />
+            <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="#30FFFFFF" />
+            <!-- No accent bar beside the selected row of any list: the fill is enough. -->
+            <x:Boolean x:Key="ListViewItemSelectionIndicatorVisualEnabled">False</x:Boolean>
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 
@@ -63,6 +74,7 @@
         <Setter Property="Foreground" Value="{ThemeResource IconBrush}" />
         <Setter Property="FontFamily" Value="{StaticResource Icons}" />
         <Setter Property="FontSize" Value="13" />
+        <Setter Property="look:Lift.On" Value="True" />
     </Style>
 
     <Style x:Key="PanelBorder" TargetType="Border">
