@@ -1,15 +1,18 @@
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Dungaw.Address;
+using Dungaw.Look;
 using Dungaw.Shield;
 using Dungaw.Store;
 using Dungaw.Tabs;
 using Windows.System;
+using Windows.UI.Core;
 
 namespace Dungaw;
 
-/// Ctrl+,: the few things worth choosing.
+/// Ctrl+,: the few things worth choosing, a card each.
 public sealed partial class SettingsPanel : UserControl
 {
     AppState _state = null!;
@@ -27,7 +30,9 @@ public sealed partial class SettingsPanel : UserControl
     public SettingsPanel()
     {
         InitializeComponent();
-        Look.Selection.BoldSelected(SectionList);
+        Selection.BoldSelected(SectionList);
+        BuildThemeChoices();
+        ActualThemeChanged += (_, _) => { if (_state is not null) ShowBlocker(animate: false); };
     }
 
     public void Initialize(AppState state, ShieldService shield, Pages pages, Updates.Updater updater)
@@ -40,12 +45,9 @@ public sealed partial class SettingsPanel : UserControl
         _shield.Updated += () => { if (Visibility == Visibility.Visible) ShowRules(); };
         _updater.Changed += ShowUpdate;
         ShowUpdate();
-        AboutText.Text =
-            $"{AppInfo.Name} {_updater.CurrentVersion}. " +
-            "Pages are drawn by Microsoft Edge's engine (WebView2), already part of Windows. " +
-            "History, tabs and settings are small files in " + AppInfo.DataFolder + ". " +
-            "Nothing is sent anywhere except the pages you open, their icons, the daily filter-list " +
-            "download and the daily check for a new version. There is no account, no telemetry and no server.";
+        AboutName.Text = AppInfo.Name;
+        VersionText.Text = $"{AppInfo.Name} {_updater.CurrentVersion}";
+        DataFolderCard.Description = "History, tabs and settings are small files in " + AppInfo.DataFolder + ".";
     }
 
     void ShowUpdate()
@@ -55,13 +57,13 @@ public sealed partial class SettingsPanel : UserControl
         {
             Updates.UpdateState.NotInstalled =>
                 $"Version {u.CurrentVersion}, run from a build folder. Installed copies update themselves.",
-            Updates.UpdateState.Checking => "Looking for a newer version…",
+            Updates.UpdateState.Checking => $"Version {u.CurrentVersion}. Looking for a newer one…",
             Updates.UpdateState.Downloading => $"Downloading the new version… {u.Progress}%",
             Updates.UpdateState.Ready =>
                 $"Version {u.ReadyVersion} is ready. It takes over the next time you open {AppInfo.Name}, or restart now.",
-            Updates.UpdateState.Failed => $"Couldn't check for updates ({u.Error}). It will try again later.",
+            Updates.UpdateState.Failed => $"Version {u.CurrentVersion}. Couldn't check for updates ({u.Error}); it will try again later.",
             _ => _state.Settings.LastUpdateCheck is { } t
-                ? $"Version {u.CurrentVersion} is the newest. Last checked {Ago(t)}."
+                ? $"Version {u.CurrentVersion}, the newest. Checked {Ago(t)}."
                 : $"Version {u.CurrentVersion}.",
         };
         CheckUpdatesButton.Visibility = u.IsInstalled && u.State != Updates.UpdateState.Ready
@@ -77,6 +79,9 @@ public sealed partial class SettingsPanel : UserControl
     void OnCheckUpdatesClick(object sender, RoutedEventArgs e) => _ = _updater.CheckAsync(manual: true);
     void OnRestartUpdateClick(object sender, RoutedEventArgs e) => RestartToUpdateRequested?.Invoke();
 
+    async void OnOpenDataFolderClick(object sender, RoutedEventArgs e) =>
+        await Launcher.LaunchFolderPathAsync(AppInfo.DataFolder);
+
     public void Open()
     {
         _loading = true;
@@ -87,18 +92,21 @@ public sealed partial class SettingsPanel : UserControl
         OpenLook();
         SleepBox.SelectedIndex = Array.IndexOf(SleepChoices, s.SleepAfterMinutes) is var i and >= 0 ? i : 2;
         BlockerToggle.IsOn = s.BlockerOn;
+        ShowBlocker(animate: false);
         ShowLists();
         ShowOffSites();
         ShowRules();
         OpenWall();
         OpenShortcuts();
         _loading = false;
+        SearchBox.Text = "";
+        BuildIndex();
         Visibility = Visibility.Visible;
         // Back to the section you were last in.
         var section = SectionList.Items.OfType<ListViewItem>().FirstOrDefault(i => (string)i.Tag == _section)
             ?? (ListViewItem)SectionList.Items[0];
         SectionList.SelectedItem = section;
-        ShowSection(_section);
+        ShowSection(_section, force: true);
         DispatcherQueue.TryEnqueue(() => section.Focus(FocusState.Programmatic));
     }
 
@@ -112,14 +120,6 @@ public sealed partial class SettingsPanel : UserControl
         if (_loading || EngineBox.SelectedItem is not SearchEngine engine) return;
         _state.Settings.SearchEngine = engine.Id;
         Changed();
-    }
-
-    void OnThemeChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_loading || ThemeChoice.SelectedIndex < 0) return;
-        _state.Settings.Theme = (Theme)ThemeChoice.SelectedIndex;
-        Changed();
-        AppearanceChanged?.Invoke();
     }
 
     static readonly int[] SleepChoices = [0, 15, 30, 60, 120];
@@ -139,45 +139,181 @@ public sealed partial class SettingsPanel : UserControl
         AppearanceChanged?.Invoke();
     }
 
-    // ------------------------------------------------------------ window
-
     // ------------------------------------------------------------ sections
 
     string _section = "General";
+
+    sealed record SectionInfo(string Tag, string Title, string Subtitle);
+
+    static readonly SectionInfo[] SectionInfos =
+    [
+        new("General", "General", "Searching, and how tabs rest."),
+        new("Appearance", "Appearance", "Light or dark, and what the window sits on."),
+        new("Tabs", "Tabs and sidebar", "How tabs and the sidebar look and fold away."),
+        new("Address", "Address bar", "The address field and the buttons beside it."),
+        new("Page", "Page", "How pages sit in the window."),
+        new("Bookmarks", "Bookmarks bar", "A row of bookmarks above the page."),
+        new("Wall", "Blank tab", "What a new, empty tab shows."),
+        new("Privacy", "Privacy and blocking", "Ads and trackers, and what sites keep."),
+        new("Shortcuts", "Shortcuts", "Keys for every command."),
+        new("About", "About and updates", "Version, updates and what Dungaw sends."),
+    ];
+
+    IEnumerable<(string Tag, StackPanel Panel)> Sections =>
+    [
+        ("General", GeneralSection), ("Appearance", AppearanceSection), ("Tabs", TabsSection),
+        ("Address", AddressSection), ("Page", PageSection), ("Bookmarks", BookmarksSection),
+        ("Wall", WallSection), ("Privacy", PrivacySection), ("Shortcuts", ShortcutsSection),
+        ("About", AboutSection),
+    ];
 
     void OnSectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (SectionList.SelectedItem is ListViewItem { Tag: string tag }) ShowSection(tag);
     }
 
-    void ShowSection(string tag)
+    void ShowSection(string tag, bool force = false)
     {
-        bool changed = tag != _section;
+        bool changed = tag != _section || force;
         _section = tag;
-        GeneralSection.Visibility = tag == "General" ? Visibility.Visible : Visibility.Collapsed;
-        AppearanceSection.Visibility = tag == "Appearance" ? Visibility.Visible : Visibility.Collapsed;
-        WindowSection.Visibility = tag == "Window" ? Visibility.Visible : Visibility.Collapsed;
-        WallSection.Visibility = tag == "Wall" ? Visibility.Visible : Visibility.Collapsed;
-        ShortcutsSection.Visibility = tag == "Shortcuts" ? Visibility.Visible : Visibility.Collapsed;
-        PrivacySection.Visibility = tag == "Privacy" ? Visibility.Visible : Visibility.Collapsed;
-        AboutSection.Visibility = tag == "About" ? Visibility.Visible : Visibility.Collapsed;
-        if (changed)
-            foreach (var section in new UIElement[] { GeneralSection, AppearanceSection, WindowSection, WallSection, ShortcutsSection, PrivacySection, AboutSection })
-                if (section.Visibility == Visibility.Visible) _ = Look.Motion.FadeUp(section, 0, 8, 260);
-        SectionTitle.Text = tag switch
+        StackPanel? shown = null;
+        foreach (var (t, panel) in Sections)
         {
-            "Appearance" => "Appearance",
-            "Window" => "Window and glass",
-            "Wall" => "Blank tab",
-            "Shortcuts" => "Shortcuts",
-            "Privacy" => "Privacy and blocking",
-            "About" => "About and updates",
-            _ => "General",
-        };
+            panel.Visibility = t == tag ? Visibility.Visible : Visibility.Collapsed;
+            if (t == tag) shown = panel;
+        }
+        var info = SectionInfos.FirstOrDefault(s => s.Tag == tag) ?? SectionInfos[0];
+        SectionTitle.Text = info.Title;
+        SectionSubtitle.Text = info.Subtitle;
         SectionScroller.ChangeView(null, 0, null, disableAnimation: true);
+        if (!changed || shown is null) return;
+
+        // The heading rises in, then the cards follow as a wave; past the first
+        // dozen they come together, so a long section isn't kept waiting.
+        _ = Motion.FadeUp(SectionHead, 0, 8, 260);
+        int i = 0;
+        foreach (var child in shown.Children.Where(c => c.Visibility == Visibility.Visible))
+            _ = Motion.FadeUp(child, 40 + 28 * Math.Min(i++, 12), 10, 360);
+        if (tag == "Privacy") _ = Motion.Pop(ShieldBadge, 120, 0.7f);
+        if (tag == "About") _ = PopAboutAsync();
     }
 
-    // ------------------------------------------------------------ window and glass
+    async Task PopAboutAsync()
+    {
+        _ = Motion.Pop(AboutIcon, 100, 0.7f);
+        await Motion.Pop(AboutGlow, 60, 0.5f, 1f, 150);
+        if (_section == "About") Motion.Breathe(AboutGlow, 1.08f, 7);
+    }
+
+    // ------------------------------------------------------------ search
+
+    sealed class SearchHit(string section, string sectionTitle, SettingCard card, string text)
+    {
+        public string Section { get; } = section;
+        public SettingCard Card { get; } = card;
+        public string Text { get; } = text;
+        public string Header => Card.Header;
+        public override string ToString() => $"{Card.Header}  ·  {sectionTitle}";
+    }
+
+    readonly List<SearchHit> _index = [];
+
+    void BuildIndex()
+    {
+        _index.Clear();
+        foreach (var (tag, panel) in Sections)
+        {
+            var title = SectionInfos.First(s => s.Tag == tag).Title;
+            foreach (var card in CardsIn(panel))
+                _index.Add(new SearchHit(tag, title, card,
+                    $"{card.Header} {card.Description} {card.Keywords} {title}".ToLowerInvariant()));
+        }
+    }
+
+    /// Every card under an element, drawn yet or not (sections out of sight aren't).
+    static IEnumerable<SettingCard> CardsIn(object? element)
+    {
+        switch (element)
+        {
+            case SettingCard card:
+                yield return card;
+                break;
+            case Panel panel:
+                foreach (var child in panel.Children)
+                    foreach (var c in CardsIn(child)) yield return c;
+                break;
+            case Border border:
+                foreach (var c in CardsIn(border.Child)) yield return c;
+                break;
+        }
+    }
+
+    List<SearchHit> Find(string query)
+    {
+        var words = query.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 0) return [];
+        return _index
+            .Where(h => words.All(w => h.Text.Contains(w, StringComparison.Ordinal)))
+            .OrderByDescending(h => words.All(w => h.Header.Contains(w, StringComparison.OrdinalIgnoreCase)))
+            .Take(12)
+            .ToList();
+    }
+
+    void OnSearchTextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
+    {
+        if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
+        var hits = Find(sender.Text);
+        sender.ItemsSource = hits.Count > 0 || string.IsNullOrWhiteSpace(sender.Text)
+            ? hits
+            : new List<string> { "No setting matches" };
+    }
+
+    void OnSearchChosen(AutoSuggestBox sender, AutoSuggestBoxSuggestionChosenEventArgs args)
+    {
+        if (args.SelectedItem is SearchHit hit) Go(hit);
+    }
+
+    void OnSearchSubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    {
+        var hit = args.ChosenSuggestion as SearchHit ?? Find(args.QueryText).FirstOrDefault();
+        if (hit is not null) Go(hit);
+    }
+
+    void Go(SearchHit hit)
+    {
+        if (hit.Section == "Shortcuts" && ShortcutFilter.Text.Length > 0) ShortcutFilter.Text = "";
+        var item = SectionList.Items.OfType<ListViewItem>().First(i => (string)i.Tag == hit.Section);
+        if (!ReferenceEquals(SectionList.SelectedItem, item)) SectionList.SelectedItem = item;
+        // Once the section is laid out, to the card.
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            hit.Card.Point();
+            if (hit.Card.Content is Control control) control.Focus(FocusState.Programmatic);
+        });
+    }
+
+    // ------------------------------------------------------------ appearance
+
+    void BuildThemeChoices()
+    {
+        foreach (var (theme, name) in new[] { (Theme.System, "Same as Windows"), (Theme.Light, "Light"), (Theme.Dark, "Dark") })
+        {
+            var content = new StackPanel { Spacing = 6, Padding = new Thickness(4) };
+            content.Children.Add(MiniWindow.ForTheme(theme, 150, 94));
+            content.Children.Add(new TextBlock { Text = name, FontSize = 13, HorizontalAlignment = HorizontalAlignment.Center });
+            var item = new GridViewItem { Content = content, Tag = theme };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, name);
+            ThemeChoice.Items.Add(item);
+        }
+    }
+
+    void OnThemeChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || ThemeChoice.SelectedIndex < 0) return;
+        _state.Settings.Theme = (Theme)ThemeChoice.SelectedIndex;
+        Changed();
+        AppearanceChanged?.Invoke();
+    }
 
     void OpenLook()
     {
@@ -185,7 +321,7 @@ public sealed partial class SettingsPanel : UserControl
         GroundChoice.SelectedItem = GroundChoice.Items.OfType<GridViewItem>().FirstOrDefault(i => (string)i.Tag == look.GroundNow);
         GlassClearSlider.Value = look.GlassClear;
         GlassGrainSlider.Value = look.GlassGrain;
-        ShowGroundParts();
+        ShowGroundParts(animate: false);
         PageCardToggle.IsOn = look.PageCard;
         RoomyTabsToggle.IsOn = look.RoomyTabs;
         CompactTabBarToggle.IsOn = look.CompactTabBar;
@@ -204,7 +340,14 @@ public sealed partial class SettingsPanel : UserControl
         BookmarksBarToggle.IsOn = look.BookmarksBar;
         BookmarksIconsToggle.IsOn = look.BookmarksBarIconsOnly;
         BookmarksNewTabToggle.IsOn = look.BookmarksBarNewTabOnly;
-        BookmarksIconsToggle.IsEnabled = BookmarksNewTabToggle.IsEnabled = look.BookmarksBar;
+        BookmarksOptions.Visibility = look.BookmarksBar ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// Options under a card, shown or tucked away with it.
+    static void Reveal(UIElement nested, bool show, bool animate)
+    {
+        if (animate) Motion.Toggle(nested, show, e => Motion.FadeUp(e, 0, -6, 260), e => Motion.FadeOut(e, 150));
+        else nested.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
     }
 
     void OnGroundChanged(object sender, SelectionChangedEventArgs e)
@@ -212,15 +355,15 @@ public sealed partial class SettingsPanel : UserControl
         if (_loading || GroundChoice.SelectedItem is not GridViewItem { Tag: string ground }) return;
         _state.Settings.Look.Ground = ground;
         _state.Settings.Look.Glass = false;
-        ShowGroundParts();
+        ShowGroundParts(animate: true);
         Changed();
         GlassChanged?.Invoke();
     }
 
-    void ShowGroundParts()
+    void ShowGroundParts(bool animate)
     {
         var look = _state.Settings.Look;
-        GlassOptions.Visibility = look.IsGlass ? Visibility.Visible : Visibility.Collapsed;
+        Reveal(GlassOptions, look.IsGlass, animate);
         GroundText.Text = look.GroundNow switch
         {
             "solid" => "An opaque colour, the mode's own with a touch of the space's.",
@@ -269,7 +412,7 @@ public sealed partial class SettingsPanel : UserControl
         look.BookmarksBar = BookmarksBarToggle.IsOn;
         look.BookmarksBarIconsOnly = BookmarksIconsToggle.IsOn;
         look.BookmarksBarNewTabOnly = BookmarksNewTabToggle.IsOn;
-        BookmarksIconsToggle.IsEnabled = BookmarksNewTabToggle.IsEnabled = look.BookmarksBar;
+        Reveal(BookmarksOptions, look.BookmarksBar, animate: true);
         Changed();
         AppearanceChanged?.Invoke();
     }
@@ -281,6 +424,21 @@ public sealed partial class SettingsPanel : UserControl
         if (_loading) return;
         _state.Settings.BlockerOn = BlockerToggle.IsOn;
         Changed();
+        ShowBlocker(animate: true);
+    }
+
+    void ShowBlocker(bool animate)
+    {
+        bool on = BlockerToggle.IsOn;
+        BlockerTitle.Text = on ? "Blocking ads and trackers" : "The blocker is off";
+        ShieldIcon.Glyph = on ? "" : "";
+        ShieldIcon.Foreground = Palette.Brush(on ? "ShieldBrush" : "MutedTextBrush", ActualTheme);
+        ShieldDisc.Fill = Palette.Brush(on ? "ShieldSoftBrush" : "SettingIconBrush", ActualTheme);
+        if (animate)
+        {
+            if (on) _ = Motion.Pop(ShieldBadge, 0, 0.7f);
+            else Motion.Pulse(ShieldBadge, 0.9f);
+        }
     }
 
     void ShowLists()
@@ -296,33 +454,22 @@ public sealed partial class SettingsPanel : UserControl
     UIElement ListRow(FilterListInfo list, bool on, bool removable)
     {
         var updated = _shield.Lists.LastUpdated(list);
-        var box = new CheckBox
+        var card = new SettingCard
         {
-            IsChecked = on,
-            IsEnabled = !removable,
-            Content = new StackPanel
-            {
-                Children =
-                {
-                    new TextBlock { Text = list.Name, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 380 },
-                    new TextBlock
-                    {
-                        Text = updated is { } u ? "Updated " + Ago(u) : "Not downloaded yet",
-                        FontSize = 11,
-                        Foreground = Look.Palette.Brush("MutedTextBrush"),
-                    },
-                },
-            },
+            Glyph = removable ? "" : "",
+            Header = list.Name,
+            Description = updated is { } u ? "Updated " + Ago(u) : "Not downloaded yet",
+            Keywords = "filter list blocker",
+            MinHeight = 56,
         };
-        box.Click += (_, _) => SetListEnabled(list, box.IsChecked == true);
-        if (!removable) return box;
-
-        var row = new Grid();
-        row.ColumnDefinitions.Add(new ColumnDefinition());
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.Children.Add(box);
-        var remove = new Button { Content = "Remove", VerticalAlignment = VerticalAlignment.Center };
-        Grid.SetColumn(remove, 1);
+        if (!removable)
+        {
+            var toggle = new ToggleSwitch { IsOn = on };
+            toggle.Toggled += (_, _) => SetListEnabled(list, toggle.IsOn);
+            card.Content = toggle;
+            return card;
+        }
+        var remove = new Button { Content = "Remove" };
         remove.Click += (_, _) =>
         {
             _state.Settings.CustomListUrls.Remove(list.Url);
@@ -330,8 +477,8 @@ public sealed partial class SettingsPanel : UserControl
             ShowLists();
             _ = _shield.RebuildAsync();
         };
-        row.Children.Add(remove);
-        return row;
+        card.Content = remove;
+        return card;
     }
 
     static string Ago(DateTime utc)
@@ -362,14 +509,27 @@ public sealed partial class SettingsPanel : UserControl
         ShowLists();
     }
 
+    void OnCustomListKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != VirtualKey.Enter) return;
+        OnAddListClick(sender, e);
+        e.Handled = true;
+    }
+
+    const string AddListHint = "Any list in uBlock Origin's format, by its address.";
+
     void OnAddListClick(object sender, RoutedEventArgs e)
     {
         var url = CustomListBox.Text.Trim();
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
         {
-            RulesText.Text = "A list's address starts with https://";
+            AddListCard.Description = "A list's address starts with https://";
+            AddListCard.SetWarning(true);
+            Motion.Shake(CustomListBox);
             return;
         }
+        AddListCard.Description = AddListHint;
+        AddListCard.SetWarning(false);
         if (_state.Settings.CustomListUrls.Contains(url)) return;
         _state.Settings.CustomListUrls.Add(url);
         CustomListBox.Text = "";
@@ -381,9 +541,10 @@ public sealed partial class SettingsPanel : UserControl
     async void OnUpdateListsClick(object sender, RoutedEventArgs e)
     {
         UpdateListsButton.IsEnabled = false;
-        RulesText.Text = "Downloading…";
+        UpdateListsCard.Description = "Downloading…";
         await _shield.RefreshAsync(force: true);
         UpdateListsButton.IsEnabled = true;
+        UpdateListsCard.Description = "Updated just now. They refresh once a day on their own.";
         ShowLists();
         ShowRules();
     }
@@ -394,7 +555,7 @@ public sealed partial class SettingsPanel : UserControl
         RulesText.Text = _shield.IsBuilding
             ? "Reading lists…"
             : $"{stats.NetworkRules:N0} blocking rules and {stats.CosmeticRules:N0} hiding rules in use. " +
-              $"{stats.Unsupported:N0} rules use features this blocker doesn't have yet and are skipped.";
+              $"{stats.Unsupported:N0} use features this blocker doesn't have yet and are skipped.";
     }
 
     void ShowOffSites()
@@ -406,27 +567,20 @@ public sealed partial class SettingsPanel : UserControl
             OffSitesPanel.Children.Add(new TextBlock
             {
                 Text = "None. Turn it off for a site with the shield in the address field.",
-                FontSize = 12,
-                Foreground = Look.Palette.Brush("MutedTextBrush"),
+                Style = (Style)Resources["SectionLead"],
             });
             return;
         }
         foreach (var site in sites)
         {
-            var row = new Grid();
-            row.ColumnDefinitions.Add(new ColumnDefinition());
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.Children.Add(new TextBlock { Text = site, VerticalAlignment = VerticalAlignment.Center });
             var on = new Button { Content = "Block here again" };
-            Grid.SetColumn(on, 1);
             on.Click += (_, _) =>
             {
                 _state.Settings.BlockerOffSites.Remove(site);
                 Changed();
                 ShowOffSites();
             };
-            row.Children.Add(on);
-            OffSitesPanel.Children.Add(row);
+            OffSitesPanel.Children.Add(new SettingCard { Glyph = "", Header = site, Content = on, MinHeight = 52 });
         }
     }
 
@@ -446,10 +600,21 @@ public sealed partial class SettingsPanel : UserControl
 
     void OnCloseClick(object sender, RoutedEventArgs e) => Dismissed?.Invoke();
 
+    static bool Down(VirtualKey key) =>
+        InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(CoreVirtualKeyStates.Down);
+
     void OnKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        if (e.Key == VirtualKey.F && Down(VirtualKey.Control))
+        {
+            SearchBox.Focus(FocusState.Keyboard);
+            e.Handled = true;
+            return;
+        }
         if (e.Key != VirtualKey.Escape) return;
-        Dismissed?.Invoke();
+        // Esc empties the search first, then closes.
+        if (SearchBox.Text.Length > 0) SearchBox.Text = "";
+        else Dismissed?.Invoke();
         e.Handled = true;
     }
 }

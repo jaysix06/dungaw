@@ -51,6 +51,35 @@ public class CommandTests
         Assert.Equal(CommandTable.All.Count, CommandTable.All.Select(c => c.Id).Distinct().Count());
     }
 
+    [Theory]
+    [InlineData("Ctrl+Shift+H")]
+    [InlineData("Alt+Left")]
+    [InlineData("Ctrl+,")]
+    [InlineData("Ctrl+Alt+\\")]
+    [InlineData("F5")]
+    [InlineData("Ctrl+Alt+PageDown")]
+    [InlineData("Shift+9")]
+    public void Keys_as_pressed_read_back_the_same(string text)
+    {
+        var s = Shortcut.Parse(text)!;
+        Assert.Equal(s, Shortcut.FromVirtualKey(s.VirtualKey, s.Ctrl, s.Shift, s.Alt));
+    }
+
+    [Fact]
+    public void Keys_shortcuts_cant_use_read_as_nothing()
+    {
+        Assert.Null(Shortcut.FromVirtualKey(0x10, true, false, false)); // Shift on its own
+        Assert.Null(Shortcut.FromVirtualKey(0x5B, false, false, false)); // the Windows key
+    }
+
+    [Fact]
+    public void Every_command_sits_under_a_known_group()
+    {
+        foreach (var command in CommandTable.All)
+            Assert.Contains(CommandTable.GroupOf(command), CommandTable.Groups);
+        Assert.All(CommandTable.Groups, g => Assert.Contains(CommandTable.All, c => CommandTable.GroupOf(c) == g));
+    }
+
     [Fact]
     public void Old_sessions_move_into_a_first_space()
     {

@@ -384,17 +384,7 @@ public sealed partial class WelcomePanel : UserControl
         foreach (var (theme, name) in new[] { (Theme.System, "Same as Windows"), (Theme.Light, "Light"), (Theme.Dark, "Dark") })
         {
             var content = new StackPanel { Spacing = 10, Padding = new Thickness(10, 10, 10, 12) };
-            var mini = new Grid { Width = 172, Height = 104, CornerRadius = new CornerRadius(8) };
-            if (theme == Theme.System)
-            {
-                var light = MiniWindow(false);
-                var dark = MiniWindow(true);
-                light.Clip = new RectangleGeometry { Rect = new(0, 0, 86, 104) };
-                dark.Clip = new RectangleGeometry { Rect = new(86, 0, 86, 104) };
-                mini.Children.Add(light);
-                mini.Children.Add(dark);
-            }
-            else mini.Children.Add(MiniWindow(theme == Theme.Dark));
+            var mini = Look.MiniWindow.ForTheme(theme, 172, 104);
             content.Children.Add(mini);
             content.Children.Add(new TextBlock { Text = name, Style = S("CardTitle"), HorizontalAlignment = HorizontalAlignment.Center });
             var choice = MakeCard(content, theme, 192, double.NaN, name);
@@ -402,23 +392,6 @@ public sealed partial class WelcomePanel : UserControl
             _themes.Add(choice);
             ThemeCards.Children.Add(choice.Button);
         }
-    }
-
-    /// A window in a few strokes: its frame, a column of tabs and a page.
-    Grid MiniWindow(bool dark)
-    {
-        string mode = dark ? "Dark" : "Light";
-        var g = new Grid();
-        g.Children.Add(new Border { Style = S("MiniFrame" + mode) });
-        var tabs = new StackPanel { Spacing = 6, Margin = new Thickness(10, 16, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
-        foreach (var w in new[] { 34, 26, 30, 22 })
-            tabs.Children.Add(new Border { Style = S("MiniLine" + mode), Height = 4, Width = w, CornerRadius = new CornerRadius(2), HorizontalAlignment = HorizontalAlignment.Left });
-        g.Children.Add(tabs);
-        var lines = new StackPanel { Spacing = 6, Margin = new Thickness(12, 14, 12, 0) };
-        foreach (var w in new[] { 60, 90, 76 })
-            lines.Children.Add(new Border { Style = S("MiniLine" + mode), Height = 4, Width = w, CornerRadius = new CornerRadius(2), HorizontalAlignment = HorizontalAlignment.Left });
-        g.Children.Add(new Border { Style = S("MiniPage" + mode), Margin = new Thickness(54, 10, 8, 8), CornerRadius = new CornerRadius(5), Child = lines });
-        return g;
     }
 
     async void PickTheme(Theme theme)

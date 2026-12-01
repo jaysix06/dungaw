@@ -51,6 +51,15 @@ public sealed record Shortcut(bool Ctrl, bool Shift, bool Alt, string Key)
         return new Shortcut(ctrl, shift, alt, canonical);
     }
 
+    /// The shortcut for keys as pressed (Settings › Shortcuts records them), or null
+    /// for a key shortcuts can't use.
+    public static Shortcut? FromVirtualKey(int virtualKey, bool ctrl, bool shift, bool alt)
+    {
+        foreach (var (name, (vk, _)) in Named)
+            if (vk == virtualKey) return new Shortcut(ctrl, shift, alt, name);
+        return null;
+    }
+
     public int VirtualKey => Named[Key].VirtualKey;
     public string Code => Named[Key].Code;
 

@@ -6,37 +6,68 @@
     xmlns:local="using:Dungaw">
 
     <UserControl.Resources>
-        <!-- A picture choice (the window's ground): its picture, then its name. -->
+        <!-- A picture choice (a theme, the window's ground): its picture, then its name. -->
         <Style x:Key="PictureChoice" TargetType="GridViewItem" BasedOn="{StaticResource DefaultGridViewItemStyle}">
             <Setter Property="Margin" Value="0,0,10,10" />
         </Style>
         <Style x:Key="SectionLead" TargetType="TextBlock">
             <Setter Property="TextWrapping" Value="Wrap" />
             <Setter Property="FontSize" Value="12" />
+            <Setter Property="Margin" Value="2,0,0,6" />
             <Setter Property="Foreground" Value="{ThemeResource MutedTextBrush}" />
+        </Style>
+        <!-- A hero: the card at the top of Privacy and About. -->
+        <Style x:Key="Hero" TargetType="Grid">
+            <Setter Property="Background" Value="{ThemeResource SettingCardBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource SettingCardLineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Padding" Value="20,18,20,18" />
+            <Setter Property="ColumnSpacing" Value="18" />
+            <Setter Property="Margin" Value="0,0,0,10" />
+        </Style>
+        <Style x:Key="Section" TargetType="StackPanel">
+            <Setter Property="Spacing" Value="4" />
+            <Setter Property="Padding" Value="0,6,0,12" />
+            <Setter Property="MaxWidth" Value="760" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+        </Style>
+        <!-- Options that belong to the card above them, set in under it. -->
+        <Style x:Key="Nested" TargetType="StackPanel">
+            <Setter Property="Spacing" Value="4" />
+            <Setter Property="Margin" Value="48,0,0,0" />
         </Style>
     </UserControl.Resources>
 
-    <!-- Sections down the left, one at a time on the right, as Search has it. -->
-    <Border Style="{StaticResource PanelBorder}" MaxWidth="980" MaxHeight="760" Margin="40,40,40,40"
+    <!-- Sections down the left, one at a time on the right. -->
+    <Border Style="{StaticResource PanelBorder}" MaxWidth="1060" MaxHeight="800" Margin="40,40,40,40"
             HorizontalAlignment="Stretch" VerticalAlignment="Stretch" KeyDown="OnKeyDown">
         <Grid>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="220" />
+                <ColumnDefinition Width="240" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
-            <!-- The sections. -->
-            <Grid Background="{ThemeResource PinTileBrush}" CornerRadius="10,0,0,10" Padding="10,16,10,10" RowSpacing="10">
+            <!-- Search, the sections, the version. -->
+            <Grid Background="{ThemeResource PinTileBrush}" CornerRadius="10,0,0,10" Padding="12,18,12,14" RowSpacing="12">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <TextBlock Text="Settings" FontSize="20" FontWeight="SemiBold" Margin="10,0,0,0" />
-                <ListView x:Name="SectionList" Grid.Row="1" SelectionMode="Single" SelectionChanged="OnSectionChanged">
+                <TextBlock Text="Settings" FontSize="20" FontWeight="SemiBold" Margin="8,0,0,0" />
+                <AutoSuggestBox x:Name="SearchBox" Grid.Row="1" PlaceholderText="Find a setting (Ctrl+F)"
+                                TextChanged="OnSearchTextChanged" SuggestionChosen="OnSearchChosen"
+                                QuerySubmitted="OnSearchSubmitted" UpdateTextOnSelect="False">
+                    <AutoSuggestBox.QueryIcon>
+                        <SymbolIcon Symbol="Find" />
+                    </AutoSuggestBox.QueryIcon>
+                </AutoSuggestBox>
+                <ListView x:Name="SectionList" Grid.Row="2" SelectionMode="Single" SelectionChanged="OnSectionChanged">
                     <ListView.ItemContainerStyle>
                         <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
-                            <Setter Property="MinHeight" Value="38" />
+                            <Setter Property="MinHeight" Value="36" />
                             <Setter Property="Padding" Value="10,0" />
                             <Setter Property="Margin" Value="0,1" />
                         </Style>
@@ -49,14 +80,32 @@
                     </ListViewItem>
                     <ListViewItem Tag="Appearance">
                         <StackPanel Orientation="Horizontal" Spacing="12">
-                            <FontIcon Glyph="&#xE771;" FontSize="15" />
+                            <FontIcon Glyph="&#xE790;" FontSize="15" />
                             <TextBlock Text="Appearance" VerticalAlignment="Center" />
                         </StackPanel>
                     </ListViewItem>
-                    <ListViewItem Tag="Window">
+                    <ListViewItem Tag="Tabs">
                         <StackPanel Orientation="Horizontal" Spacing="12">
-                            <FontIcon Glyph="&#xE790;" FontSize="15" />
-                            <TextBlock Text="Window and glass" VerticalAlignment="Center" />
+                            <FontIcon Glyph="&#xE8A0;" FontSize="15" />
+                            <TextBlock Text="Tabs and sidebar" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ListViewItem>
+                    <ListViewItem Tag="Address">
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <FontIcon Glyph="&#xE71B;" FontSize="15" />
+                            <TextBlock Text="Address bar" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ListViewItem>
+                    <ListViewItem Tag="Page">
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <FontIcon Glyph="&#xE7C3;" FontSize="15" />
+                            <TextBlock Text="Page" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ListViewItem>
+                    <ListViewItem Tag="Bookmarks">
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <FontIcon Glyph="&#xE728;" FontSize="15" />
+                            <TextBlock Text="Bookmarks bar" VerticalAlignment="Center" />
                         </StackPanel>
                     </ListViewItem>
                     <ListViewItem Tag="Wall">
@@ -65,16 +114,16 @@
                             <TextBlock Text="Blank tab" VerticalAlignment="Center" />
                         </StackPanel>
                     </ListViewItem>
-                    <ListViewItem Tag="Shortcuts">
-                        <StackPanel Orientation="Horizontal" Spacing="12">
-                            <FontIcon Glyph="&#xE765;" FontSize="15" />
-                            <TextBlock Text="Shortcuts" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </ListViewItem>
                     <ListViewItem Tag="Privacy">
                         <StackPanel Orientation="Horizontal" Spacing="12">
                             <FontIcon Glyph="&#xEA18;" FontSize="15" />
                             <TextBlock Text="Privacy and blocking" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ListViewItem>
+                    <ListViewItem Tag="Shortcuts">
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <FontIcon Glyph="&#xE765;" FontSize="15" />
+                            <TextBlock Text="Shortcuts" VerticalAlignment="Center" />
                         </StackPanel>
                     </ListViewItem>
                     <ListViewItem Tag="About">
@@ -84,6 +133,8 @@
                         </StackPanel>
                     </ListViewItem>
                 </ListView>
+                <TextBlock x:Name="VersionText" Grid.Row="3" FontSize="11" Margin="10,0,0,0"
+                           Foreground="{ThemeResource MutedTextBrush}" />
             </Grid>
 
             <!-- The section chosen. -->
@@ -92,152 +143,216 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
-                <Grid Padding="28,16,12,4">
-                    <TextBlock x:Name="SectionTitle" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <Grid Padding="32,20,14,10">
+                    <StackPanel x:Name="SectionHead" Spacing="2" Margin="0,0,44,0">
+                        <TextBlock x:Name="SectionTitle" FontSize="24" FontWeight="SemiBold" />
+                        <TextBlock x:Name="SectionSubtitle" FontSize="13" TextWrapping="Wrap"
+                                   Foreground="{ThemeResource MutedTextBrush}" />
+                    </StackPanel>
                     <Button Style="{StaticResource QuietButton}" Content="&#xE711;" HorizontalAlignment="Right"
-                            Click="OnCloseClick" ToolTipService.ToolTip="Close (Esc)" />
+                            VerticalAlignment="Top" Click="OnCloseClick" ToolTipService.ToolTip="Close (Esc)" />
                 </Grid>
-                <ScrollViewer x:Name="SectionScroller" Grid.Row="1" Padding="28,0,28,24">
+                <ScrollViewer x:Name="SectionScroller" Grid.Row="1" Padding="32,4,32,28">
                     <Grid>
 
                     <!-- General -->
-                    <StackPanel x:Name="GeneralSection" Spacing="6" Padding="0,8,0,10">
-                        <ComboBox x:Name="EngineBox" Header="Search with" MinWidth="260"
-                                  DisplayMemberPath="Name" SelectionChanged="OnEngineChanged" />
-                        <ComboBox x:Name="SleepBox" Header="Let tabs I haven't looked at sleep after" MinWidth="260"
-                                  Margin="0,12,0,0" SelectionChanged="OnSleepChanged">
-                            <x:String>Never</x:String>
-                            <x:String>15 minutes</x:String>
-                            <x:String>30 minutes</x:String>
-                            <x:String>1 hour</x:String>
-                            <x:String>2 hours</x:String>
-                        </ComboBox>
-                        <TextBlock Style="{StaticResource SectionLead}" MaxWidth="560" HorizontalAlignment="Left"
-                                   Text="A sleeping tab lets go of its page to save memory and loads it again when you choose it. Tabs playing sound, downloading, or on sites you keep awake (site card) never sleep." />
+                    <StackPanel x:Name="GeneralSection" Style="{StaticResource Section}">
+                        <local:SettingCard Glyph="&#xE721;" Header="Search engine" Keywords="google bing duckduckgo address"
+                                           Description="What the address field searches with when you type words instead of an address.">
+                            <ComboBox x:Name="EngineBox" MinWidth="190" DisplayMemberPath="Name" SelectionChanged="OnEngineChanged" />
+                        </local:SettingCard>
+                        <local:SettingCard Glyph="&#xE708;" Header="Sleeping tabs" Keywords="memory sleep performance"
+                                           Description="Tabs you haven't looked at let go of their page to save memory, and load again when you choose them. Tabs playing sound, downloading, or on sites you keep awake never sleep.">
+                            <ComboBox x:Name="SleepBox" MinWidth="150" SelectionChanged="OnSleepChanged">
+                                <x:String>Never</x:String>
+                                <x:String>After 15 minutes</x:String>
+                                <x:String>After 30 minutes</x:String>
+                                <x:String>After 1 hour</x:String>
+                                <x:String>After 2 hours</x:String>
+                            </ComboBox>
+                        </local:SettingCard>
                     </StackPanel>
 
                     <!-- Appearance -->
-                    <StackPanel x:Name="AppearanceSection" Spacing="4" Padding="0,8,0,10" Visibility="Collapsed">
-                        <RadioButtons x:Name="ThemeChoice" Header="Light and dark" MaxColumns="3"
-                                      SelectionChanged="OnThemeChanged">
-                            <x:String>Same as Windows</x:String>
-                            <x:String>Light</x:String>
-                            <x:String>Dark</x:String>
-                        </RadioButtons>
-                        <TextBlock Text="Tabs" Style="{StaticResource SectionHeader}" />
-                        <ToggleSwitch x:Name="TabsOnTopToggle" Header="Tabs across the top (Ctrl+Shift+S)"
-                                      Toggled="OnTabsOnTopToggled" />
-                        <ToggleSwitch x:Name="RoomyTabsToggle" Header="Roomier tabs: taller rows and larger titles"
-                                      Toggled="OnLookToggled" />
-                        <ToggleSwitch x:Name="CompactTabBarToggle" Header="Shorter tab bar, with tabs across the top"
-                                      Toggled="OnLookToggled" />
-                        <ToggleSwitch x:Name="NavButtonsToggle" Header="Back, forward and reload buttons"
-                                      Toggled="OnLookToggled" />
-                        <ToggleSwitch x:Name="SidebarAtEdgeToggle" Header="With the sidebar folded away (Ctrl+S), show it when the pointer reaches the window's left edge"
-                                      Toggled="OnLookToggled" />
-                        <ToggleSwitch x:Name="FoldToIconsToggle" Header="Ctrl+S makes the sidebar a strip of icons instead of folding it away"
-                                      Toggled="OnLookToggled" />
-                        <ToggleSwitch x:Name="NowPlayingToggleSwitch" Header="What's playing in other tabs, at the foot of the sidebar, to pause it or go to it"
-                                      Toggled="OnLookToggled" />
-                        <ToggleSwitch x:Name="LettersToggle" Header="Tabs show the site's first letter instead of its icon"
-                                      Toggled="OnLookToggled" />
-                        <ToggleSwitch x:Name="AddressAbovePageToggle" Header="The address above the page, in the middle of the title bar"
-                                      Toggled="OnLookToggled" />
-                        <ToggleSwitch x:Name="MinimalAddressToggle" Header="Only the site in the address (github.com), the whole address when it's clicked"
-                                      Toggled="OnLookToggled" />
-                        <Slider x:Name="AddressWidthSlider" Header="Address width, above the page or with tabs across the top"
-                                Maximum="800" Minimum="200" StepFrequency="20" Width="340" HorizontalAlignment="Left"
-                                ValueChanged="OnAddressWidthChanged" />
-                        <TextBlock Text="The page" Style="{StaticResource SectionHeader}" />
-                        <ToggleSwitch x:Name="PageCardToggle" Header="The page as a card, with a little room and round corners"
-                                      Toggled="OnLookToggled" />
-                        <ToggleSwitch x:Name="LoadingLineToggle" Header="Loading line along the page's top"
-                                      Toggled="OnLookToggled" />
-                        <ToggleSwitch x:Name="DarkenPagesToggle" Header="Darken pages that stay light, while Dungaw is dark"
-                                      Toggled="OnLookToggled" />
-                        <ToggleSwitch x:Name="FadeScrollbarsToggle" Header="Thin scroll bars that fade when scrolling stops"
-                                      Toggled="OnLookToggled" />
-                        <ToggleSwitch x:Name="LinkPreviewToggle" Header="A link's address in the corner while pointing at it"
-                                      Toggled="OnLookToggled" />
-                        <TextBlock Style="{StaticResource SectionLead}" MaxWidth="560" HorizontalAlignment="Left"
-                                   Text="Darkening, the scroll bars and link addresses are the page engine's own, which it reads as it starts: they change the next time you open Dungaw." />
+                    <StackPanel x:Name="AppearanceSection" Style="{StaticResource Section}" Visibility="Collapsed">
+                        <TextBlock Text="Light and dark" Style="{StaticResource SettingGroupHeader}" Margin="2,2,0,10" />
+                        <GridView x:Name="ThemeChoice" SelectionMode="Single" SelectionChanged="OnThemeChanged"
+                                  ScrollViewer.VerticalScrollMode="Disabled" ItemContainerStyle="{StaticResource PictureChoice}" />
 
-                        <TextBlock Text="Bookmarks bar" Style="{StaticResource SectionHeader}" />
-                        <ToggleSwitch x:Name="BookmarksBarToggle" Header="Show the bookmarks bar above the page"
-                                      Toggled="OnLookToggled" />
-                        <ToggleSwitch x:Name="BookmarksIconsToggle" Header="Icons only, the name on hover"
-                                      Toggled="OnLookToggled" />
-                        <ToggleSwitch x:Name="BookmarksNewTabToggle" Header="Only on new tabs"
-                                      Toggled="OnLookToggled" />
-                    </StackPanel>
-
-                    <!-- Window and glass -->
-                    <StackPanel x:Name="WindowSection" Spacing="4" Padding="0,8,0,10" Visibility="Collapsed">
-                        <TextBlock Style="{StaticResource SectionLead}" MaxWidth="600" HorizontalAlignment="Left"
+                        <TextBlock Text="Window" Style="{StaticResource SettingGroupHeader}" Margin="2,12,0,4" />
+                        <TextBlock Style="{StaticResource SectionLead}"
                                    Text="What the tabs and the frame sit on. Frosted and clear are glass: what is behind the window shows through, in the space's colour. The page itself stays as it is." />
                         <GridView x:Name="GroundChoice" SelectionMode="Single" SelectionChanged="OnGroundChanged"
-                                  Margin="0,12,0,0" ScrollViewer.VerticalScrollMode="Disabled"
+                                  Margin="0,6,0,0" ScrollViewer.VerticalScrollMode="Disabled"
                                   ItemContainerStyle="{StaticResource PictureChoice}">
                             <GridViewItem Tag="solid">
                                 <StackPanel Spacing="6" Padding="4">
-                                    <Image Source="ms-appx:///Assets/Look/ground-solid.png" Width="160" Height="100" />
+                                    <Image Source="ms-appx:///Assets/Look/ground-solid.png" Width="150" Height="94" />
                                     <TextBlock Text="Solid" HorizontalAlignment="Center" FontSize="13" />
                                 </StackPanel>
                             </GridViewItem>
                             <GridViewItem Tag="mica">
                                 <StackPanel Spacing="6" Padding="4">
-                                    <Image Source="ms-appx:///Assets/Look/ground-mica.png" Width="160" Height="100" />
+                                    <Image Source="ms-appx:///Assets/Look/ground-mica.png" Width="150" Height="94" />
                                     <TextBlock Text="Mica" HorizontalAlignment="Center" FontSize="13" />
                                 </StackPanel>
                             </GridViewItem>
                             <GridViewItem Tag="frosted">
                                 <StackPanel Spacing="6" Padding="4">
-                                    <Image Source="ms-appx:///Assets/Look/ground-frosted.png" Width="160" Height="100" />
+                                    <Image Source="ms-appx:///Assets/Look/ground-frosted.png" Width="150" Height="94" />
                                     <TextBlock Text="Frosted glass" HorizontalAlignment="Center" FontSize="13" />
                                 </StackPanel>
                             </GridViewItem>
                             <GridViewItem Tag="clear">
                                 <StackPanel Spacing="6" Padding="4">
-                                    <Image Source="ms-appx:///Assets/Look/ground-clear.png" Width="160" Height="100" />
+                                    <Image Source="ms-appx:///Assets/Look/ground-clear.png" Width="150" Height="94" />
                                     <TextBlock Text="Clear glass" HorizontalAlignment="Center" FontSize="13" />
                                 </StackPanel>
                             </GridViewItem>
                         </GridView>
-                        <TextBlock x:Name="GroundText" Style="{StaticResource SectionLead}" MaxWidth="600"
-                                   HorizontalAlignment="Left" />
-                        <StackPanel x:Name="GlassOptions" Spacing="2" Margin="0,10,0,0">
-                            <Slider x:Name="GlassClearSlider" Header="Transparency: from the space's colour to clear"
-                                    Minimum="0" Maximum="1" StepFrequency="0.05" Width="340" HorizontalAlignment="Left"
-                                    IsThumbToolTipEnabled="False" ValueChanged="OnGlassSliderChanged" />
-                            <Slider x:Name="GlassGrainSlider" Header="Grain"
-                                    Minimum="0" Maximum="1" StepFrequency="0.05" Width="340" HorizontalAlignment="Left"
-                                    IsThumbToolTipEnabled="False" ValueChanged="OnGlassSliderChanged" />
+                        <TextBlock x:Name="GroundText" Style="{StaticResource SectionLead}" />
+                        <StackPanel x:Name="GlassOptions" Spacing="4" Margin="0,4,0,0">
+                            <local:SettingCard Glyph="&#xE706;" Header="Transparency" Keywords="glass clear"
+                                               Description="From the space's colour to clear.">
+                                <Slider x:Name="GlassClearSlider" Minimum="0" Maximum="1" StepFrequency="0.05" Width="220"
+                                        IsThumbToolTipEnabled="False" ValueChanged="OnGlassSliderChanged" />
+                            </local:SettingCard>
+                            <local:SettingCard Glyph="&#xE81E;" Header="Grain" Keywords="glass noise texture"
+                                               Description="A fine texture over the glass.">
+                                <Slider x:Name="GlassGrainSlider" Minimum="0" Maximum="1" StepFrequency="0.05" Width="220"
+                                        IsThumbToolTipEnabled="False" ValueChanged="OnGlassSliderChanged" />
+                            </local:SettingCard>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- Tabs and sidebar -->
+                    <StackPanel x:Name="TabsSection" Style="{StaticResource Section}" Visibility="Collapsed">
+                        <local:SettingCard Glyph="&#xE8A0;" Header="Tabs across the top" Keywords="layout horizontal vertical"
+                                           Description="Instead of down the side. Ctrl+Shift+S switches between the two.">
+                            <ToggleSwitch x:Name="TabsOnTopToggle" Toggled="OnTabsOnTopToggled" />
+                        </local:SettingCard>
+                        <local:SettingCard Glyph="&#xE740;" Header="Roomier tabs" Keywords="size bigger larger"
+                                           Description="Taller rows and larger titles.">
+                            <ToggleSwitch x:Name="RoomyTabsToggle" Toggled="OnLookToggled" />
+                        </local:SettingCard>
+                        <local:SettingCard Glyph="&#xE73F;" Header="Shorter tab bar" Keywords="compact slim"
+                                           Description="A slimmer bar when tabs run across the top.">
+                            <ToggleSwitch x:Name="CompactTabBarToggle" Toggled="OnLookToggled" />
+                        </local:SettingCard>
+                        <local:SettingCard Glyph="&#xE8D2;" Header="First letters instead of icons" Keywords="favicon letter"
+                                           Description="Tabs show the site's first letter rather than its icon.">
+                            <ToggleSwitch x:Name="LettersToggle" Toggled="OnLookToggled" />
+                        </local:SettingCard>
+
+                        <TextBlock Text="Sidebar" Style="{StaticResource SettingGroupHeader}" />
+                        <local:SettingCard Glyph="&#xE89F;" Header="Show the sidebar at the window's edge" Keywords="fold hidden hover"
+                                           Description="With the sidebar folded away (Ctrl+S), it comes back when the pointer reaches the left edge.">
+                            <ToggleSwitch x:Name="SidebarAtEdgeToggle" Toggled="OnLookToggled" />
+                        </local:SettingCard>
+                        <local:SettingCard Glyph="&#xE71D;" Header="Fold to a strip of icons" Keywords="collapse compact ctrl+s"
+                                           Description="Ctrl+S shrinks the sidebar to icons instead of folding it away.">
+                            <ToggleSwitch x:Name="FoldToIconsToggle" Toggled="OnLookToggled" />
+                        </local:SettingCard>
+                        <local:SettingCard Glyph="&#xE768;" Header="Now playing" Keywords="music video audio media"
+                                           Description="What's playing in other tabs, at the foot of the sidebar, to pause it or go to it.">
+                            <ToggleSwitch x:Name="NowPlayingToggleSwitch" Toggled="OnLookToggled" />
+                        </local:SettingCard>
+                    </StackPanel>
+
+                    <!-- Address bar -->
+                    <StackPanel x:Name="AddressSection" Style="{StaticResource Section}" Visibility="Collapsed">
+                        <local:SettingCard Glyph="&#xE72C;" Header="Back, forward and reload buttons" Keywords="navigation"
+                                           Description="Beside the address. The keys work either way.">
+                            <ToggleSwitch x:Name="NavButtonsToggle" Toggled="OnLookToggled" />
+                        </local:SettingCard>
+                        <local:SettingCard Glyph="&#xE8A1;" Header="Address above the page" Keywords="title bar url"
+                                           Description="In the middle of the title bar rather than in the sidebar.">
+                            <ToggleSwitch x:Name="AddressAbovePageToggle" Toggled="OnLookToggled" />
+                        </local:SettingCard>
+                        <local:SettingCard Glyph="&#xE774;" Header="Only the site's name" Keywords="url domain minimal"
+                                           Description="Shows github.com, and the whole address when you click it.">
+                            <ToggleSwitch x:Name="MinimalAddressToggle" Toggled="OnLookToggled" />
+                        </local:SettingCard>
+                        <local:SettingCard Glyph="&#xE8A9;" Header="Address width" Keywords="size url"
+                                           Description="Above the page, or with tabs across the top.">
+                            <Slider x:Name="AddressWidthSlider" Maximum="800" Minimum="200" StepFrequency="20" Width="220"
+                                    ValueChanged="OnAddressWidthChanged" />
+                        </local:SettingCard>
+                    </StackPanel>
+
+                    <!-- Page -->
+                    <StackPanel x:Name="PageSection" Style="{StaticResource Section}" Visibility="Collapsed">
+                        <local:SettingCard Glyph="&#xE7C3;" Header="Page as a card" Keywords="rounded corners margin"
+                                           Description="A little room around the page, with round corners.">
+                            <ToggleSwitch x:Name="PageCardToggle" Toggled="OnLookToggled" />
+                        </local:SettingCard>
+                        <local:SettingCard Glyph="&#xE916;" Header="Loading line" Keywords="progress"
+                                           Description="A thin line along the page's top while it loads.">
+                            <ToggleSwitch x:Name="LoadingLineToggle" Toggled="OnLookToggled" />
+                        </local:SettingCard>
+
+                        <TextBlock Text="From the page engine" Style="{StaticResource SettingGroupHeader}" Margin="2,22,0,2" />
+                        <TextBlock Style="{StaticResource SectionLead}"
+                                   Text="The engine reads these as it starts: they change the next time you open Dungaw." />
+                        <local:SettingCard Glyph="&#xE708;" Header="Darken light pages" Keywords="dark mode night"
+                                           Description="While Dungaw is dark, pages that stay light are darkened too.">
+                            <ToggleSwitch x:Name="DarkenPagesToggle" Toggled="OnLookToggled" />
+                        </local:SettingCard>
+                        <local:SettingCard Glyph="&#xE8CB;" Header="Thin, fading scroll bars" Keywords="scrollbar overlay"
+                                           Description="Scroll bars that fade once scrolling stops.">
+                            <ToggleSwitch x:Name="FadeScrollbarsToggle" Toggled="OnLookToggled" />
+                        </local:SettingCard>
+                        <local:SettingCard Glyph="&#xE71B;" Header="Link address on hover" Keywords="status url preview"
+                                           Description="A link's address in the corner while you point at it.">
+                            <ToggleSwitch x:Name="LinkPreviewToggle" Toggled="OnLookToggled" />
+                        </local:SettingCard>
+                    </StackPanel>
+
+                    <!-- Bookmarks bar -->
+                    <StackPanel x:Name="BookmarksSection" Style="{StaticResource Section}" Visibility="Collapsed">
+                        <local:SettingCard Glyph="&#xE728;" Header="Show the bookmarks bar" Keywords="favorites"
+                                           Description="Your bookmarks in a row above the page.">
+                            <ToggleSwitch x:Name="BookmarksBarToggle" Toggled="OnLookToggled" />
+                        </local:SettingCard>
+                        <StackPanel x:Name="BookmarksOptions" Style="{StaticResource Nested}">
+                            <local:SettingCard Header="Icons only" Keywords="bookmarks compact"
+                                               Description="The name shows when you point at one.">
+                                <ToggleSwitch x:Name="BookmarksIconsToggle" Toggled="OnLookToggled" />
+                            </local:SettingCard>
+                            <local:SettingCard Header="Only on new tabs" Keywords="bookmarks"
+                                               Description="Out of the way while you read.">
+                                <ToggleSwitch x:Name="BookmarksNewTabToggle" Toggled="OnLookToggled" />
+                            </local:SettingCard>
                         </StackPanel>
                     </StackPanel>
 
                     <!-- Blank tab -->
-                    <StackPanel x:Name="WallSection" Spacing="4" Padding="0,8,0,10" Visibility="Collapsed">
-                        <ComboBox x:Name="WallSourceBox" Header="Behind a blank tab" MinWidth="260"
-                                  DisplayMemberPath="Name" SelectionChanged="OnWallSourceChanged" />
-                        <TextBlock x:Name="WallCreditText" FontSize="11" Foreground="{ThemeResource MutedTextBrush}"
-                                   Visibility="Collapsed" Margin="0,2,0,0" />
-                        <StackPanel x:Name="WallSwatches" Orientation="Horizontal" Spacing="6" Margin="0,6,0,0"
-                                    Visibility="Collapsed" />
-                        <StackPanel x:Name="WallPictureRow" Orientation="Horizontal" Spacing="8" Margin="0,6,0,0"
-                                    Visibility="Collapsed">
-                            <Button Content="Choose a picture…" Click="OnWallPictureClick" />
-                            <TextBlock x:Name="WallPictureText" VerticalAlignment="Center" FontSize="12"
-                                       TextTrimming="CharacterEllipsis" MaxWidth="300"
-                                       Foreground="{ThemeResource MutedTextBrush}" />
+                    <StackPanel x:Name="WallSection" Style="{StaticResource Section}" Visibility="Collapsed">
+                        <local:SettingCard Glyph="&#xE91B;" Header="Behind a blank tab" Keywords="wallpaper background new tab photo"
+                                           Description="A photo, a colour, a gradient or a picture of your own.">
+                            <ComboBox x:Name="WallSourceBox" MinWidth="200" DisplayMemberPath="Name" SelectionChanged="OnWallSourceChanged" />
+                        </local:SettingCard>
+                        <StackPanel x:Name="WallSourceExtras" Style="{StaticResource Nested}" Spacing="6">
+                            <TextBlock x:Name="WallCreditText" FontSize="11" Foreground="{ThemeResource MutedTextBrush}"
+                                       Visibility="Collapsed" Margin="2,2,0,0" />
+                            <StackPanel x:Name="WallSwatches" Orientation="Horizontal" Spacing="8" Margin="0,4,0,4"
+                                        Visibility="Collapsed" />
+                            <StackPanel x:Name="WallPictureRow" Orientation="Horizontal" Spacing="10" Margin="0,4,0,4"
+                                        Visibility="Collapsed">
+                                <Button Content="Choose a picture…" Click="OnWallPictureClick" />
+                                <TextBlock x:Name="WallPictureText" VerticalAlignment="Center" FontSize="12"
+                                           TextTrimming="CharacterEllipsis" MaxWidth="300"
+                                           Foreground="{ThemeResource MutedTextBrush}" />
+                            </StackPanel>
                         </StackPanel>
                         <StackPanel x:Name="WallStylePanel" Spacing="4">
-                            <TextBlock Text="Style" Style="{StaticResource SectionHeader}" />
+                            <TextBlock Text="Style" Style="{StaticResource SettingGroupHeader}" />
                             <GridView x:Name="WallEffects" SelectionMode="Single" SelectionChanged="OnWallEffectChanged"
                                       ScrollViewer.VerticalScrollMode="Disabled">
                                 <GridView.ItemTemplate>
                                     <DataTemplate x:DataType="local:WallChoice">
                                         <StackPanel Spacing="4" Padding="2">
-                                            <Border CornerRadius="6" Width="150" Height="94" Background="{ThemeResource PinTileBrush}">
+                                            <Border CornerRadius="6" Width="140" Height="88" Background="{ThemeResource PinTileBrush}">
                                                 <Image Source="{x:Bind Preview, Mode=OneWay}" Stretch="UniformToFill" />
                                             </Border>
                                             <TextBlock Text="{x:Bind Name}" FontSize="12" HorizontalAlignment="Center" />
@@ -245,55 +360,72 @@
                                     </DataTemplate>
                                 </GridView.ItemTemplate>
                             </GridView>
-                            <Slider x:Name="WallSizeSlider" Header="Dot size" Minimum="1" Maximum="24" StepFrequency="1"
-                                    ValueChanged="OnWallSizeChanged" HorizontalAlignment="Left" Width="360" />
-                            <Slider x:Name="WallContrastSlider" Header="Contrast" Minimum="0.5" Maximum="2" StepFrequency="0.05"
-                                    ValueChanged="OnWallContrastChanged" Width="360" HorizontalAlignment="Left" />
-                            <ToggleSwitch x:Name="WallColoredToggle" Header="Characters and halftone in the picture's colours"
-                                          Toggled="OnWallColoredToggled" />
-                            <ComboBox x:Name="WallRampBox" Header="Characters drawn with" MinWidth="200"
-                                      SelectionChanged="OnWallRampChanged">
-                                <x:String>.:-=+*#%@</x:String>
-                                <x:String>.:oO@</x:String>
-                                <x:String>Shade blocks</x:String>
-                            </ComboBox>
+                            <local:SettingCard x:Name="WallSizeCard" Glyph="&#xE8A9;" Header="Dot size" Keywords="blank tab character line">
+                                <Slider x:Name="WallSizeSlider" Minimum="1" Maximum="24" StepFrequency="1" Width="220"
+                                        ValueChanged="OnWallSizeChanged" />
+                            </local:SettingCard>
+                            <local:SettingCard Glyph="&#xE706;" Header="Contrast" Keywords="blank tab">
+                                <Slider x:Name="WallContrastSlider" Minimum="0.5" Maximum="2" StepFrequency="0.05" Width="220"
+                                        ValueChanged="OnWallContrastChanged" />
+                            </local:SettingCard>
+                            <local:SettingCard x:Name="WallColoredCard" Glyph="&#xE790;" Header="In the picture's colours"
+                                               Keywords="blank tab colour color" Description="Characters and halftone take the picture's colours.">
+                                <ToggleSwitch x:Name="WallColoredToggle" Toggled="OnWallColoredToggled" />
+                            </local:SettingCard>
+                            <local:SettingCard x:Name="WallRampCard" Glyph="&#xE8D2;" Header="Characters drawn with" Keywords="blank tab ascii">
+                                <ComboBox x:Name="WallRampBox" MinWidth="170" SelectionChanged="OnWallRampChanged">
+                                    <x:String>.:-=+*#%@</x:String>
+                                    <x:String>.:oO@</x:String>
+                                    <x:String>Shade blocks</x:String>
+                                </ComboBox>
+                            </local:SettingCard>
                         </StackPanel>
-                    </StackPanel>
-
-                    <!-- Shortcuts -->
-                    <StackPanel x:Name="ShortcutsSection" Spacing="4" Padding="0,8,0,10" Visibility="Collapsed">
-                        <TextBlock Style="{StaticResource SectionLead}"
-                                   Text="Type keys like Ctrl+Shift+H; separate two with a comma. Leave a box empty to turn a command's keys off; Reset brings back the original." />
-                        <TextBlock x:Name="ShortcutConflicts" TextWrapping="Wrap" FontSize="12" Foreground="OrangeRed"
-                                   Visibility="Collapsed" />
-                        <StackPanel x:Name="ShortcutRows" Spacing="2" Margin="0,8,0,0" />
                     </StackPanel>
 
                     <!-- Privacy and blocking -->
-                    <StackPanel x:Name="PrivacySection" Spacing="4" Padding="0,8,0,10" Visibility="Collapsed">
-                        <ToggleSwitch x:Name="BlockerToggle" Header="Block ads and trackers" Toggled="OnBlockerToggled" />
-                        <TextBlock Style="{StaticResource SectionLead}"
-                                   Text="Uses the same filter lists as uBlock Origin. They are downloaded from their authors and refreshed once a day; that download is the only thing the blocker sends anywhere." />
-                        <StackPanel x:Name="ListsPanel" Spacing="0" Margin="0,8,0,0" />
-                        <Grid ColumnSpacing="8" Margin="0,6,0,0" MaxWidth="560" HorizontalAlignment="Left">
+                    <StackPanel x:Name="PrivacySection" Style="{StaticResource Section}" Visibility="Collapsed">
+                        <Grid Style="{StaticResource Hero}">
                             <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBox x:Name="CustomListBox" PlaceholderText="Add a list by its address (https://…)" MinWidth="380" />
-                            <Button Grid.Column="1" Content="Add" Click="OnAddListClick" />
+                            <Grid x:Name="ShieldBadge" Width="54" Height="54" VerticalAlignment="Center">
+                                <Ellipse x:Name="ShieldDisc" Fill="{ThemeResource ShieldSoftBrush}" />
+                                <FontIcon x:Name="ShieldIcon" Glyph="&#xEA18;" FontSize="24" Foreground="{ThemeResource ShieldBrush}" />
+                            </Grid>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+                                <TextBlock x:Name="BlockerTitle" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                <TextBlock x:Name="RulesText" FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource MutedTextBrush}" />
+                            </StackPanel>
+                            <ToggleSwitch x:Name="BlockerToggle" Grid.Column="2" VerticalAlignment="Center" OnContent="" OffContent=""
+                                          MinWidth="0" Margin="0,0,-12,0" Toggled="OnBlockerToggled"
+                                          AutomationProperties.Name="Block ads and trackers" />
                         </Grid>
-                        <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,8,0,0">
-                            <Button x:Name="UpdateListsButton" Content="Update lists now" Click="OnUpdateListsClick" />
-                            <TextBlock x:Name="RulesText" VerticalAlignment="Center" FontSize="12"
-                                       Foreground="{ThemeResource MutedTextBrush}" TextWrapping="Wrap" MaxWidth="400" />
-                        </StackPanel>
-                        <TextBlock Text="Sites where it's off" Style="{StaticResource SectionHeader}" />
-                        <StackPanel x:Name="OffSitesPanel" Spacing="2" />
+                        <TextBlock Style="{StaticResource SectionLead}"
+                                   Text="Uses the same filter lists as uBlock Origin. They are downloaded from their authors and refreshed once a day; that download is the only thing the blocker sends anywhere." />
 
-                        <TextBlock Text="History and data" Style="{StaticResource SectionHeader}" />
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <Button Content="Clear history…">
+                        <TextBlock Text="Filter lists" Style="{StaticResource SettingGroupHeader}" />
+                        <StackPanel x:Name="ListsPanel" Spacing="4" />
+                        <local:SettingCard x:Name="AddListCard" Glyph="&#xE710;" Header="Add a list" Keywords="filter custom url"
+                                           Description="Any list in uBlock Origin's format, by its address.">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBox x:Name="CustomListBox" PlaceholderText="https://…" Width="230" KeyDown="OnCustomListKeyDown" />
+                                <Button Content="Add" Click="OnAddListClick" />
+                            </StackPanel>
+                        </local:SettingCard>
+                        <local:SettingCard x:Name="UpdateListsCard" Glyph="&#xE895;" Header="Update lists now" Keywords="filter refresh download"
+                                           Description="They refresh once a day on their own.">
+                            <Button x:Name="UpdateListsButton" Content="Update" Click="OnUpdateListsClick" />
+                        </local:SettingCard>
+
+                        <TextBlock Text="Sites where it's off" Style="{StaticResource SettingGroupHeader}" />
+                        <StackPanel x:Name="OffSitesPanel" Spacing="4" />
+
+                        <TextBlock Text="History and data" Style="{StaticResource SettingGroupHeader}" />
+                        <local:SettingCard Glyph="&#xE81C;" Header="Clear history" Keywords="delete pages visited"
+                                           Description="Remove every page from history.">
+                            <Button Content="Clear…">
                                 <Button.Flyout>
                                     <Flyout x:Name="ClearHistoryFlyout">
                                         <StackPanel Width="240" Spacing="10">
@@ -304,7 +436,10 @@
                                     </Flyout>
                                 </Button.Flyout>
                             </Button>
-                            <Button Content="Clear cookies and site data…">
+                        </local:SettingCard>
+                        <local:SettingCard Glyph="&#xE74D;" Header="Clear cookies and site data" Keywords="cache storage sign out delete"
+                                           Description="Signs you out of every site and removes what they keep on this computer. Saved passwords stay.">
+                            <Button Content="Clear…">
                                 <Button.Flyout>
                                     <Flyout x:Name="ClearDataFlyout">
                                         <StackPanel Width="260" Spacing="10">
@@ -315,22 +450,64 @@
                                     </Flyout>
                                 </Button.Flyout>
                             </Button>
-                        </StackPanel>
+                        </local:SettingCard>
+                    </StackPanel>
+
+                    <!-- Shortcuts -->
+                    <StackPanel x:Name="ShortcutsSection" Style="{StaticResource Section}" Visibility="Collapsed">
+                        <Grid ColumnSpacing="12" Margin="0,0,0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Style="{StaticResource SectionLead}" VerticalAlignment="Center" Margin="2,0,0,0"
+                                       Text="Click + and press the keys. Click a key to change it; Delete removes it." />
+                            <TextBox x:Name="ShortcutFilter" Grid.Column="1" Width="220" PlaceholderText="Filter commands"
+                                     TextChanged="OnShortcutFilterChanged" />
+                        </Grid>
+                        <TextBlock x:Name="ShortcutConflicts" TextWrapping="Wrap" FontSize="12" Margin="2,4,0,0"
+                                   Foreground="{ThemeResource WarningTextBrush}" Visibility="Collapsed" />
+                        <StackPanel x:Name="ShortcutRows" Spacing="4" />
+                        <TextBlock x:Name="ShortcutNone" Style="{StaticResource SectionLead}" Margin="2,12,0,0"
+                                   Text="No command matches." Visibility="Collapsed" />
                     </StackPanel>
 
                     <!-- About and updates -->
-                    <StackPanel x:Name="AboutSection" Spacing="4" Padding="0,8,0,10" Visibility="Collapsed">
-                        <TextBlock x:Name="UpdateText" TextWrapping="Wrap" FontSize="13" />
-                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
-                            <Button x:Name="CheckUpdatesButton" Content="Check now" Click="OnCheckUpdatesClick" />
-                            <Button x:Name="RestartUpdateButton" Content="Restart to update" Visibility="Collapsed"
-                                    Style="{StaticResource AccentButtonStyle}" Click="OnRestartUpdateClick" />
-                        </StackPanel>
-                        <TextBlock Style="{StaticResource SectionLead}" Margin="0,6,0,0" MaxWidth="560" HorizontalAlignment="Left"
+                    <StackPanel x:Name="AboutSection" Style="{StaticResource Section}" Visibility="Collapsed">
+                        <Grid Style="{StaticResource Hero}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Grid Width="64" Height="64" VerticalAlignment="Center">
+                                <Ellipse x:Name="AboutGlow" Fill="{ThemeResource SettingGlowBrush}" Margin="-20" />
+                                <Image x:Name="AboutIcon" Source="ms-appx:///Assets/Dungaw.png" Width="56" Height="56" />
+                            </Grid>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+                                <TextBlock x:Name="AboutName" FontSize="22" FontWeight="SemiBold" />
+                                <TextBlock x:Name="UpdateText" TextWrapping="Wrap" FontSize="12" Foreground="{ThemeResource MutedTextBrush}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <Button x:Name="CheckUpdatesButton" Content="Check now" Click="OnCheckUpdatesClick" />
+                                <Button x:Name="RestartUpdateButton" Content="Restart to update" Visibility="Collapsed"
+                                        Style="{StaticResource AccentButtonStyle}" Click="OnRestartUpdateClick" />
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock Style="{StaticResource SectionLead}"
                                    Text="Once a day Dungaw asks GitHub whether there's a newer version, downloads it quietly, and uses it the next time you open it. Nothing restarts on its own." />
-                        <TextBlock Text="About" Style="{StaticResource SectionHeader}" />
-                        <TextBlock x:Name="AboutText" Style="{StaticResource SectionLead}" />
-                        <Button Content="Show the welcome again" Margin="0,12,0,0" Click="OnWelcomeClick" />
+                        <TextBlock Text="About" Style="{StaticResource SettingGroupHeader}" />
+                        <local:SettingCard Glyph="&#xE72E;" Header="What Dungaw sends" Keywords="privacy telemetry network"
+                                           Description="Nothing except the pages you open, their icons, the daily filter-list download and the daily check for a new version. There is no account, no telemetry and no server." />
+                        <local:SettingCard x:Name="DataFolderCard" Glyph="&#xE8B7;" Header="Your data" Keywords="folder files history settings">
+                            <Button Content="Open folder" Click="OnOpenDataFolderClick" />
+                        </local:SettingCard>
+                        <local:SettingCard Glyph="&#xE774;" Header="The page engine" Keywords="webview2 edge chromium"
+                                           Description="Pages are drawn by Microsoft Edge's engine (WebView2), already part of Windows." />
+                        <local:SettingCard Glyph="&#xE80F;" Header="The welcome" Keywords="setup first run tour"
+                                           Description="Walk through the first-run setup again.">
+                            <Button Content="Show it again" Click="OnWelcomeClick" />
+                        </local:SettingCard>
                     </StackPanel>
 
                     </Grid>

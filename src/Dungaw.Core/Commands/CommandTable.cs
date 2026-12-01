@@ -69,6 +69,19 @@ public static class CommandTable
 
     public static CommandInfo? Find(string id) => All.FirstOrDefault(c => c.Id == id);
 
+    /// The heading a command sits under in Settings › Shortcuts, in the order shown.
+    public static readonly IReadOnlyList<string> Groups = ["Tabs", "Navigation", "Page", "Panels and window", "Spaces and split", "Jump to"];
+
+    public static string GroupOf(CommandInfo command) => command.Id switch
+    {
+        "newtab" or "private" or "close" or "reopen" or "next" or "previous" or "duplicate" or "switcher" => "Tabs",
+        "address" or "back" or "forward" or "reload" or "reloadorigin" or "copyurl" or "pasteandgo" => "Navigation",
+        "bookmark" or "reader" or "pip" or "hide" or "hidden" => "Page",
+        "bookmarks" or "downloads" or "history" or "settings" or "layout" or "fold" => "Panels and window",
+        "nextspace" or "previousspace" or "newspace" or "split" or "unsplit" or "otherpane" => "Spaces and split",
+        _ => "Jump to",
+    };
+
     /// The keys in effect: overrides (from Settings) where present, else defaults.
     /// Keys that don't parse are skipped.
     public static IEnumerable<(CommandInfo Command, Shortcut Keys)> Bindings(

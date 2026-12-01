@@ -27,11 +27,10 @@ public sealed class WallChoice : INotifyPropertyChanged
 
 public sealed record SourceChoice(string Id, string Name);
 
-// Settings › Blank tab and Settings › Shortcuts.
+// Settings › Blank tab.
 public sealed partial class SettingsPanel
 {
     public event Action? WallChanged;
-    public event Action? ShortcutsChanged;
     public Func<nint>? WindowHandle { get; set; }
 
     static readonly SourceChoice[] SourceChoices =
@@ -99,21 +98,25 @@ public sealed partial class SettingsPanel
                 WallSwatches.Children.Add(Swatch(brush, $"gradient:{top},{bottom}"));
             }
         bool usesColour = Wall.Effect is Effect.Characters or Effect.Halftone;
-        WallColoredToggle.Visibility = usesColour ? Visibility.Visible : Visibility.Collapsed;
-        WallRampBox.Visibility = Wall.Effect == Effect.Characters ? Visibility.Visible : Visibility.Collapsed;
-        WallSizeSlider.Header = Wall.Effect == Effect.Characters ? "Character size"
+        WallColoredCard.Visibility = usesColour ? Visibility.Visible : Visibility.Collapsed;
+        WallRampCard.Visibility = Wall.Effect == Effect.Characters ? Visibility.Visible : Visibility.Collapsed;
+        WallSizeCard.Header = Wall.Effect == Effect.Characters ? "Character size"
             : Wall.Effect == Effect.Scanlines ? "Line spacing" : "Dot size";
+        WallSourceExtras.Visibility = WallCreditText.Visibility == Visibility.Visible
+            || WallSwatches.Visibility == Visibility.Visible || WallPictureRow.Visibility == Visibility.Visible
+            ? Visibility.Visible : Visibility.Collapsed;
     }
 
     Button Swatch(Brush fill, string source)
     {
         var b = new Button
         {
-            Width = 30, Height = 30, CornerRadius = new CornerRadius(6), Padding = new Thickness(0), Background = fill,
-            BorderThickness = new Thickness(Wall.Source == source ? 2 : 0),
+            Width = 34, Height = 34, CornerRadius = new CornerRadius(17), Padding = new Thickness(0), Background = fill,
+            BorderThickness = new Thickness(Wall.Source == source ? 3 : 0),
             BorderBrush = Look.Palette.Brush("ShieldBrush"),
         };
         b.Click += (_, _) => SetWallSource(source);
+        Look.Motion.Hover(b, 1.1f, 0.9f);
         return b;
     }
 
@@ -209,63 +212,5 @@ public sealed partial class SettingsPanel
         Wall.Ramp = WallRampBox.SelectedIndex switch { 1 => "dots", 2 => "blocks", _ => "classic" };
         WallSaved();
         _ = RefreshPreviewsAsync();
-    }
-
-    // ------------------------------------------------------------ shortcuts
-
-    void OpenShortcuts()
-    {
-        ShortcutRows.Children.Clear();
-        foreach (var command in CommandTable.All)
-        {
-            var row = new Grid { ColumnSpacing = 8 };
-            row.ColumnDefinitions.Add(new ColumnDefinition());
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(200) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.Children.Add(new TextBlock { Text = command.Title, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
-            var keys = _state.Settings.Shortcuts.TryGetValue(command.Id, out var custom) ? custom : command.DefaultKeys.ToList();
-            var box = new TextBox { Text = string.Join(", ", keys), FontSize = 12 };
-            Grid.SetColumn(box, 1);
-            var reset = new Button { Content = "Reset", FontSize = 12, Visibility = custom is null ? Visibility.Collapsed : Visibility.Visible };
-            Grid.SetColumn(reset, 2);
-            void Commit()
-            {
-                var parts = box.Text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-                var parsed = parts.Select(Shortcut.Parse).ToList();
-                if (parsed.Any(p => p is null))
-                {
-                    box.BorderBrush = new SolidColorBrush(Microsoft.UI.Colors.OrangeRed);
-                    ToolTipService.SetToolTip(box, "Write keys like Ctrl+Shift+H, Alt+Left or F5.");
-                    return;
-                }
-                box.ClearValue(Control.BorderBrushProperty);
-                ToolTipService.SetToolTip(box, null);
-                var normal = parsed.Select(p => p!.ToString()).ToList();
-                if (normal.SequenceEqual(command.DefaultKeys.Select(k => Shortcut.Parse(k)!.ToString())))
-                    _state.Settings.Shortcuts.Remove(command.Id);
-                else _state.Settings.Shortcuts[command.Id] = normal;
-                box.Text = string.Join(", ", normal);
-                reset.Visibility = _state.Settings.Shortcuts.ContainsKey(command.Id) ? Visibility.Visible : Visibility.Collapsed;
-                Changed();
-                ShowConflicts();
-                ShortcutsChanged?.Invoke();
-            }
-            box.LostFocus += (_, _) => Commit();
-            box.KeyDown += (_, a) => { if (a.Key == Windows.System.VirtualKey.Enter) { Commit(); a.Handled = true; } };
-            reset.Click += (_, _) => { box.Text = string.Join(", ", command.DefaultKeys); Commit(); };
-            row.Children.Add(box);
-            row.Children.Add(reset);
-            ShortcutRows.Children.Add(row);
-        }
-        ShowConflicts();
-    }
-
-    void ShowConflicts()
-    {
-        var clashes = CommandTable.Conflicts(_state.Settings.Shortcuts)
-            .Select(g => $"{g.Key} does two things: {string.Join(" and ", g.Select(b => b.Command.Title).Distinct())}.")
-            .ToList();
-        ShortcutConflicts.Text = string.Join("\n", clashes);
-        ShortcutConflicts.Visibility = clashes.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 }

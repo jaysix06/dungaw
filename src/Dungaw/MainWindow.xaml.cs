@@ -1587,6 +1587,8 @@ public sealed partial class MainWindow : Window
             bool typingKeys = command.TypingKeys;
             accelerator.Invoked += (_, e) =>
             {
+                // Settings › Shortcuts is recording keys: they're its, not a command.
+                if (KeyCapture.Recording) { e.Handled = true; return; }
                 // Ctrl+Shift+V in a text field pastes plain text there; leave it be.
                 if (typingKeys && FocusedElement() is TextBox) return;
                 e.Handled = true;

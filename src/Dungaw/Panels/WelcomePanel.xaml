@@ -43,13 +43,6 @@
                         <GradientStop Color="#706C6CFF" Offset="0" />
                         <GradientStop Color="#006C6CFF" Offset="1" />
                     </RadialGradientBrush>
-                    <!-- The mini windows on the theme cards. -->
-                    <SolidColorBrush x:Key="MiniLightFrame" Color="#E9E9EE" />
-                    <SolidColorBrush x:Key="MiniLightPage" Color="#FFFFFF" />
-                    <SolidColorBrush x:Key="MiniLightLine" Color="#26000000" />
-                    <SolidColorBrush x:Key="MiniDarkFrame" Color="#1D1D21" />
-                    <SolidColorBrush x:Key="MiniDarkPage" Color="#2C2C31" />
-                    <SolidColorBrush x:Key="MiniDarkLine" Color="#33FFFFFF" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Dark">
                     <SolidColorBrush x:Key="WelcomeShadeBrush" Color="#73000000" />
@@ -83,12 +76,6 @@
                         <GradientStop Color="#808C7CFF" Offset="0" />
                         <GradientStop Color="#008C7CFF" Offset="1" />
                     </RadialGradientBrush>
-                    <SolidColorBrush x:Key="MiniLightFrame" Color="#E9E9EE" />
-                    <SolidColorBrush x:Key="MiniLightPage" Color="#FFFFFF" />
-                    <SolidColorBrush x:Key="MiniLightLine" Color="#26000000" />
-                    <SolidColorBrush x:Key="MiniDarkFrame" Color="#141417" />
-                    <SolidColorBrush x:Key="MiniDarkPage" Color="#2A2A2F" />
-                    <SolidColorBrush x:Key="MiniDarkLine" Color="#33FFFFFF" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
 
@@ -241,24 +228,6 @@
                 <Setter Property="Background" Value="{ThemeResource WelcomeAccentBrush}" />
                 <Setter Property="Height" Value="8" />
                 <Setter Property="CornerRadius" Value="4" />
-            </Style>
-            <Style x:Key="MiniFrameLight" TargetType="Border">
-                <Setter Property="Background" Value="{ThemeResource MiniLightFrame}" />
-            </Style>
-            <Style x:Key="MiniFrameDark" TargetType="Border">
-                <Setter Property="Background" Value="{ThemeResource MiniDarkFrame}" />
-            </Style>
-            <Style x:Key="MiniPageLight" TargetType="Border">
-                <Setter Property="Background" Value="{ThemeResource MiniLightPage}" />
-            </Style>
-            <Style x:Key="MiniPageDark" TargetType="Border">
-                <Setter Property="Background" Value="{ThemeResource MiniDarkPage}" />
-            </Style>
-            <Style x:Key="MiniLineLight" TargetType="Border">
-                <Setter Property="Background" Value="{ThemeResource MiniLightLine}" />
-            </Style>
-            <Style x:Key="MiniLineDark" TargetType="Border">
-                <Setter Property="Background" Value="{ThemeResource MiniDarkLine}" />
             </Style>
             <Style x:Key="Tile" TargetType="Border">
                 <Setter Property="Background" Value="{ThemeResource WelcomeTileBrush}" />
