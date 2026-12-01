@@ -108,6 +108,19 @@ public static partial class Omnibox
             || (b[0] == 172 && b[1] is >= 16 and <= 31));
     }
 
+    /// The field at rest, with Settings' minimal address: only the site, as
+    /// "github.com" for "https://www.github.com/a/b?c" (with its port, if it isn't
+    /// the scheme's own). Anything but a web address is shown whole, as Display has it.
+    public static string Minimal(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            || uri.Scheme is not ("http" or "https") || uri.Host.Length == 0)
+            return Display(url);
+        var host = uri.Host.ToLowerInvariant();
+        if (host.StartsWith("www.", StringComparison.Ordinal) && host.Length > 4) host = host[4..];
+        return uri.IsDefaultPort ? host : host + ":" + uri.Port.ToString(CultureInfo.InvariantCulture);
+    }
+
     /// What the field shows for a page's address: readable (spaces and accented
     /// letters decoded, a bare trailing slash dropped), but with every escape that
     /// changes what the address means — &amp;, =, /, ?, #, % and the like — left alone.

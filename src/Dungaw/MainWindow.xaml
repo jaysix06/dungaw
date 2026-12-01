@@ -184,7 +184,6 @@
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <AutoSuggestBox x:Name="AddressBox" PlaceholderText="Address or search"
                                     UpdateTextOnSelect="False"
@@ -193,7 +192,8 @@
                                     QuerySubmitted="OnAddressSubmitted"
                                     GotFocus="OnAddressGotFocus"
                                     LostFocus="OnAddressLostFocus"
-                                    KeyDown="OnAddressKeyDown"
+                                    PreviewKeyDown="OnAddressKeyDown"
+                                    SizeChanged="OnAddressBoxSizeChanged"
                                     BorderThickness="0" Background="Transparent">
                         <!-- The text box inside draws no box of its own, at rest, under the
                              pointer or focused: the field around it is the box. -->
@@ -209,48 +209,52 @@
                             <x:Double x:Key="TextControlThemeMinHeight">26</x:Double>
                         </AutoSuggestBox.Resources>
                     </AutoSuggestBox>
-                    <!-- Filled when the page is bookmarked; click (or Ctrl+D) to toggle. -->
-                    <Button x:Name="StarButton" Grid.Column="1" Style="{StaticResource QuietButton}"
-                            Width="26" Content="&#xE734;" FontSize="12" Click="OnStarClick"
-                            ToolTipService.ToolTip="Bookmark this page (Ctrl+D)" Visibility="Collapsed" />
-                    <Button x:Name="ShieldButton" Grid.Column="2" Style="{StaticResource QuietButton}"
-                            Width="Auto" MinWidth="30" Padding="6,0" Margin="0,0,2,0"
-                            ToolTipService.ToolTip="Blocker on this site">
-                        <StackPanel Orientation="Horizontal" Spacing="4">
-                            <FontIcon x:Name="ShieldIcon" Glyph="&#xEA18;" FontSize="12"
-                                      Foreground="{ThemeResource ShieldBrush}" />
-                            <TextBlock x:Name="BlockedCountText" FontSize="11" VerticalAlignment="Center"
-                                       FontFamily="{StaticResource UiFont}" />
-                        </StackPanel>
-                        <Button.Flyout>
-                            <Flyout x:Name="ShieldFlyout" Opening="OnShieldFlyoutOpening">
-                                <!-- The site card: everything about this site in one place. -->
-                                <StackPanel Width="290" Spacing="8">
-                                    <TextBlock x:Name="ShieldSiteText" FontWeight="SemiBold" FontSize="15"
-                                               TextTrimming="CharacterEllipsis" />
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <FontIcon x:Name="ConnectionIcon" FontSize="12" />
-                                        <TextBlock x:Name="ConnectionText" FontSize="12" />
+                    <!-- The star and the shield: out of the way while you type, so what you
+                         type has the whole field. -->
+                    <StackPanel x:Name="FieldButtons" Grid.Column="1" Orientation="Horizontal">
+                        <!-- Filled when the page is bookmarked; click (or Ctrl+D) to toggle. -->
+                        <Button x:Name="StarButton" Style="{StaticResource QuietButton}"
+                                Width="26" Content="&#xE734;" FontSize="12" Click="OnStarClick"
+                                ToolTipService.ToolTip="Bookmark this page (Ctrl+D)" Visibility="Collapsed" />
+                        <Button x:Name="ShieldButton" Style="{StaticResource QuietButton}"
+                                Width="Auto" MinWidth="30" Padding="6,0" Margin="0,0,2,0"
+                                ToolTipService.ToolTip="Blocker on this site">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <FontIcon x:Name="ShieldIcon" Glyph="&#xEA18;" FontSize="12"
+                                          Foreground="{ThemeResource ShieldBrush}" />
+                                <TextBlock x:Name="BlockedCountText" FontSize="11" VerticalAlignment="Center"
+                                           FontFamily="{StaticResource UiFont}" />
+                            </StackPanel>
+                            <Button.Flyout>
+                                <Flyout x:Name="ShieldFlyout" Opening="OnShieldFlyoutOpening">
+                                    <!-- The site card: everything about this site in one place. -->
+                                    <StackPanel Width="290" Spacing="8">
+                                        <TextBlock x:Name="ShieldSiteText" FontWeight="SemiBold" FontSize="15"
+                                                   TextTrimming="CharacterEllipsis" />
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <FontIcon x:Name="ConnectionIcon" FontSize="12" />
+                                            <TextBlock x:Name="ConnectionText" FontSize="12" />
+                                        </StackPanel>
+                                        <ToggleSwitch x:Name="ShieldSiteToggle" Header="Block ads and trackers here"
+                                                      Toggled="OnShieldSiteToggled" />
+                                        <TextBlock x:Name="ShieldDetailText" TextWrapping="Wrap" FontSize="12"
+                                                   Foreground="{ThemeResource MutedTextBrush}" />
+                                        <ToggleSwitch x:Name="KeepAwakeToggle" Header="Keep this site awake"
+                                                      Toggled="OnKeepAwakeToggled"
+                                                      ToolTipService.ToolTip="Its tabs never sleep, at the cost of memory" />
+                                        <ToggleSwitch x:Name="PopupsToggle" Header="Let it open pop-ups"
+                                                      Toggled="OnPopupsToggled" />
+                                        <TextBlock Text="Permissions" FontSize="13" FontWeight="SemiBold" Margin="0,4,0,0" />
+                                        <StackPanel x:Name="PermissionsPanel" Spacing="4" />
+                                        <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource MutedTextBrush}"
+                                                   Text="Zoom with Ctrl + and Ctrl −; the size is remembered for the site." />
+                                        <Button x:Name="ClearSiteButton" Content="Clear this site's cookies and data"
+                                                Click="OnClearSiteClick" HorizontalAlignment="Stretch" />
                                     </StackPanel>
-                                    <ToggleSwitch x:Name="ShieldSiteToggle" Header="Block ads and trackers here"
-                                                  Toggled="OnShieldSiteToggled" />
-                                    <TextBlock x:Name="ShieldDetailText" TextWrapping="Wrap" FontSize="12"
-                                               Foreground="{ThemeResource MutedTextBrush}" />
-                                    <ToggleSwitch x:Name="KeepAwakeToggle" Header="Keep this site awake"
-                                                  Toggled="OnKeepAwakeToggled"
-                                                  ToolTipService.ToolTip="Its tabs never sleep, at the cost of memory" />
-                                    <ToggleSwitch x:Name="PopupsToggle" Header="Let it open pop-ups"
-                                                  Toggled="OnPopupsToggled" />
-                                    <TextBlock Text="Permissions" FontSize="13" FontWeight="SemiBold" Margin="0,4,0,0" />
-                                    <StackPanel x:Name="PermissionsPanel" Spacing="4" />
-                                    <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource MutedTextBrush}"
-                                               Text="Zoom with Ctrl + and Ctrl −; the size is remembered for the site." />
-                                    <Button x:Name="ClearSiteButton" Content="Clear this site's cookies and data"
-                                            Click="OnClearSiteClick" HorizontalAlignment="Stretch" />
-                                </StackPanel>
-                            </Flyout>
-                        </Button.Flyout>
-                    </Button>
+                                </Flyout>
+                            </Button.Flyout>
+                        </Button>
+                    </StackPanel>
                 </Grid>
             </Border>
 
@@ -276,10 +280,50 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
-                        <!-- The space's name, when there's more than one: above everything in it. -->
-                        <TextBlock x:Name="SpaceNameText" FontSize="11" FontWeight="SemiBold" Margin="6,2,6,6"
-                                   TextTrimming="CharacterEllipsis" MaxLines="1"
-                                   Foreground="{ThemeResource MutedTextBrush}" Visibility="Collapsed" />
+                        <!-- The space's name (when there's more than one), above everything in it;
+                             on its right, a new tab and the menu of downloads, bookmarks and history. -->
+                        <Grid x:Name="SpaceHeader" Margin="0,0,0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="SpaceNameText" FontSize="11" FontWeight="SemiBold" Margin="6,2,6,2"
+                                       TextTrimming="CharacterEllipsis" MaxLines="1" VerticalAlignment="Center"
+                                       Foreground="{ThemeResource MutedTextBrush}" Visibility="Collapsed" />
+                            <StackPanel x:Name="SpaceButtons" Grid.Column="1" Orientation="Horizontal" Spacing="2"
+                                        VerticalAlignment="Center">
+                                <Button x:Name="NewTabButton" Style="{StaticResource QuietButton}" Width="26" Height="26"
+                                        Content="&#xE710;" FontSize="12" Click="OnNewTabClick"
+                                        ToolTipService.ToolTip="New tab (Ctrl+T)" />
+                                <!-- Downloads, bookmarks and history; a ring while something is downloading. -->
+                                <Grid>
+                                    <Button x:Name="MoreButton" Style="{StaticResource QuietButton}" Width="26" Height="26"
+                                            ToolTipService.ToolTip="Downloads, bookmarks and history">
+                                        <FontIcon Glyph="&#xE712;" FontSize="13" RenderTransformOrigin="0.5,0.5">
+                                            <FontIcon.RenderTransform><RotateTransform Angle="90" /></FontIcon.RenderTransform>
+                                        </FontIcon>
+                                        <Button.Flyout>
+                                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                                <MenuFlyoutItem Text="Downloads" Click="OnDownloadsClick"
+                                                                KeyboardAcceleratorTextOverride="Ctrl+J">
+                                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE896;" /></MenuFlyoutItem.Icon>
+                                                </MenuFlyoutItem>
+                                                <MenuFlyoutItem Text="Bookmarks" Click="OnBookmarksClick"
+                                                                KeyboardAcceleratorTextOverride="Ctrl+Shift+O">
+                                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE734;" /></MenuFlyoutItem.Icon>
+                                                </MenuFlyoutItem>
+                                                <MenuFlyoutItem Text="History" Click="OnHistoryClick"
+                                                                KeyboardAcceleratorTextOverride="Ctrl+Y">
+                                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE81C;" /></MenuFlyoutItem.Icon>
+                                                </MenuFlyoutItem>
+                                            </MenuFlyout>
+                                        </Button.Flyout>
+                                    </Button>
+                                    <ProgressRing x:Name="DownloadRing" Width="24" Height="24" IsActive="False"
+                                                  IsHitTestVisible="False" Visibility="Collapsed" />
+                                </Grid>
+                            </StackPanel>
+                        </Grid>
                         <!-- While a tab is dragged and nothing is pinned yet: drop it here to pin it. -->
                         <Border x:Name="PinDropZone" Grid.Row="1" Height="38" Margin="0,0,0,6" CornerRadius="8"
                                 BorderThickness="1" BorderBrush="{ThemeResource FieldFocusBorderBrush}"
@@ -387,26 +431,7 @@
             </StackPanel>
             </Grid>
             <Grid x:Name="FootRow">
-                <Button x:Name="NewTabButton" Style="{StaticResource QuietButton}" Width="Auto"
-                        Padding="8,0" HorizontalAlignment="Left" Click="OnNewTabClick"
-                        ToolTipService.ToolTip="New tab (Ctrl+T)">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <FontIcon Glyph="&#xE710;" FontSize="12" />
-                        <TextBlock Text="New tab" FontFamily="{StaticResource UiFont}" FontSize="13" />
-                    </StackPanel>
-                </Button>
                 <StackPanel x:Name="FootButtons" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="2">
-                    <!-- Downloads, with a ring while something is downloading. -->
-                    <Grid>
-                        <Button Style="{StaticResource QuietButton}" Content="&#xE896;" Click="OnDownloadsClick"
-                                ToolTipService.ToolTip="Downloads (Ctrl+J)" />
-                        <ProgressRing x:Name="DownloadRing" Width="26" Height="26" IsActive="False"
-                                      IsHitTestVisible="False" Visibility="Collapsed" />
-                    </Grid>
-                    <Button Style="{StaticResource QuietButton}" Content="&#xE734;" Click="OnBookmarksClick"
-                            ToolTipService.ToolTip="Bookmarks (Ctrl+Shift+O)" />
-                    <Button Style="{StaticResource QuietButton}" Content="&#xE81C;" Click="OnHistoryClick"
-                            ToolTipService.ToolTip="History (Ctrl+Y)" />
                     <Grid>
                         <Button x:Name="SettingsButton" Style="{StaticResource QuietButton}" Content="&#xE713;"
                                 Click="OnSettingsClick" ToolTipService.ToolTip="Settings (Ctrl+,)" />

@@ -137,13 +137,15 @@
                                       Toggled="OnLookToggled" />
                         <ToggleSwitch x:Name="FoldToIconsToggle" Header="Ctrl+S makes the sidebar a strip of icons instead of folding it away"
                                       Toggled="OnLookToggled" />
-                        <ToggleSwitch x:Name="ButtonsAtTopToggle" Header="Downloads, bookmarks, history and settings at the top of the sidebar"
+                        <ToggleSwitch x:Name="ButtonsAtTopToggle" Header="Settings at the top of the sidebar"
                                       Toggled="OnLookToggled" />
                         <ToggleSwitch x:Name="NowPlayingToggleSwitch" Header="What's playing in other tabs, at the foot of the sidebar, to pause it or go to it"
                                       Toggled="OnLookToggled" />
                         <ToggleSwitch x:Name="LettersToggle" Header="Tabs show the site's first letter instead of its icon"
                                       Toggled="OnLookToggled" />
                         <ToggleSwitch x:Name="AddressAbovePageToggle" Header="The address above the page, in the middle of the title bar"
+                                      Toggled="OnLookToggled" />
+                        <ToggleSwitch x:Name="MinimalAddressToggle" Header="Only the site in the address (github.com), the whole address when it's clicked"
                                       Toggled="OnLookToggled" />
                         <Slider x:Name="AddressWidthSlider" Header="Address width, above the page or with tabs across the top"
                                 Maximum="800" Minimum="200" StepFrequency="20" Width="340" HorizontalAlignment="Left"

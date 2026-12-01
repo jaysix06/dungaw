@@ -197,6 +197,7 @@ public sealed partial class SettingsPanel : UserControl
         NowPlayingToggleSwitch.IsOn = look.NowPlaying;
         LettersToggle.IsOn = look.Letters;
         AddressAbovePageToggle.IsOn = look.AddressAbovePage;
+        MinimalAddressToggle.IsOn = look.MinimalAddress;
         AddressWidthSlider.Value = look.AddressWidth;
         DarkenPagesToggle.IsOn = look.DarkenPages;
         FadeScrollbarsToggle.IsOn = look.FadeScrollbars;
@@ -262,6 +263,7 @@ public sealed partial class SettingsPanel : UserControl
         look.NowPlaying = NowPlayingToggleSwitch.IsOn;
         look.Letters = LettersToggle.IsOn;
         look.AddressAbovePage = AddressAbovePageToggle.IsOn;
+        look.MinimalAddress = MinimalAddressToggle.IsOn;
         look.DarkenPages = DarkenPagesToggle.IsOn;
         look.FadeScrollbars = FadeScrollbarsToggle.IsOn;
         look.BookmarksBar = BookmarksBarToggle.IsOn;

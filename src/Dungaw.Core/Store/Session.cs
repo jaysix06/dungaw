@@ -109,8 +109,8 @@ public sealed class LookPrefs
     public bool FoldToIcons { get; set; }
     /// Tabs show the site's first letter instead of its icon.
     public bool Letters { get; set; }
-    /// Downloads, bookmarks, history and settings at the top of the column, beside
-    /// back, forward and reload, instead of at its foot.
+    /// Settings at the top of the column, beside back, forward and reload,
+    /// instead of at its foot.
     public bool ButtonsAtTop { get; set; }
     /// What another tab is playing, at the foot of the column: pause it, play it
     /// again or go to it.
@@ -118,6 +118,9 @@ public sealed class LookPrefs
     /// With tabs down the side, the address field sits above the page, in the
     /// middle of the title bar; off, it is at the top of the column.
     public bool AddressAbovePage { get; set; } = true;
+    /// The address field shows only the site ("github.com"), in its middle, and
+    /// the whole address once it's clicked.
+    public bool MinimalAddress { get; set; } = true;
     /// The address field's width above the page, or with the tabs across the top.
     public double AddressWidth { get; set; } = 320;
 

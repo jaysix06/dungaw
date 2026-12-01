@@ -201,7 +201,9 @@ public sealed partial class MainWindow : Window
         SyncSelection();
         // After layout: the field's room above the page, out of the drag area.
         DispatcherQueue.TryEnqueue(SizeTitleAddress);
-        // The field moved: show the start of the address again, unless you're typing in it.
+        // The field moved: show the start of the address again (only the site, if
+        // Settings says so), unless you're typing in it.
+        if (!_addressEdited && !AddressHasKeyboard) ShowTabAddress();
         if (FindChild<TextBox>(AddressBox) is { } inner && !ReferenceEquals(FocusedElement(), inner))
             DispatcherQueue.TryEnqueue(() => inner.Select(0, 0));
     }
@@ -280,15 +282,73 @@ public sealed partial class MainWindow : Window
         AddressBox.FontSize = center ? 17 : title ? 13 : 14;
         AddressBox.VerticalAlignment = center || title ? VerticalAlignment.Center : VerticalAlignment.Stretch;
         AddressBox.PlaceholderText = center ? "Search or type an address" : "Address or search";
+        AlignAddressText();
     }
 
-    /// Above the page the field is as wide as Settings says, short of the window's
-    /// buttons on the right (and the same room on the left, to stay in the middle).
+    /// Only the site, in the field's middle, while it's at rest (Settings' minimal
+    /// address); the whole address from its start once it has the keyboard.
+    void AlignAddressText()
+    {
+        if (FindChild<TextBox>(AddressBox) is not { } inner) return;
+        bool middle = LookNow.MinimalAddress && !AddressHasKeyboard && _addressPlace != AddressPlace.Center;
+        inner.TextAlignment = middle ? TextAlignment.Center : TextAlignment.Left;
+        // In the middle of the whole field, not just of the text box: the star and the
+        // shield take room on its right, so as much is left free on its left (and the
+        // box's own uneven padding evened out).
+        // An address is no prose: no red squiggles under it.
+        inner.IsSpellCheckEnabled = false;
+        double left = 0;
+        if (middle)
+        {
+            // Measured where it can be: the text's area moved over until it's as far from
+            // the field's left edge as from its right (only its left edge moves with the margin).
+            if (FindChild<ScrollViewer>(inner) is { ActualWidth: > 0 } area && AddressField.ActualWidth > 0)
+            {
+                var at = area.TransformToVisual(AddressField)
+                    .TransformBounds(new Windows.Foundation.Rect(0, 0, area.ActualWidth, area.ActualHeight));
+                left = Math.Max(0, AddressBox.Margin.Left + AddressField.ActualWidth - at.Right - at.Left);
+            }
+            else
+            {
+                double buttons = AddressField.ColumnDefinitions[1].ActualWidth;
+                left = Math.Max(0, buttons + inner.Padding.Right - inner.Padding.Left);
+            }
+        }
+        if (Math.Abs(AddressBox.Margin.Left - left) > 0.5) AddressBox.Margin = new Thickness(left, 0, 0, 0);
+    }
+
+    /// The star comes and goes and the shield's count grows: the site stays in the middle.
+    void OnAddressBoxSizeChanged(object sender, SizeChangedEventArgs e) => AlignAddressText();
+
+    /// Above the page the field is as wide as Settings says, in the middle of the
+    /// whole window (not just of the page beside the sidebar), short of the window's
+    /// buttons on the right and the sidebar on the left. Where the window is too
+    /// narrow for that, it sits in the middle of the strip above the page instead.
     void SizeTitleAddress()
     {
-        double room = TitleStrip.ActualWidth - 2 * 150;
+        const double CaptionRoom = 150, SideGap = 12;
         double wanted = Math.Clamp(LookNow.AddressWidth, 200, 800);
-        TitleAddressSlot.Width = Math.Max(160, room > 0 ? Math.Min(wanted, room) : wanted);
+        double window = Root.ActualWidth, stripWidth = TitleStrip.ActualWidth;
+        double left = stripWidth > 0 && window > 0
+            ? TitleStrip.TransformToVisual(Root).TransformPoint(new Windows.Foundation.Point(0, 0)).X : 0;
+        double right = left + stripWidth;
+
+        // Half the field either side of the window's middle, clear of the side and the caption buttons.
+        double halfRoom = Math.Min(window / 2 - left - SideGap, right - window / 2 - CaptionRoom);
+        if (halfRoom * 2 >= 200)
+        {
+            // Centred in the strip, offset so the middle lands on the window's: a strip
+            // that starts at x = left needs (left + right - window) more margin on the right.
+            double shift = left + right - window;
+            TitleAddressSlot.Margin = new Thickness(Math.Max(0, -shift), 0, Math.Max(0, shift), 0);
+            TitleAddressSlot.Width = Math.Min(wanted, halfRoom * 2);
+        }
+        else
+        {
+            double room = stripWidth - 2 * CaptionRoom;
+            TitleAddressSlot.Margin = new Thickness(0);
+            TitleAddressSlot.Width = Math.Max(160, room > 0 ? Math.Min(wanted, room) : wanted);
+        }
         UpdateTitleDragRegion();
     }
 
@@ -751,7 +811,18 @@ public sealed partial class MainWindow : Window
     }
 
     /// True between a keystroke in the address field and submitting or leaving it.
-    bool _addressEdited;
+    /// Meanwhile the star and the shield step aside, so what's typed has the whole field.
+    bool _addressEdited
+    {
+        get => _addressEditedNow;
+        set
+        {
+            if (_addressEditedNow == value) return;
+            _addressEditedNow = value;
+            Motion.Toggle(FieldButtons, !value, e => Motion.FadeIn(e, 220), e => Motion.FadeOut(e, 90));
+        }
+    }
+    bool _addressEditedNow;
 
     void OnShownTabChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => UpdateChrome();
 
@@ -767,9 +838,9 @@ public sealed partial class MainWindow : Window
         ShowBookmarksBar();
         ShowNowPlaying();
         ReloadButton.Content = tab?.IsLoading == true ? "" : ""; // stop : reload
-        if (!_addressEdited && (FocusedElement() is not TextBox box || !IsInAddressBox(box)))
+        if (!_addressEdited && !AddressHasKeyboard)
         {
-            AddressBox.Text = tab is null || tab.Url.Length == 0 ? "" : Omnibox.Display(tab.Url);
+            ShowTabAddress();
             // Show the start of a long address (the site), not its end.
             if (FindChild<TextBox>(AddressBox) is { } inner) inner.Select(0, 0);
         }
@@ -779,6 +850,41 @@ public sealed partial class MainWindow : Window
         if (_state.Settings.Wall.IsOn) UpdateWall();
         else WallImage.Visibility = Visibility.Collapsed;
     }
+
+    bool AddressHasKeyboard => FocusedElement() is TextBox box && IsInAddressBox(box);
+
+    /// The address the field is showing (the tab's, or one just submitted), so it can
+    /// switch between only the site and the whole of it as the keyboard comes and goes.
+    string _shownUrl = "";
+
+    /// What the field shows for an address: the whole of it, or only the site while
+    /// the field is at rest and Settings asks for a minimal address.
+    string AddressText(string url, bool whole) =>
+        url.Length == 0 ? "" : whole || !LookNow.MinimalAddress ? Omnibox.Display(url) : Omnibox.Minimal(url);
+
+    /// The tab in front's address in the field, as the field's state has it.
+    void ShowTabAddress()
+    {
+        _shownUrl = _tabs.Selected?.Url ?? "";
+        AddressBox.Text = AddressText(_shownUrl, AddressHasKeyboard);
+        AlignAddressText();
+    }
+
+    /// The field takes the keyboard: the whole address in place of the site, unless
+    /// something has been typed in it already.
+    void ExpandAddress()
+    {
+        if (_addressEdited || !LookNow.MinimalAddress || _shownUrl.Length == 0) return;
+        string site = AddressText(_shownUrl, false), whole = AddressText(_shownUrl, true);
+        var inner = FindChild<TextBox>(AddressBox);
+        if (site == whole || AddressBox.Text != site || inner is not null && inner.Text != site) return;
+        AddressBox.Text = whole;
+        _selectWhenShown = true;
+        if (_addressTextAtFocus == site) _addressTextAtFocus = whole;
+    }
+
+    /// The whole address is on its way into the box inside: select it once it's there.
+    bool _selectWhenShown;
 
     bool IsInAddressBox(DependencyObject element)
     {
@@ -917,6 +1023,7 @@ public sealed partial class MainWindow : Window
         // what came before it.
         // (It may only just have moved: laid out now, it can take the keyboard now.)
         AddressField.UpdateLayout();
+        ExpandAddress();
         if (FindChild<TextBox>(AddressBox) is { } inner && inner.Focus(FocusState.Programmatic))
         {
             _addressTextAtFocus = inner.Text;
@@ -928,6 +1035,7 @@ public sealed partial class MainWindow : Window
         DispatcherQueue.TryEnqueue(() =>
         {
             _focusAddressPending = false;
+            ExpandAddress();
             AddressBox.Focus(FocusState.Programmatic);
             _addressTextAtFocus = AddressBox.Text;
             SelectAllInAddress();
@@ -963,6 +1071,7 @@ public sealed partial class MainWindow : Window
 
     void OnAddressGotFocus(object sender, RoutedEventArgs e)
     {
+        ExpandAddress();
         StyleAddressField();
         // All of it selected, unless something has been typed since it was given the
         // keyboard: this event comes late, after keys already typed, and selecting
@@ -1021,8 +1130,13 @@ public sealed partial class MainWindow : Window
         {
             // Left without going anywhere: back to the address of the tab in front.
             _addressEdited = false;
-            var tab = _tabs.Selected;
-            AddressBox.Text = tab is null || tab.Url.Length == 0 ? "" : Omnibox.Display(tab.Url);
+            ShowTabAddress();
+        }
+        else
+        {
+            // Untouched: only the site again (Settings' minimal address).
+            AddressBox.Text = AddressText(_shownUrl, false);
+            AlignAddressText();
         }
         RefoldIfNeeded();
     }
@@ -1037,7 +1151,18 @@ public sealed partial class MainWindow : Window
 
     void OnAddressTextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
     {
+        if (args.Reason == AutoSuggestionBoxTextChangeReason.ProgrammaticChange && _selectWhenShown)
+        {
+            // The whole address has reached the box inside, which put the caret at its
+            // end: all of it selected again, as long as nothing has been typed.
+            _selectWhenShown = false;
+            if (!_addressEdited && FindChild<TextBox>(AddressBox) is { } inner && ReferenceEquals(FocusedElement(), inner))
+                inner.SelectAll();
+        }
         if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
+        // The box inside catching up with the whole address put in place of the site
+        // (it reports that as typing, and late): nothing has been typed.
+        if (!_addressEdited && _shownUrl.Length > 0 && sender.Text == AddressText(_shownUrl, true)) return;
         // From the first key on, the field is yours: nothing selects or replaces it.
         _addressEdited = true;
         Suggest(sender);
@@ -1078,17 +1203,22 @@ public sealed partial class MainWindow : Window
 
     async Task Go(Tab tab, string url)
     {
-        AddressBox.Text = Omnibox.Display(url);
+        _shownUrl = url;
+        AddressBox.Text = AddressText(url, AddressHasKeyboard);
         await _pages.NavigateAsync(tab, url);
         _pages.Focus(tab);
     }
 
+    /// Esc, seen before the field's own handling (which would put back the last text
+    /// typed, empty if nothing was): the suggestions away, else the page's address
+    /// back and the keyboard back to the page.
     void OnAddressKeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key != VirtualKey.Escape) return;
         if (AddressBox.IsSuggestionListOpen) { AddressBox.IsSuggestionListOpen = false; e.Handled = true; return; }
+        _addressEdited = false;
+        ShowTabAddress();
         var tab = _tabs.Selected;
-        AddressBox.Text = tab is null || tab.Url.Length == 0 ? "" : Omnibox.Display(tab.Url);
         if (tab is not null) _pages.Focus(tab);
         e.Handled = true;
     }

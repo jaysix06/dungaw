@@ -55,6 +55,17 @@ public class OmniboxTests
     public void Display_is_readable_but_keeps_meaningful_escapes(string url, string shown) =>
         Assert.Equal(shown, Omnibox.Display(url));
 
+    [Theory]
+    [InlineData("https://github.com/jaysix06/dungaw/releases/tag/v1.0.0", "github.com")]
+    [InlineData("https://www.example.com/a?b=c#d", "example.com")]
+    [InlineData("https://docs.github.com/en", "docs.github.com")]
+    [InlineData("http://localhost:5173/app", "localhost:5173")]
+    [InlineData("https://example.com:443/", "example.com")]
+    [InlineData("file:///C:/notes/a.txt", "file:///C:/notes/a.txt")]
+    [InlineData("about:blank", "about:blank")]
+    public void Minimal_shows_only_the_site(string url, string shown) =>
+        Assert.Equal(shown, Omnibox.Minimal(url));
+
     [Fact]
     public void A_shown_address_submits_back_to_the_same_page()
     {

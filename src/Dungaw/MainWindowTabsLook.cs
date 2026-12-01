@@ -33,11 +33,13 @@ public sealed partial class MainWindow
         SideAddressSlot.Visibility = _iconsOnly || look.AddressAbovePage && !top ? Visibility.Collapsed : Visibility.Visible;
         // The space's name stays above its pinned tabs, in the middle of a strip.
         SpaceNameText.TextAlignment = _iconsOnly ? TextAlignment.Center : TextAlignment.Left;
-        SpaceNameText.Margin = _iconsOnly ? new Thickness(0, 2, 0, 6) : new Thickness(6, 2, 6, 6);
+        SpaceNameText.Margin = _iconsOnly ? new Thickness(0, 2, 0, 2) : new Thickness(6, 2, 6, 2);
+        // A strip has no room beside the name for a new tab and the menu.
+        SpaceButtons.Visibility = full;
         PinSeparator.Margin = _iconsOnly ? new Thickness(8, 2, 8, 8) : new Thickness(6, 2, 6, 8);
         UpdateSwipeNeighbours();
 
-        // Downloads, bookmarks, history and settings: at the top, or at the foot.
+        // Settings: at the top, or at the foot.
         // (Parent isn't reliable before the window has loaded: both places are checked by name.)
         Panel slot = look.ButtonsAtTop ? TopButtonsSlot : FootRow, other = look.ButtonsAtTop ? FootRow : TopButtonsSlot;
         if (!slot.Children.Contains(FootButtons))
