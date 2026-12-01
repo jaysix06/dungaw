@@ -8,3 +8,12 @@ publish/
 artifacts/
 # Fetched from Fontshare by the first build; its license doesn't allow sharing the file (src/Dungaw/Dungaw.csproj).
 src/Dungaw/Assets/Fonts/Satoshi-*
+
+# Editors and OS clutter
+.vscode/
+.idea/
+*.binlog
+*.log
+Thumbs.db
+desktop.ini
+.claude/settings.local.json
