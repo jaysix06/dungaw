@@ -3,7 +3,7 @@
        (and app.manifest's copy) when given a new one. Installed copies update to
        any higher version. -->
   <PropertyGroup>
-    <Version>1.1.1</Version>
+    <Version>1.1.2</Version>
     <Product>Dungaw</Product>
     <Description>A minimal, quiet web browser for Windows.</Description>
     <Authors>jaysix06</Authors>
