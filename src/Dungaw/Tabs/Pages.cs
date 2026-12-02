@@ -45,6 +45,7 @@ public sealed class Pages
     public async Task<bool?> TogglePlayAsync(Tab tab)
     {
         if (!_views.TryGetValue(tab, out var view) || view.CoreWebView2 is null) return null;
+        Thaw(view.CoreWebView2);
         string result;
         try
         {
@@ -76,6 +77,26 @@ public sealed class Pages
         Forget(tab);
         tab.IsAsleep = true;
         return true;
+    }
+
+    /// Freezes a tab's page out of sight: its scripts, timers and animations stop and
+    /// the engine lets its memory go, but the page stays as it was, and comes back
+    /// the moment it's shown (the engine wakes it itself). Not while it's on screen,
+    /// plays sound or downloads; the engine also declines while the page uses the
+    /// camera or microphone, and for its other sleeping-tab reasons.
+    public async Task<bool> TryFreezeAsync(Tab tab)
+    {
+        if (!_views.TryGetValue(tab, out var view) || tab == _shown || tab == _shown?.Partner) return false;
+        if (_keptForDownloads.Contains(tab) || tab.Url.Length == 0 || view.Visibility == Visibility.Visible) return false;
+        if (view.CoreWebView2 is not { IsSuspended: false, IsDocumentPlayingAudio: false } core) return false;
+        try { return await core.TrySuspendAsync(); }
+        catch (Exception) { return false; } // shown or closed meanwhile
+    }
+
+    /// Wakes a frozen page that's out of sight, before Dungaw asks it something.
+    static void Thaw(CoreWebView2 core)
+    {
+        if (core.IsSuspended) core.Resume();
     }
 
     /// Debugging only (DUNGAW_DEBUG_SW): attaches to extensions' background service
@@ -543,7 +564,13 @@ public sealed class Pages
     }
 
     public WebView2? ViewOf(Tab tab) => _views.GetValueOrDefault(tab);
-    public CoreWebView2? CoreOf(Tab tab) => ViewOf(tab)?.CoreWebView2;
+    /// The tab's page, woken first if it was frozen: whatever asks for it is about to use it.
+    public CoreWebView2? CoreOf(Tab tab)
+    {
+        if (ViewOf(tab)?.CoreWebView2 is not { } core) return null;
+        Thaw(core);
+        return core;
+    }
 
     /// Brings tab to the front, making its page view (and loading its address) if
     /// this is the first time.

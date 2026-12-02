@@ -1520,6 +1520,10 @@ public sealed partial class MainWindow : Window
         if (minutes > 0)
             foreach (var t in candidates.Where(t => now - t.LastActive > TimeSpan.FromMinutes(minutes)))
                 _pages.TrySleep(t);
+        // Out of sight for a minute: frozen (the page kept, its memory let go) long before it sleeps.
+        if (_state.Settings.FreezeTabs)
+            foreach (var t in candidates.Where(t => t.HasView && now - t.LastActive >= TimeSpan.FromMinutes(1)))
+                _ = _pages.TryFreezeAsync(t);
         if (pressure)
             foreach (var t in candidates)
                 if (t.HasView && _pages.TrySleep(t)) break;

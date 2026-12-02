@@ -90,6 +90,7 @@ public sealed partial class SettingsPanel : UserControl
         TabsOnTopToggle.IsOn = s.TabsOnTop;
         OpenLook();
         SleepBox.SelectedIndex = Array.IndexOf(SleepChoices, s.SleepAfterMinutes) is var i and >= 0 ? i : 2;
+        FreezeToggle.IsOn = s.FreezeTabs;
         BlockerToggle.IsOn = s.BlockerOn;
         ShowBlocker(animate: false);
         ShowLists();
@@ -137,6 +138,13 @@ public sealed partial class SettingsPanel : UserControl
     {
         if (_loading || SleepBox.SelectedIndex < 0) return;
         _state.Settings.SleepAfterMinutes = SleepChoices[SleepBox.SelectedIndex];
+        Changed();
+    }
+
+    void OnFreezeToggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _state.Settings.FreezeTabs = FreezeToggle.IsOn;
         Changed();
     }
 

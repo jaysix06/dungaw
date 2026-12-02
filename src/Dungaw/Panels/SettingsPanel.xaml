@@ -171,6 +171,10 @@
                                 <x:String>After 2 hours</x:String>
                             </ComboBox>
                         </local:SettingCard>
+                        <local:SettingCard Glyph="&#xE769;" Header="Freeze tabs in the background" Keywords="memory freeze suspend performance"
+                                           Description="A minute after you leave a tab, its page pauses and gives back memory. It comes back as you left it, without reloading. Tabs playing sound, on a call or downloading, and sites kept awake, keep running.">
+                            <ToggleSwitch x:Name="FreezeToggle" Toggled="OnFreezeToggled" />
+                        </local:SettingCard>
                     </StackPanel>
 
                     <!-- Appearance -->
