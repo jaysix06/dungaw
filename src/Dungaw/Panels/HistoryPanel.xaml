@@ -5,54 +5,95 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:Dungaw">
 
-    <!-- Ctrl+Y: every page you've been to, newest first. -->
+    <UserControl.Resources>
+        <CollectionViewSource x:Name="Days" IsSourceGrouped="True" />
+    </UserControl.Resources>
+
+    <!-- Ctrl+Y: every page you've been to, by day, newest first. Each row has its own
+         remove button (on hover, or with the keyboard on it); right-click for more. -->
     <Border Style="{StaticResource OverlayPanel}" KeyDown="OnKeyDown">
-        <Grid RowSpacing="8">
+        <Grid RowSpacing="10">
             <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <TextBox x:Name="Query" PlaceholderText="Search history" TextChanged="OnQueryChanged" />
-            <ListView x:Name="Results" Grid.Row="1" SelectionMode="Single" IsItemClickEnabled="True"
-                      ItemClick="OnResultClick">
+            <Grid Padding="4,2,0,0">
+                <TextBlock Text="History" Style="{StaticResource PanelTitle}" VerticalAlignment="Center" />
+                <TextBlock x:Name="CountText" HorizontalAlignment="Right" VerticalAlignment="Center"
+                           Style="{StaticResource CaptionText}" />
+            </Grid>
+            <TextBox x:Name="Query" Grid.Row="1" PlaceholderText="Search history" TextChanged="OnQueryChanged" />
+            <ListView x:Name="Results" Grid.Row="2" SelectionMode="Single" IsItemClickEnabled="True"
+                      ItemClick="OnResultClick"
+                      ContainerContentChanging="OnRowChanging">
+                <ListView.GroupStyle>
+                    <GroupStyle HidesIfEmpty="True">
+                        <GroupStyle.HeaderTemplate>
+                            <DataTemplate x:DataType="local:HistoryDay">
+                                <TextBlock Text="{x:Bind Name}" FontSize="12" FontWeight="SemiBold"
+                                           Foreground="{ThemeResource MutedTextBrush}" />
+                            </DataTemplate>
+                        </GroupStyle.HeaderTemplate>
+                        <GroupStyle.HeaderContainerStyle>
+                            <Style TargetType="ListViewHeaderItem">
+                                <Setter Property="MinHeight" Value="30" />
+                                <Setter Property="Padding" Value="12,8,12,2" />
+                                <Setter Property="Margin" Value="0" />
+                                <Setter Property="Background" Value="{ThemeResource PanelBrush}" />
+                            </Style>
+                        </GroupStyle.HeaderContainerStyle>
+                    </GroupStyle>
+                </ListView.GroupStyle>
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="local:HistoryRow">
-                        <Grid ColumnSpacing="12" Padding="0,6">
+                        <Grid ColumnSpacing="12" Padding="0,7" Background="Transparent" RightTapped="OnRowRightTapped">
                             <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="20" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <StackPanel>
-                                <TextBlock Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" Tag="title" />
-                                <TextBlock Text="{x:Bind Address}" FontSize="12" TextTrimming="CharacterEllipsis"
+                            <Grid VerticalAlignment="Center" Width="20" Height="20">
+                                <Image Source="{x:Bind Icon}" Width="16" Height="16" Visibility="{x:Bind HasIcon}" />
+                                <Border CornerRadius="{StaticResource SmallCorner}" Background="{ThemeResource PinTileBrush}"
+                                        Visibility="{x:Bind ShowLetter}">
+                                    <TextBlock Text="{x:Bind Letter}" FontSize="10" FontWeight="SemiBold"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                            </Grid>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" MaxLines="1" Tag="title" />
+                                <TextBlock Text="{x:Bind Address}" FontSize="12" TextTrimming="CharacterEllipsis" MaxLines="1"
                                            Foreground="{ThemeResource MutedTextBrush}" />
                             </StackPanel>
-                            <TextBlock Grid.Column="1" Text="{x:Bind When}" FontSize="12" VerticalAlignment="Center"
+                            <TextBlock Grid.Column="2" Text="{x:Bind Time}" FontSize="12" VerticalAlignment="Center"
                                        Foreground="{ThemeResource MutedTextBrush}" />
+                            <Button Grid.Column="3" Tag="reveal" Style="{StaticResource QuietButton}" Width="26" Height="26"
+                                    Content="&#xE711;" FontSize="10" Click="OnRemoveRowClick"
+                                    ToolTipService.ToolTip="Remove from history (Delete)" />
                         </Grid>
                     </DataTemplate>
                 </ListView.ItemTemplate>
             </ListView>
-            <TextBlock x:Name="EmptyText" Grid.Row="1" Style="{StaticResource EmptyState}" Visibility="Collapsed" />
-            <Grid Grid.Row="2">
-                <TextBlock x:Name="CountText" FontSize="12" VerticalAlignment="Center"
-                           Foreground="{ThemeResource MutedTextBrush}" />
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-                    <Button Content="Remove" Click="OnRemoveClick" ToolTipService.ToolTip="Remove the selected page (Delete)" />
-                    <Button Content="Clear history…">
-                        <Button.Flyout>
-                            <Flyout x:Name="ClearFlyout">
-                                <StackPanel Width="240" Spacing="10">
-                                    <TextBlock TextWrapping="Wrap"
-                                               Text="Remove every page from history? This can't be undone." />
-                                    <Button Content="Clear history" Click="OnClearClick"
-                                            Style="{StaticResource DangerButton}" />
-                                </StackPanel>
-                            </Flyout>
-                        </Button.Flyout>
-                    </Button>
-                </StackPanel>
+            <TextBlock x:Name="EmptyText" Grid.Row="2" Style="{StaticResource EmptyState}" Visibility="Collapsed" />
+            <Grid Grid.Row="3">
+                <TextBlock x:Name="HintText" FontSize="12" VerticalAlignment="Center"
+                           Foreground="{ThemeResource MutedTextBrush}"
+                           Text="Right-click a page to open it in a new tab or forget its whole site." />
+                <Button Content="Clear history…" HorizontalAlignment="Right">
+                    <Button.Flyout>
+                        <Flyout x:Name="ClearFlyout">
+                            <StackPanel Width="240" Spacing="10">
+                                <TextBlock TextWrapping="Wrap"
+                                           Text="Remove every page from history? This can't be undone." />
+                                <Button Content="Clear history" Click="OnClearClick"
+                                        Style="{StaticResource DangerButton}" />
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
             </Grid>
         </Grid>
     </Border>

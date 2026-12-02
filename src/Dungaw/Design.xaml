@@ -21,6 +21,18 @@
             <SolidColorBrush x:Key="PinTileBrush" Color="#0F000000" />
             <SolidColorBrush x:Key="PinTileHoverBrush" Color="#0A000000" />
             <SolidColorBrush x:Key="PrivateBrush" Color="#7A4FD6" />
+            <!-- Private tabs: a faint violet wash and a dashed violet edge, on tabs and round the page. -->
+            <SolidColorBrush x:Key="PrivateTintBrush" Color="#0F7A4FD6" />
+            <SolidColorBrush x:Key="PrivateStrokeBrush" Color="#B37A4FD6" />
+            <!-- The box a split view's two tabs share in the sidebar. -->
+            <SolidColorBrush x:Key="SplitBoxBrush" Color="#06000000" />
+            <SolidColorBrush x:Key="SplitBoxBorderBrush" Color="#1F000000" />
+            <!-- Over the half of a split view you're not in. -->
+            <SolidColorBrush x:Key="SplitVeilBrush" Color="#12000000" />
+            <!-- Drag a tab over the page: the two halves it can go to, and the one under the pointer. -->
+            <SolidColorBrush x:Key="DropZoneBrush" Color="#B8F4F4F5" />
+            <SolidColorBrush x:Key="DropZoneHotBrush" Color="#E6FFFFFF" />
+            <SolidColorBrush x:Key="DropZoneHotBorderBrush" Color="#8C2A2A2F" />
             <SolidColorBrush x:Key="ShieldBrush" Color="#2F7D5B" />
             <SolidColorBrush x:Key="ScrimBrush" Color="#33000000" />
             <SolidColorBrush x:Key="PanelBrush" Color="#FBFBFB" />
@@ -102,6 +114,14 @@
             <SolidColorBrush x:Key="PinTileBrush" Color="#12FFFFFF" />
             <SolidColorBrush x:Key="PinTileHoverBrush" Color="#0FFFFFFF" />
             <SolidColorBrush x:Key="PrivateBrush" Color="#B79CFF" />
+            <SolidColorBrush x:Key="PrivateTintBrush" Color="#14B79CFF" />
+            <SolidColorBrush x:Key="PrivateStrokeBrush" Color="#B3B79CFF" />
+            <SolidColorBrush x:Key="SplitBoxBrush" Color="#08FFFFFF" />
+            <SolidColorBrush x:Key="SplitBoxBorderBrush" Color="#26FFFFFF" />
+            <SolidColorBrush x:Key="SplitVeilBrush" Color="#38000000" />
+            <SolidColorBrush x:Key="DropZoneBrush" Color="#B8202024" />
+            <SolidColorBrush x:Key="DropZoneHotBrush" Color="#E62C2C31" />
+            <SolidColorBrush x:Key="DropZoneHotBorderBrush" Color="#A6ECECEE" />
             <SolidColorBrush x:Key="ShieldBrush" Color="#6FD0A2" />
             <SolidColorBrush x:Key="ScrimBrush" Color="#66000000" />
             <SolidColorBrush x:Key="PanelBrush" Color="#2A2A2A" />

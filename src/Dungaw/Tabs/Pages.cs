@@ -64,6 +64,49 @@ public sealed class Pages
         return result.Contains("paused") ? false : result.Contains("playing") ? true : null;
     }
 
+    // ------------------------------------------------------------ sound
+
+    /// Sites muted from private tabs: kept only while Dungaw runs, never written down.
+    readonly HashSet<string> _privateMutedSites = new(StringComparer.Ordinal);
+
+    /// Whether tab's site is muted (for a private tab, only for this run).
+    public bool IsSiteMuted(Tab tab)
+    {
+        var host = Domains.HostOf(tab.Url);
+        if (host.Length == 0) return false;
+        return tab.IsPrivate ? _privateMutedSites.Contains(Sites.Key(host)) : _state.Sites.Muted(host);
+    }
+
+    /// Mutes or unmutes every tab of tab's site.
+    public void SetSiteMuted(Tab tab, bool on)
+    {
+        var host = Domains.HostOf(tab.Url);
+        if (host.Length == 0) return;
+        if (!tab.IsPrivate) { _state.Sites.SetMuted(host, on); return; } // Changed applies it
+        if (on) _privateMutedSites.Add(Sites.Key(host)); else _privateMutedSites.Remove(Sites.Key(host));
+        ApplyMuteAll();
+    }
+
+    /// Mutes or unmutes one tab.
+    public void SetMuted(Tab tab, bool on)
+    {
+        tab.IsMuted = on;
+        ApplyMute(tab);
+    }
+
+    /// The engine's mute follows the tab's and its site's.
+    void ApplyMute(Tab tab)
+    {
+        tab.IsSiteMuted = IsSiteMuted(tab);
+        if (_views.TryGetValue(tab, out var view) && view.CoreWebView2 is { } core && core.IsMuted != tab.IsSilenced)
+            core.IsMuted = tab.IsSilenced;
+    }
+
+    void ApplyMuteAll()
+    {
+        foreach (var tab in _views.Keys.ToList()) ApplyMute(tab);
+    }
+
     // ------------------------------------------------------------ sleep
 
     /// Lets a tab's page go to save memory; it reloads from its address when shown.
@@ -232,23 +275,35 @@ public sealed class Pages
         _state = state;
         _shield = shield;
         _shield.Updated += OnRulesUpdated;
+        _state.Sites.Changed += () => _host.DispatcherQueue.TryEnqueue(ApplyMuteAll);
         SetUpSplit();
     }
 
     // ------------------------------------------------------------ split view
+
+    // In a split, each half has a slim header above its page (its icon and title,
+    // swap and close), the half you're not in is softly dimmed, and a grip in the
+    // gap resizes them. A private tab's page has a dashed violet edge round it.
 
     readonly Border _divider = new()
     {
         Background = Look.Palette.Transparent,
         Visibility = Visibility.Collapsed,
     };
+    readonly Border _grip = new()
+    {
+        Width = 4, Height = 44, CornerRadius = new CornerRadius(2),
+        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+    };
     readonly Border _outline = new()
     {
-        BorderThickness = new Thickness(2),
+        BorderThickness = new Thickness(1.5),
         CornerRadius = new CornerRadius(8),
         IsHitTestVisible = false,
         Visibility = Visibility.Collapsed,
     };
+    readonly Pane[] _panes = [new(), new()];
+    readonly Microsoft.UI.Xaml.Shapes.Rectangle[] _privateEdges = [PrivateEdge(), PrivateEdge()];
     Tab? _shown;
     bool _dragging;
 
@@ -256,26 +311,74 @@ public sealed class Pages
     public event Action<Tab>? PaneFocused;
     /// The divider was dragged: the left pane's new share of the width.
     public event Action<Tab, double>? SplitRatioChanged;
+    /// A half's header asked to swap sides, or to end the split view.
+    public event Action<Tab>? SwapRequested, UnsplitRequested;
+
+    /// One half's header and the veil over it while it's not the one in front.
+    sealed class Pane
+    {
+        public readonly Grid Header = new() { Height = 32, Padding = new Thickness(10, 0, 4, 0), ColumnSpacing = 8,
+            Background = Look.Palette.Transparent, Visibility = Visibility.Collapsed };
+        public readonly Image Icon = new() { Width = 14, Height = 14, VerticalAlignment = VerticalAlignment.Center };
+        public readonly TextBlock Title = new() { FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1,
+            VerticalAlignment = VerticalAlignment.Center };
+        public readonly Button Swap = PaneButton("", "Swap sides");
+        public readonly Button Close = PaneButton("", "Close split view (both tabs stay open)");
+        public readonly Border Veil = new() { IsHitTestVisible = false, Visibility = Visibility.Collapsed,
+            CornerRadius = new CornerRadius(8) };
+        public Tab? Tab;
+    }
+
+    static Button PaneButton(string glyph, string tip)
+    {
+        var b = new Button { Content = glyph, Width = 26, Height = 26, FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
+        if (Application.Current.Resources.TryGetValue("QuietButton", out var style)) b.Style = (Style)style;
+        ToolTipService.SetToolTip(b, tip);
+        return b;
+    }
+
+    static Microsoft.UI.Xaml.Shapes.Rectangle PrivateEdge() => new()
+    {
+        StrokeThickness = 2, StrokeDashArray = [3, 2], RadiusX = 8, RadiusY = 8, Margin = new Thickness(1),
+        IsHitTestVisible = false, Visibility = Visibility.Collapsed,
+    };
 
     void SetUpSplit()
     {
         _host.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         _host.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0) });
         _host.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0) });
+        // The headers' row (nothing in it outside a split), then the pages.
+        _host.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        _host.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         Grid.SetColumn(_divider, 1);
+        Grid.SetRowSpan(_divider, 2);
+        Grid.SetRowSpan(_outline, 2);
         _outline.BorderBrush = Look.Palette.Brush("SelectedRingBrush");
         Canvas.SetZIndex(_outline, 10);
         Canvas.SetZIndex(_divider, 11);
         _host.Children.Add(_divider);
         _host.Children.Add(_outline);
-        // A line down the middle of the gap, and the resize pointer over it.
-        _divider.Child = new Border
+        foreach (var edge in _privateEdges)
         {
-            Width = 2, CornerRadius = new CornerRadius(1), Margin = new Thickness(0, 40, 0, 40),
-            Background = Look.Palette.Brush("PageBorderBrush"),
+            edge.Stroke = Look.Palette.Brush("PrivateStrokeBrush");
+            Canvas.SetZIndex(edge, 9);
+            _host.Children.Add(edge);
+        }
+        for (int i = 0; i < 2; i++) SetUpPane(_panes[i], i * 2);
+
+        // The gap: a faint line down it and a grip in the middle that firms up under the pointer.
+        _grip.Background = Look.Palette.Brush("PageBorderBrush");
+        _divider.Child = new Grid
+        {
+            Children =
+            {
+                new Border { Width = 1, Margin = new Thickness(0, 12, 0, 12), Background = Look.Palette.Brush("PageBorderBrush") },
+                _grip,
+            },
         };
-        _divider.PointerEntered += (_, _) => SetCursor(true);
-        _divider.PointerExited += (_, _) => { if (!_dragging) SetCursor(false); };
+        _divider.PointerEntered += (_, _) => { SetCursor(true); Grip(true); };
+        _divider.PointerExited += (_, _) => { if (!_dragging) { SetCursor(false); Grip(false); } };
         _divider.PointerPressed += (s, e) => { _dragging = true; _divider.CapturePointer(e.Pointer); e.Handled = true; };
         _divider.PointerMoved += (s, e) =>
         {
@@ -289,12 +392,57 @@ public sealed class Pages
             _dragging = false;
             _divider.ReleasePointerCapture(e.Pointer);
             SetCursor(false);
-            if (_shown is { Partner: { } p } t)
-            {
-                var left = t.IsSplitLeft ? t : p;
-                SplitRatioChanged?.Invoke(left, ColumnRatio());
-            }
+            Grip(false);
+            RatioChosen(ColumnRatio());
         };
+        // A double-click shares the width evenly again.
+        _divider.DoubleTapped += (_, e) =>
+        {
+            if (_shown?.Partner is null) return;
+            ApplyRatio(0.5);
+            RatioChosen(0.5);
+            e.Handled = true;
+        };
+    }
+
+    void SetUpPane(Pane pane, int column)
+    {
+        pane.Header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        pane.Header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        pane.Header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        pane.Header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(pane.Title, 1);
+        Grid.SetColumn(pane.Swap, 2);
+        Grid.SetColumn(pane.Close, 3);
+        pane.Header.Children.Add(pane.Icon);
+        pane.Header.Children.Add(pane.Title);
+        pane.Header.Children.Add(pane.Swap);
+        pane.Header.Children.Add(pane.Close);
+        Grid.SetColumn(pane.Header, column);
+        Grid.SetColumn(pane.Veil, column);
+        Grid.SetRow(pane.Veil, 1);
+        Canvas.SetZIndex(pane.Veil, 8);
+        pane.Veil.Background = Look.Palette.Brush("SplitVeilBrush");
+        _host.Children.Add(pane.Header);
+        _host.Children.Add(pane.Veil);
+        // A click on a half's header makes it the one in front.
+        pane.Header.Tapped += (_, _) => { if (pane.Tab is { } t && t != _shown) PaneFocused?.Invoke(t); };
+        // The buttons' taps stop at them, so they don't also bring that half to the front.
+        pane.Swap.Tapped += (_, e) => e.Handled = true;
+        pane.Close.Tapped += (_, e) => e.Handled = true;
+        pane.Swap.Click += (_, _) => { if (pane.Tab is { } t) SwapRequested?.Invoke(t); };
+        pane.Close.Click += (_, _) => { if (pane.Tab is { } t) UnsplitRequested?.Invoke(t); };
+    }
+
+    void Grip(bool hot)
+    {
+        _grip.Background = Look.Palette.Brush(hot ? "SelectedRingBrush" : "PageBorderBrush");
+        Look.Motion.Animate(_grip, "Width", hot ? 6 : 4, 140);
+    }
+
+    void RatioChosen(double ratio)
+    {
+        if (_shown is { Partner: { } p } t) SplitRatioChanged?.Invoke(t.IsSplitLeft ? t : p, ratio);
     }
 
     void SetCursor(bool resize) =>
@@ -311,12 +459,13 @@ public sealed class Pages
     void ApplyRatio(double ratio)
     {
         _host.ColumnDefinitions[0].Width = new GridLength(ratio, GridUnitType.Star);
-        _host.ColumnDefinitions[1].Width = new GridLength(8);
+        _host.ColumnDefinitions[1].Width = new GridLength(10);
         _host.ColumnDefinitions[2].Width = new GridLength(1 - ratio, GridUnitType.Star);
     }
 
     /// Lays the page area out for tab: alone across the whole width, or beside
-    /// its partner with the divider between and an outline on the one in front.
+    /// its partner with the divider between, a header on each half, and the half
+    /// in front outlined (the other one dimmed).
     void Arrange(Tab? tab)
     {
         _shown = tab;
@@ -327,6 +476,8 @@ public sealed class Pages
             bool visible = t == tab || (partner is not null && t == partner);
             v.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
             if (!visible) continue;
+            if (_madeHidden.Remove(v)) Nudge(v);
+            Grid.SetRow(v, 1);
             if (partner is null) { Grid.SetColumn(v, 0); Grid.SetColumnSpan(v, 3); }
             else { Grid.SetColumn(v, t.IsSplitLeft ? 0 : 2); Grid.SetColumnSpan(v, 1); }
         }
@@ -336,6 +487,9 @@ public sealed class Pages
             _host.ColumnDefinitions[1].Width = new GridLength(0);
             _host.ColumnDefinitions[2].Width = new GridLength(0);
             _divider.Visibility = _outline.Visibility = Visibility.Collapsed;
+            foreach (var pane in _panes) ShowPane(pane, null, false);
+            EdgePrivate(_privateEdges[0], tab is { IsPrivate: true }, 0, 3);
+            EdgePrivate(_privateEdges[1], false, 2, 1);
             return;
         }
         ApplyRatio(tab.SplitRatio);
@@ -346,8 +500,70 @@ public sealed class Pages
             _ = Look.Motion.FadeIn(_outline, 260);
         }
         Grid.SetColumn(_outline, tab.IsSplitLeft ? 0 : 2);
+        var (left, right) = tab.IsSplitLeft ? (tab, partner) : (partner, tab);
+        ShowPane(_panes[0], left, left == tab);
+        ShowPane(_panes[1], right, right == tab);
+        EdgePrivate(_privateEdges[0], left.IsPrivate, 0, 1);
+        EdgePrivate(_privateEdges[1], right.IsPrivate, 2, 1);
         ResyncSoon();
     }
+
+    void EdgePrivate(Microsoft.UI.Xaml.Shapes.Rectangle edge, bool on, int column, int span)
+    {
+        Grid.SetColumn(edge, column);
+        Grid.SetColumnSpan(edge, span);
+        Grid.SetRow(edge, span == 3 ? 1 : 0);
+        Grid.SetRowSpan(edge, span == 3 ? 1 : 2);
+        Look.Motion.Toggle(edge, on, e => Look.Motion.FadeIn(e, 240), 160);
+    }
+
+    /// A half's header: its tab, full strength on the one in front; the veil on the other.
+    void ShowPane(Pane pane, Tab? tab, bool front)
+    {
+        if (pane.Tab != tab)
+        {
+            if (pane.Tab is not null) pane.Tab.PropertyChanged -= OnPaneTabChanged;
+            pane.Tab = tab;
+            if (tab is not null) tab.PropertyChanged += OnPaneTabChanged;
+        }
+        if (tab is null)
+        {
+            pane.Header.Visibility = pane.Veil.Visibility = Visibility.Collapsed;
+            return;
+        }
+        FillPane(pane);
+        pane.Header.Visibility = Visibility.Visible;
+        pane.Title.FontWeight = front ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
+        Look.Motion.FadeTo(pane.Header, front ? 1f : 0.55f, 200);
+        Look.Motion.Toggle(pane.Veil, !front, e => Look.Motion.FadeIn(e, 200), 160);
+    }
+
+    void FillPane(Pane pane)
+    {
+        if (pane.Tab is not { } tab) return;
+        pane.Title.Text = tab.DisplayTitle;
+        pane.Icon.Source = tab.Icon;
+        pane.Icon.Visibility = tab.Icon is null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    void OnPaneTabChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is not (nameof(Tab.Title) or nameof(Tab.Icon) or nameof(Tab.Url))) return;
+        foreach (var pane in _panes) if (pane.Tab == sender) FillPane(pane);
+    }
+
+    /// Page views made while out of sight, not shown yet.
+    readonly HashSet<WebView2> _madeHidden = [];
+
+    /// A view made out of sight can stay blank when it first comes on screen, until it
+    /// lays out again: a pixel more margin and back hands the engine its size.
+    static void Nudge(WebView2 view) => view.DispatcherQueue.TryEnqueue(() =>
+    {
+        var margin = view.Margin;
+        view.Margin = new Thickness(margin.Left, margin.Top, margin.Right + 1, margin.Bottom);
+        view.UpdateLayout();
+        view.DispatcherQueue.TryEnqueue(() => view.Margin = margin);
+    });
 
     // ------------------------------------------------------------ the page's width
 
@@ -610,6 +826,8 @@ public sealed class Pages
             return;
         }
         if (!_views.Remove(tab, out var view)) return;
+        tab.IsPlayingAudio = false;
+        _madeHidden.Remove(view);
         // A private tab's profile ends with it.
         if (tab.IsPrivate && view.CoreWebView2?.Profile is { } profile) _profiles.Remove(profile);
         _host.Children.Remove(view);
@@ -633,6 +851,8 @@ public sealed class Pages
             // created collapsed can stay blank after it is shown.
             bool onScreen = tab == _shown || (_shown is not null && tab == _shown.Partner);
             var view = await BuildViewAsync(tab, _host, onScreen);
+            // Made out of sight (a link opened in a background tab): nudged when first shown.
+            if (!onScreen) _madeHidden.Add(view);
             // Clicking into the other half of a split brings its tab to the front.
             view.GotFocus += (_, _) =>
             {
@@ -641,6 +861,7 @@ public sealed class Pages
             _views[tab] = view;
             tab.HasView = true;
             tab.IsAsleep = false;
+            ApplyMute(tab);
             if (navigate && tab.Url.Length > 0) view.CoreWebView2.Navigate(tab.Url);
             return view;
         }
@@ -803,6 +1024,8 @@ public sealed class Pages
                 return;
             }
             tab.Url = core.Source;
+            // Another site may be muted, or not.
+            if (_views.ContainsKey(tab)) ApplyMute(tab);
         };
         core.DocumentTitleChanged += (_, _) =>
         {
@@ -857,11 +1080,19 @@ public sealed class Pages
                 || (!tab.IsPrivate && _state.Sites.AllowPopups(Domains.HostOf(core.Source)));
             if (!allowed || OpenPopupTab is null) { e.Handled = true; return; }
             var deferral = e.GetDeferral(); _answering++;
-            var popup = OpenPopupTab(tab, true);
+            // A pop-up window with a size or place of its own (a sign-in window) comes to
+            // the front; a link opened in a new tab or window stays behind this page.
+            bool popupWindow = e.WindowFeatures.HasSize || e.WindowFeatures.HasPosition;
+            var popup = OpenPopupTab(tab, popupWindow || !e.IsUserInitiated);
             _ = AttachPopupAsync(tab, popup, e, deferral);
         };
+        core.ContextMenuRequested += (_, e) => ShapeLinkMenu(tab, e, environment);
         core.ContainsFullScreenElementChanged += (_, _) => FullScreenChanged?.Invoke(core.ContainsFullScreenElement);
-        core.IsDocumentPlayingAudioChanged += (_, _) => AudioChanged?.Invoke(tab, core.IsDocumentPlayingAudio);
+        core.IsDocumentPlayingAudioChanged += (_, _) =>
+        {
+            tab.IsPlayingAudio = core.IsDocumentPlayingAudio;
+            AudioChanged?.Invoke(tab, core.IsDocumentPlayingAudio);
+        };
         core.ContentLoading += (_, _) => tab.HasContent = true;
         core.DownloadStarting += (_, e) =>
         {
@@ -874,7 +1105,7 @@ public sealed class Pages
             _keptForDownloads.Add(tab);
             op.StateChanged += (_, _) =>
             {
-                if (op.State == CoreWebView2DownloadState.InProgress) return;
+                if (op.State == CoreWebView2DownloadState.InProgress || Tabs.Downloads.IsPaused(op)) return;
                 _keptForDownloads.Remove(tab);
                 if (_closedWhileDownloading.Remove(tab)) Remove(tab);
             };
@@ -921,6 +1152,34 @@ public sealed class Pages
         {
             _answering--; deferral.Complete();
         }
+    }
+
+    /// "Open link in new tab" (or private tab) from a page's right-click menu: the
+    /// window opens it behind the page.
+    public event Action<Tab, string, bool>? OpenLinkRequested;
+
+    /// Dungaw has one window, so a link's "Open link in new window" becomes "Open link
+    /// in new tab" (which stays behind the page), with "Open link in private tab" after it.
+    void ShapeLinkMenu(Tab tab, CoreWebView2ContextMenuRequestedEventArgs e, CoreWebView2Environment environment)
+    {
+        if (OpenLinkRequested is null || !e.ContextMenuTarget.HasLinkUri) return;
+        var url = e.ContextMenuTarget.LinkUri;
+        if (!url.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return;
+        var items = e.MenuItems;
+        int at = -1;
+        for (int i = 0; i < items.Count; i++)
+            if (items[i].Name == "openLinkInNewWindow") { at = i; break; }
+        try
+        {
+            var inTab = environment.CreateContextMenuItem("Open link in new tab", null, CoreWebView2ContextMenuItemKind.Command);
+            inTab.CustomItemSelected += (_, _) => _host.DispatcherQueue.TryEnqueue(() => OpenLinkRequested?.Invoke(tab, url, false));
+            var inPrivate = environment.CreateContextMenuItem("Open link in private tab", null, CoreWebView2ContextMenuItemKind.Command);
+            inPrivate.CustomItemSelected += (_, _) => _host.DispatcherQueue.TryEnqueue(() => OpenLinkRequested?.Invoke(tab, url, true));
+            if (at >= 0) items.RemoveAt(at); else at = 0;
+            items.Insert(at, inTab);
+            items.Insert(at + 1, inPrivate);
+        }
+        catch (Exception ex) { App.Debug("link menu: " + ex.Message); }
     }
 
     /// Gives a new window's page view to the page that asked for it. If that page

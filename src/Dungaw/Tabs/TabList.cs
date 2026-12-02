@@ -166,6 +166,48 @@ public sealed class TabList
         Unsplit(left);
         Unsplit(right);
         Pair(left, right, ratio);
+        KeepTogether(Normal, left, right);
+        Changed?.Invoke();
+    }
+
+    /// The two halves change sides.
+    public void Swap(Tab tab)
+    {
+        if (tab.Partner is not { } other) return;
+        tab.IsSplitLeft = !tab.IsSplitLeft;
+        other.IsSplitLeft = !tab.IsSplitLeft;
+        var (left, right) = tab.IsSplitLeft ? (tab, other) : (other, tab);
+        KeepTogether(Normal, left, right);
+        Changed?.Invoke();
+    }
+
+    /// Puts a pair's right half just below its left one in list, so the sidebar
+    /// shows them as one box.
+    public static void KeepTogether(IList<Tab> list, Tab left, Tab right)
+    {
+        int l = list.IndexOf(left), r = list.IndexOf(right);
+        if (l < 0 || r < 0 || r == l + 1) return;
+        if (list is ObservableCollection<Tab> live) { live.Move(r, r > l ? l + 1 : l); return; }
+        list.RemoveAt(r);
+        list.Insert(list.IndexOf(left) + 1, right);
+    }
+
+    /// After a drag in the list: a pair stays together, following the half that was
+    /// moved (a tab dropped between two halves ends up outside them).
+    public void Regroup(Tab? moved)
+    {
+        if (moved is { Partner: { } p } && Normal.Contains(moved))
+        {
+            var (left, right) = moved.IsSplitLeft ? (moved, p) : (p, moved);
+            if (moved == left) KeepTogether(Normal, left, right);
+            else
+            {
+                int l = Normal.IndexOf(left), r = Normal.IndexOf(right);
+                if (l >= 0 && r >= 0 && l != r - 1) Normal.Move(l, l < r ? r - 1 : r);
+            }
+        }
+        foreach (var left in Normal.Where(t => t is { IsSplit: true, IsSplitLeft: true }).ToList())
+            KeepTogether(Normal, left, left.Partner!);
         Changed?.Invoke();
     }
 

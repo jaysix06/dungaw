@@ -101,8 +101,8 @@ public sealed partial class MainWindow
     /// A bookmark from the bar: in the tab in front, as Search opens it, or a new one.
     void OpenFromBar(string url, bool newTab)
     {
-        var tab = !newTab && _tabs.Selected is { } shown ? shown : _tabs.Add(new Tab(url));
-        Run(Go(tab, url));
+        if (newTab) { OpenInBackground(url); return; }
+        if (_tabs.Selected is { } shown) Run(Go(shown, url));
     }
 
     /// Whether the bar shows for the tab in front, and the page's room under it.

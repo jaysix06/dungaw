@@ -43,6 +43,8 @@ public sealed partial class MainWindow
         if (item.ContentTemplateRoot is not FrameworkElement row) return;
         bool tile = sender == PinnedView || sender == TopPinnedView;
         if (tile) { Lift.SetOn(row, true); TintOnHover(row); }
+        // Across the top the halves of a split sit side by side, so no shared box there.
+        if (HoverReveal.Find<Border>(row, "splitbox") is { } box) box.Opacity = sender == TopTabsView ? 0 : 1;
         if (args.Item is Tab tab && tab == _arriving)
         {
             _arriving = null;

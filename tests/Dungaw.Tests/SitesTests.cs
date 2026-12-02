@@ -38,6 +38,19 @@ public class SitesTests
     }
 
     [Fact]
+    public void Muting_covers_the_whole_site_and_is_saved_until_unmuted()
+    {
+        var s = new Sites();
+        s.SetMuted("music.youtube.com", true);
+        Assert.True(s.Muted("www.youtube.com"));
+        Assert.False(s.Muted("vimeo.com"));
+        Assert.Contains("youtube.com", s.Snapshot().Keys);
+        s.SetMuted("youtube.com", false);
+        Assert.False(s.Muted("music.youtube.com"));
+        Assert.Empty(s.Snapshot());
+    }
+
+    [Fact]
     public void Changed_fires()
     {
         var s = new Sites();

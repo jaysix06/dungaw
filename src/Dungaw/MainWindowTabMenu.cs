@@ -1,0 +1,115 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Dungaw.Tabs;
+
+namespace Dungaw;
+
+/// A tab's right-click menu, made as it opens so it only offers what fits that
+/// tab: sound, split view (with plain names for which tab goes where), the rest.
+public sealed partial class MainWindow
+{
+    void OnTabMenuOpening(object? sender, object e)
+    {
+        if (sender is not MenuFlyout menu) return;
+        menu.Items.Clear();
+        if ((menu.Target as FrameworkElement)?.DataContext is not Tab tab) return;
+
+        MenuFlyoutItem Item(string text, string glyph, Action click, string? command = null)
+        {
+            var item = new MenuFlyoutItem { Text = text, Icon = new FontIcon { Glyph = glyph } };
+            if (command is not null && KeyHints.Of(command) is { Length: > 0 } key) item.KeyboardAcceleratorTextOverride = key;
+            item.Click += (_, _) => click();
+            menu.Items.Add(item);
+            return item;
+        }
+        void Line() { if (menu.Items.Count > 0 && menu.Items[^1] is not MenuFlyoutSeparator) menu.Items.Add(new MenuFlyoutSeparator()); }
+
+        if (tab.IsPinned) Item("Unpin", "", () => { _tabs.SetPinned(tab, false); SyncSelection(); });
+        else Item("Pin", "", () => _tabs.SetPinned(tab, true));
+
+        // Sound: this tab alone, or every tab of its site.
+        Line();
+        Item(tab.IsMuted ? "Unmute tab" : "Mute tab", tab.IsMuted ? "" : "",
+            () => ToggleMute(tab), "mutetab");
+        var site = Store.Sites.Key(Domains.HostOf(tab.Url));
+        if (site.Length > 0)
+        {
+            bool siteMuted = _pages.IsSiteMuted(tab);
+            Item(siteMuted ? $"Unmute {site}" : $"Mute {site}", siteMuted ? "" : "",
+                () => _pages.SetSiteMuted(tab, !siteMuted));
+        }
+
+        // Split view: never for pinned tabs, which can't be half of one.
+        if (!tab.IsPinned)
+        {
+            Line();
+            if (tab.Partner is { } partner)
+            {
+                Item("Swap sides", "", () => SwapSplit(tab), "swapsplit");
+                Item("Close split view", "", () => Unsplit(tab), "unsplit");
+                Item("Close this side", "", () => CloseTab(tab));
+            }
+            else
+            {
+                if (_tabs.Selected is { IsPinned: false, Partner: { } other } inSplit && inSplit != tab)
+                {
+                    // The tab in front is already half of a split: this one takes the other half's place.
+                    bool otherLeft = other.IsSplitLeft;
+                    var swapIn = Item($"Replace \"{Short(other.DisplayTitle)}\" in split view", "",
+                        () => SplitPair(otherLeft ? tab : inSplit, otherLeft ? inSplit : tab, front: inSplit));
+                    ToolTipService.SetToolTip(swapIn, $"This tab goes where \"{Short(other.DisplayTitle)}\" is; that tab stays open");
+                }
+                else if (_tabs.Selected is { IsPinned: false } current && current != tab)
+                {
+                    var with = Item("Split view with current tab", "", () => SplitPair(current, tab, front: current));
+                    ToolTipService.SetToolTip(with, $"\"{Short(current.DisplayTitle)}\" on the left, this tab on the right");
+                }
+                menu.Items.Add(SplitWithMenu(tab));
+            }
+        }
+
+        Line();
+        Item("Duplicate", "", () => Duplicate(tab), "duplicate");
+        Item("Copy address", "", () => CopyAddress(tab), "copyurl");
+        Line();
+        Item("Close", "", () => { if (tab.IsPinned) _tabs.Close(tab); else CloseWithMotion(tab); }, "close");
+    }
+
+    /// "Split view with ›": this tab on the left, the chosen one (or a new tab) on the right.
+    MenuFlyoutSubItem SplitWithMenu(Tab tab)
+    {
+        var sub = new MenuFlyoutSubItem { Text = "Split view with", Icon = new FontIcon { Glyph = "" } };
+        var fresh = new MenuFlyoutItem { Text = "A new tab", Icon = new FontIcon { Glyph = "" } };
+        fresh.Click += (_, _) => SplitWithNewTab(tab);
+        sub.Items.Add(fresh);
+        var others = _tabs.Normal.Where(t => t != tab && !t.IsSplit).ToList();
+        if (others.Count > 0) sub.Items.Add(new MenuFlyoutSeparator());
+        foreach (var other in others.Take(20))
+        {
+            var item = new MenuFlyoutItem { Text = Short(other.DisplayTitle) };
+            if (other.Icon is { } icon) item.Icon = new ImageIcon { Source = icon };
+            else item.Icon = new FontIcon { Glyph = "" };
+            item.Click += (_, _) => SplitPair(tab, other, front: tab);
+            sub.Items.Add(item);
+        }
+        return sub;
+    }
+
+    static string Short(string text) => text.Length > 40 ? text[..39] + "…" : text;
+
+    // ------------------------------------------------------------ sound
+
+    void OnSpeakerClick(object sender, RoutedEventArgs e)
+    {
+        if (TabOf(sender) is not { } tab) return;
+        // Quiet because its whole site is muted: the speaker unmutes the site.
+        if (tab.IsSiteMuted && !tab.IsMuted) _pages.SetSiteMuted(tab, false);
+        else ToggleMute(tab);
+    }
+
+    void ToggleMute(Tab tab)
+    {
+        _pages.SetMuted(tab, !tab.IsMuted);
+        ShowNotice(tab.IsMuted ? "Tab muted." : "Tab unmuted.");
+    }
+}

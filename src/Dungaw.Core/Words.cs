@@ -30,4 +30,17 @@ public static class Words
         if (local.Date == today.AddDays(-1)) return "Yesterday";
         return local.ToString(local.Year == today.Year ? "d MMM" : "d MMM yyyy", CultureInfo.CurrentCulture);
     }
+
+    /// A day's heading in a list grouped by day (both dates local): "Today",
+    /// "Yesterday", the weekday within the week, else the date, with the year only
+    /// when it isn't this one.
+    public static string Day(DateTime day, DateTime today)
+    {
+        day = day.Date; today = today.Date;
+        if (day == today) return "Today";
+        if (day == today.AddDays(-1)) return "Yesterday";
+        var culture = CultureInfo.CurrentCulture;
+        if (day > today.AddDays(-7) && day < today) return day.ToString("dddd", culture);
+        return day.ToString(day.Year == today.Year ? "dddd, d MMMM" : "d MMMM yyyy", culture);
+    }
 }

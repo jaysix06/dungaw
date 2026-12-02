@@ -19,71 +19,86 @@
                       ToolTipService.ToolTip="{x:Bind DisplayTitle, Mode=OneWay}"
                       PointerReleased="OnTabPointerReleased">
                     <Grid.ContextFlyout>
-                        <MenuFlyout>
-                            <MenuFlyoutItem Text="Unpin" Click="OnUnpinClick" />
-                            <MenuFlyoutItem Text="Duplicate" Click="OnDuplicateClick" />
-                            <MenuFlyoutItem Text="Copy address" Click="OnCopyAddressClick" />
-                            <MenuFlyoutSeparator />
-                            <MenuFlyoutItem Text="Close" Click="OnCloseTabClick" />
-                        </MenuFlyout>
+                        <MenuFlyout Opening="OnTabMenuOpening" />
                     </Grid.ContextFlyout>
                     <!-- Under the pointer: a tint inside the tile, so it grows with the tile's spring. -->
                     <Border Background="{ThemeResource PinTileHoverBrush}" Opacity="0" IsHitTestVisible="False" Tag="hover" />
+                    <!-- Private: a faint violet wash and a dashed edge. -->
+                    <Border Background="{ThemeResource PrivateTintBrush}" IsHitTestVisible="False"
+                            Visibility="{x:Bind IsPrivate}" />
+                    <Rectangle Stroke="{ThemeResource PrivateStrokeBrush}" StrokeThickness="1" StrokeDashArray="3 2"
+                               RadiusX="7" RadiusY="7" Margin="0.5" IsHitTestVisible="False"
+                               Visibility="{x:Bind IsPrivate}" />
                     <Image Source="{x:Bind Icon, Mode=OneWay}" Width="18" Height="18"
                            Visibility="{x:Bind HasIcon, Mode=OneWay}" />
                     <TextBlock Text="{x:Bind Letter, Mode=OneWay}" FontWeight="SemiBold"
                                HorizontalAlignment="Center" VerticalAlignment="Center"
                                Visibility="{x:Bind ShowLetter, Mode=OneWay}" />
-                    <Border Width="6" Height="6" CornerRadius="3" Background="{ThemeResource PrivateBrush}"
-                            HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,4,4,0"
-                            Visibility="{x:Bind IsPrivate}" />
+                    <!-- Playing or muted: a small speaker in the corner. -->
+                    <FontIcon Glyph="{x:Bind SpeakerGlyph, Mode=OneWay}" FontSize="9" Margin="0,3,4,0"
+                              HorizontalAlignment="Right" VerticalAlignment="Top"
+                              Foreground="{ThemeResource IconBrush}" IsHitTestVisible="False"
+                              Visibility="{x:Bind ShowSpeaker, Mode=OneWay}" />
                 </Grid>
             </DataTemplate>
 
             <!-- A tab in the list down the side. -->
             <DataTemplate x:Key="TabTemplate" x:DataType="tabs:Tab">
-                <Grid Height="34" ColumnSpacing="8" Padding="2,0,0,0" Background="Transparent"
+                <Grid Height="34" Background="Transparent"
                       Opacity="{x:Bind DimOpacity, Mode=OneWay}"
                       ToolTipService.ToolTip="{x:Bind DisplayTitle, Mode=OneWay}"
                       PointerReleased="OnTabPointerReleased">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="16" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
                     <Grid.ContextFlyout>
-                        <MenuFlyout>
-                            <MenuFlyoutItem Text="Pin" Click="OnPinClick" />
-                            <MenuFlyoutItem Text="Split with the tab in front" Click="OnSplitWithClick" />
-                            <MenuFlyoutItem Text="Separate split" Click="OnSeparateClick" />
-                            <MenuFlyoutItem Text="Duplicate" Click="OnDuplicateClick" />
-                            <MenuFlyoutItem Text="Copy address" Click="OnCopyAddressClick" />
-                            <MenuFlyoutSeparator />
-                            <MenuFlyoutItem Text="Close" Click="OnCloseTabClick" />
-                        </MenuFlyout>
+                        <MenuFlyout Opening="OnTabMenuOpening" />
                     </Grid.ContextFlyout>
-                    <Grid VerticalAlignment="Center">
-                        <Image Source="{x:Bind Icon, Mode=OneWay}" Width="16" Height="16"
-                               Visibility="{x:Bind HasIcon, Mode=OneWay}" />
-                        <Border Width="16" Height="16" CornerRadius="{StaticResource SmallCorner}" Background="{ThemeResource PinTileBrush}"
-                                Visibility="{x:Bind ShowLetter, Mode=OneWay}">
-                            <TextBlock Text="{x:Bind Letter, Mode=OneWay}" FontSize="10" FontWeight="SemiBold"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
+                    <!-- The two halves of a split view share one box: the left half on top,
+                         the right below (it reaches over the row's padding and the gap between rows). -->
+                    <Border Tag="splitbox" Margin="-6,-1,-2,-1" IsHitTestVisible="False"
+                            BorderBrush="{ThemeResource SplitBoxBorderBrush}" Background="{ThemeResource SplitBoxBrush}"
+                            BorderThickness="{x:Bind SplitEdges, Mode=OneWay}" CornerRadius="{x:Bind SplitCorners, Mode=OneWay}"
+                            Visibility="{x:Bind IsSplit, Mode=OneWay}" />
+                    <!-- Private: a faint violet wash and a dashed edge. -->
+                    <Border Margin="-6,1,-2,1" CornerRadius="{StaticResource CardCorner}" IsHitTestVisible="False"
+                            Background="{ThemeResource PrivateTintBrush}" Visibility="{x:Bind IsPrivate}" />
+                    <Rectangle Margin="-6,1,-2,1" RadiusX="7" RadiusY="7" IsHitTestVisible="False"
+                               Stroke="{ThemeResource PrivateStrokeBrush}" StrokeThickness="1" StrokeDashArray="3 2"
+                               Visibility="{x:Bind IsPrivate}" />
+                    <Grid ColumnSpacing="8" Padding="2,0,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="16" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Grid VerticalAlignment="Center">
+                            <Image Source="{x:Bind Icon, Mode=OneWay}" Width="16" Height="16"
+                                   Visibility="{x:Bind HasIcon, Mode=OneWay}" />
+                            <Border Width="16" Height="16" CornerRadius="{StaticResource SmallCorner}" Background="{ThemeResource PinTileBrush}"
+                                    Visibility="{x:Bind ShowLetter, Mode=OneWay}">
+                                <TextBlock Text="{x:Bind Letter, Mode=OneWay}" FontSize="10" FontWeight="SemiBold"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                        </Grid>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <FontIcon Glyph="&#xE72E;" FontSize="11" Foreground="{ThemeResource PrivateBrush}"
+                                      Visibility="{x:Bind IsPrivate}" ToolTipService.ToolTip="Private tab" />
+                            <!-- Which side of the split view it's on. -->
+                            <FontIcon Glyph="{x:Bind SplitSideGlyph, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource IconBrush}"
+                                      Visibility="{x:Bind IsSplit, Mode=OneWay}"
+                                      ToolTipService.ToolTip="{x:Bind SplitSideTip, Mode=OneWay}" />
+                            <TextBlock Text="{x:Bind DisplayTitle, Mode=OneWay}" TextTrimming="CharacterEllipsis"
+                                       MaxLines="1" FontSize="13" Tag="title" />
+                        </StackPanel>
+                        <!-- Playing or muted: click to mute or unmute. -->
+                        <Button Grid.Column="2" Style="{StaticResource QuietButton}" Width="24" Height="24"
+                                Content="{x:Bind SpeakerGlyph, Mode=OneWay}" FontSize="11" Click="OnSpeakerClick"
+                                ToolTipService.ToolTip="{x:Bind SpeakerTip, Mode=OneWay}"
+                                Visibility="{x:Bind ShowSpeaker, Mode=OneWay}" />
+                        <Button Grid.Column="3" Style="{StaticResource QuietButton}" Width="24" Height="24"
+                                Content="&#xE711;" FontSize="10" Click="OnCloseTabClick"
+                                ToolTipService.ToolTip="{x:Bind local:KeyHints.With('Close', 'close')}"
+                                Visibility="{x:Bind IsSelected, Mode=OneWay}" />
                     </Grid>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                        <FontIcon Glyph="&#xE72E;" FontSize="11" Foreground="{ThemeResource PrivateBrush}"
-                                  Visibility="{x:Bind IsPrivate}" />
-                        <!-- Half of a split view. -->
-                        <FontIcon Glyph="&#xE89A;" FontSize="11" Foreground="{ThemeResource IconBrush}"
-                                  Visibility="{x:Bind IsSplit, Mode=OneWay}" />
-                        <TextBlock Text="{x:Bind DisplayTitle, Mode=OneWay}" TextTrimming="CharacterEllipsis"
-                                   MaxLines="1" FontSize="13" Tag="title" />
-                    </StackPanel>
-                    <Button Grid.Column="2" Style="{StaticResource QuietButton}" Width="24" Height="24"
-                            Content="&#xE711;" FontSize="10" Click="OnCloseTabClick"
-                            ToolTipService.ToolTip="{x:Bind local:KeyHints.With('Close', 'close')}"
-                            Visibility="{x:Bind IsSelected, Mode=OneWay}" />
                 </Grid>
             </DataTemplate>
 
@@ -214,6 +229,16 @@
                     <!-- The star and the shield: out of the way while you type, so what you
                          type has the whole field. -->
                     <StackPanel x:Name="FieldButtons" Grid.Column="1" Orientation="Horizontal">
+                        <!-- A private tab says so, in its own colour. -->
+                        <Border x:Name="PrivateChip" Visibility="Collapsed" VerticalAlignment="Center" Margin="0,0,4,0"
+                                Padding="7,2,7,2" CornerRadius="10" Background="{ThemeResource PrivateTintBrush}"
+                                ToolTipService.ToolTip="Private tab: no history, and its cookies and site data go when it closes.">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <FontIcon Glyph="&#xE72E;" FontSize="10" Foreground="{ThemeResource PrivateBrush}" />
+                                <TextBlock x:Name="PrivateChipLabel" Text="Private" FontSize="11" FontWeight="SemiBold" Margin="0,0,1,0"
+                                           Foreground="{ThemeResource PrivateBrush}" />
+                            </StackPanel>
+                        </Border>
                         <!-- Filled when the page is bookmarked; click (or Ctrl+D) to toggle. -->
                         <Button x:Name="StarButton" Style="{StaticResource QuietButton}"
                                 Width="26" Content="&#xE734;" FontSize="12" Click="OnStarClick"
@@ -245,6 +270,9 @@
                                                       ToolTipService.ToolTip="Its tabs never freeze or sleep, at the cost of memory." />
                                         <ToggleSwitch x:Name="PopupsToggle" Header="Let it open pop-ups"
                                                       Toggled="OnPopupsToggled" />
+                                        <ToggleSwitch x:Name="SiteMuteToggle" Header="Mute this site"
+                                                      Toggled="OnSiteMuteToggled"
+                                                      ToolTipService.ToolTip="Every tab of this site stays silent." />
                                         <TextBlock Text="Permissions" Style="{StaticResource SettingGroupHeader}" Margin="0,4,0,0" />
                                         <StackPanel x:Name="PermissionsPanel" Spacing="4" />
                                         <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource MutedTextBrush}"
@@ -281,7 +309,7 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
-                        <!-- The space's name (when there's more than one), above everything in it;
+                        <!-- The space's name ("Home" until you make another), above everything in it;
                              on its right, a new tab and the menu of downloads, bookmarks, history and extensions. -->
                         <Grid Margin="0,0,0,4">
                             <Grid.ColumnDefinitions>
@@ -290,7 +318,8 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock x:Name="SpaceNameText" FontSize="11" FontWeight="SemiBold" Margin="6,2,6,2"
                                        TextTrimming="CharacterEllipsis" MaxLines="1" VerticalAlignment="Center"
-                                       Foreground="{ThemeResource MutedTextBrush}" Visibility="Collapsed" />
+                                       Foreground="{ThemeResource MutedTextBrush}"
+                                       RightTapped="OnSpaceNameRightTapped" ToolTipService.ToolTip="Right-click to rename" />
                             <StackPanel x:Name="SpaceButtons" Grid.Column="1" Orientation="Horizontal" Spacing="2"
                                         VerticalAlignment="Center">
                                 <Button x:Name="NewTabButton" Style="{StaticResource QuietButton}" Width="26" Height="26"
@@ -466,7 +495,6 @@
 
         <!-- The page, and nothing else. -->
         <Grid x:Name="PageFrame" Grid.Column="1" Grid.Row="1" Margin="0,0,8,8"
-              AllowDrop="True" DragOver="OnPageDragOver" Drop="OnPageDrop"
               Background="{ThemeResource PageSurfaceBrush}">
             <!-- The wall behind a blank tab, drawn at the screen's own pixels (unscaled). -->
             <Image x:Name="WallImage" Stretch="None" HorizontalAlignment="Left" VerticalAlignment="Top"
@@ -477,6 +505,16 @@
             <!-- On a blank tab the one field sits here, in the middle of the page. -->
             <Border x:Name="CenterAddressSlot" HorizontalAlignment="Center" VerticalAlignment="Center"
                     Width="620" Margin="24,0,24,80" Visibility="Collapsed" />
+            <!-- On a blank private tab: what private means, under the field. -->
+            <Border x:Name="PrivateNote" Style="{StaticResource PanelBorder}" Padding="12,7" CornerRadius="16"
+                    HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24,56,24,0"
+                    Visibility="Collapsed" IsHitTestVisible="False">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <FontIcon Glyph="&#xE72E;" FontSize="12" Foreground="{ThemeResource PrivateBrush}" VerticalAlignment="Center" />
+                    <TextBlock FontSize="12" Foreground="{ThemeResource MutedTextBrush}" TextWrapping="Wrap" MaxWidth="520"
+                               Text="Private tab: nothing goes into history, and its cookies and site data are forgotten when you close it." />
+                </StackPanel>
+            </Border>
             <!-- A site asks for something (camera, location...): Dungaw's own question, remembered per site. -->
             <Border x:Name="PermissionBar" Style="{StaticResource PanelBorder}" Padding="14,10"
                     HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,12,0,0" Visibility="Collapsed">
@@ -492,6 +530,58 @@
                     Visibility="Collapsed" IsHitTestVisible="False">
                 <TextBlock x:Name="NoticeText" FontSize="13" TextWrapping="Wrap" MaxWidth="520" />
             </Border>
+            <!-- A link opened in a new tab stays behind the page you're on: this takes you to it. -->
+            <Border x:Name="GoToTab" Style="{StaticResource PanelBorder}" Padding="4" CornerRadius="22"
+                    HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,18,18"
+                    Visibility="Collapsed" PointerEntered="OnGoToTabPointerEntered" PointerExited="OnGoToTabPointerExited">
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                    <Button x:Name="GoToTabMain" Style="{StaticResource QuietTextButton}" Height="Auto"
+                            Padding="10,6,12,6" CornerRadius="18" Click="OnGoToTabClick">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Grid Width="18" Height="18" VerticalAlignment="Center">
+                                <Image x:Name="GoToTabIcon" Width="16" Height="16" />
+                                <FontIcon x:Name="GoToTabGlyph" Glyph="&#xE8A7;" FontSize="14"
+                                          Foreground="{ThemeResource IconBrush}" />
+                            </Grid>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock x:Name="GoToTabTitle" FontSize="11" MaxWidth="220" MaxLines="1"
+                                           TextTrimming="CharacterEllipsis" Foreground="{ThemeResource MutedTextBrush}" />
+                                <TextBlock x:Name="GoToTabLabel" Text="Go to tab" FontSize="13" FontWeight="SemiBold" />
+                            </StackPanel>
+                            <FontIcon Glyph="&#xE72A;" FontSize="11" VerticalAlignment="Center"
+                                      Foreground="{ThemeResource IconBrush}" />
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource QuietButton}" Width="28" Height="28" VerticalAlignment="Center"
+                            Content="&#xE711;" FontSize="9" Click="OnGoToTabDismissClick"
+                            ToolTipService.ToolTip="Dismiss" />
+                </StackPanel>
+            </Border>
+            <!-- While a tab is dragged from the side: drop it on a half to show it there, beside this page. -->
+            <Grid x:Name="SplitDropZones" Padding="14" ColumnSpacing="14" Visibility="Collapsed">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border x:Name="DropLeft" Tag="left" CornerRadius="{StaticResource PanelCorner}" BorderThickness="1.5"
+                        BorderBrush="{ThemeResource SplitBoxBorderBrush}" Background="{ThemeResource DropZoneBrush}"
+                        AllowDrop="True" DragEnter="OnDropZoneEnter" DragOver="OnDropZoneOver"
+                        DragLeave="OnDropZoneLeave" Drop="OnDropZoneDrop">
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8" IsHitTestVisible="False">
+                        <FontIcon Glyph="&#xE90C;" FontSize="26" Foreground="{ThemeResource IconBrush}" />
+                        <TextBlock Text="Show on the left" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                    </StackPanel>
+                </Border>
+                <Border x:Name="DropRight" Grid.Column="1" Tag="right" CornerRadius="{StaticResource PanelCorner}" BorderThickness="1.5"
+                        BorderBrush="{ThemeResource SplitBoxBorderBrush}" Background="{ThemeResource DropZoneBrush}"
+                        AllowDrop="True" DragEnter="OnDropZoneEnter" DragOver="OnDropZoneOver"
+                        DragLeave="OnDropZoneLeave" Drop="OnDropZoneDrop">
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8" IsHitTestVisible="False">
+                        <FontIcon Glyph="&#xE90D;" FontSize="26" Foreground="{ThemeResource IconBrush}" />
+                        <TextBlock Text="Show on the right" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                    </StackPanel>
+                </Border>
+            </Grid>
             <!-- The card's round corners. A web page can't be clipped: the engine draws a
                  copy of it under the window's own drawing, which no CornerRadius or clip
                  reaches. What is laid over it shows, though: so each corner is covered in

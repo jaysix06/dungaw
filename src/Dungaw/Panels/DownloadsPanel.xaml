@@ -6,51 +6,101 @@
     xmlns:tabs="using:Dungaw.Tabs"
     xmlns:local="using:Dungaw">
 
-    <!-- Ctrl+J: downloads, newest first. -->
+    <UserControl.Resources>
+        <CollectionViewSource x:Name="Days" IsSourceGrouped="True" />
+    </UserControl.Resources>
+
+    <!-- Ctrl+J: downloads by day, newest first. Click a finished one to open it;
+         its other buttons show on hover; right-click for more. -->
     <Border Style="{StaticResource OverlayPanel}" KeyDown="OnKeyDown">
-        <Grid RowSpacing="8">
+        <Grid RowSpacing="10">
             <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <TextBox x:Name="Query" PlaceholderText="Search downloads" TextChanged="OnQueryChanged" />
-            <ListView x:Name="Results" Grid.Row="1" SelectionMode="None">
+            <Grid Padding="4,2,0,0">
+                <TextBlock Text="Downloads" Style="{StaticResource PanelTitle}" VerticalAlignment="Center" />
+                <TextBlock x:Name="CountText" HorizontalAlignment="Right" VerticalAlignment="Center"
+                           Style="{StaticResource CaptionText}" />
+            </Grid>
+            <TextBox x:Name="Query" Grid.Row="1" PlaceholderText="Search downloads" TextChanged="OnQueryChanged" />
+            <ListView x:Name="Results" Grid.Row="2" SelectionMode="Single" IsItemClickEnabled="True"
+                      ItemClick="OnResultClick" ContainerContentChanging="OnRowChanging">
+                <ListView.GroupStyle>
+                    <GroupStyle HidesIfEmpty="True">
+                        <GroupStyle.HeaderTemplate>
+                            <DataTemplate x:DataType="local:DownloadDay">
+                                <TextBlock Text="{x:Bind Name}" FontSize="12" FontWeight="SemiBold"
+                                           Foreground="{ThemeResource MutedTextBrush}" />
+                            </DataTemplate>
+                        </GroupStyle.HeaderTemplate>
+                        <GroupStyle.HeaderContainerStyle>
+                            <Style TargetType="ListViewHeaderItem">
+                                <Setter Property="MinHeight" Value="30" />
+                                <Setter Property="Padding" Value="12,8,12,2" />
+                                <Setter Property="Margin" Value="0" />
+                                <Setter Property="Background" Value="{ThemeResource PanelBrush}" />
+                            </Style>
+                        </GroupStyle.HeaderContainerStyle>
+                    </GroupStyle>
+                </ListView.GroupStyle>
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="tabs:DownloadItem">
-                        <Grid ColumnSpacing="12" Padding="0,6">
+                        <Grid ColumnSpacing="12" Padding="0,8" Background="Transparent" RightTapped="OnRowRightTapped">
                             <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="36" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <StackPanel Spacing="2">
-                                <TextBlock Text="{x:Bind FileName, Mode=OneWay}" TextTrimming="CharacterEllipsis" Tag="title" />
+                            <!-- The file's own icon from Windows, else a glyph for its kind. -->
+                            <Grid Width="36" Height="36" CornerRadius="{StaticResource CardCorner}"
+                                  Background="{ThemeResource PinTileBrush}" VerticalAlignment="Center">
+                                <Image Source="{x:Bind FileIcon, Mode=OneWay}" Width="24" Height="24"
+                                       Visibility="{x:Bind HasFileIcon, Mode=OneWay}" />
+                                <FontIcon Glyph="{x:Bind KindGlyph, Mode=OneWay}" FontSize="16"
+                                          Foreground="{ThemeResource IconBrush}"
+                                          Visibility="{x:Bind ShowKindGlyph, Mode=OneWay}" />
+                            </Grid>
+                            <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                                <TextBlock Text="{x:Bind FileName, Mode=OneWay}" TextTrimming="CharacterEllipsis"
+                                           MaxLines="1" Tag="title" />
                                 <ProgressBar Value="{x:Bind Progress, Mode=OneWay}" Maximum="100"
-                                             IsIndeterminate="{x:Bind local:Ui.Not(HasTotal), Mode=OneWay}"
-                                             Visibility="{x:Bind IsActive, Mode=OneWay}" Margin="0,4,0,2" />
-                                <TextBlock Text="{x:Bind Status, Mode=OneWay}" FontSize="12"
+                                             IsIndeterminate="{x:Bind local:Ui.Indeterminate(HasTotal, IsRunning), Mode=OneWay}"
+                                             ShowPaused="{x:Bind IsPaused, Mode=OneWay}"
+                                             Visibility="{x:Bind IsActive, Mode=OneWay}" Margin="0,3,0,1" />
+                                <TextBlock Text="{x:Bind Status, Mode=OneWay}" FontSize="12" MaxLines="1"
                                            Foreground="{ThemeResource MutedTextBrush}" TextTrimming="CharacterEllipsis" />
                             </StackPanel>
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                <Button Content="Open" Click="OnOpenClick" Visibility="{x:Bind CanOpen, Mode=OneWay}" />
-                                <Button Content="Show in folder" Click="OnShowClick" />
-                                <Button Content="Cancel" Click="OnCancelClick" Visibility="{x:Bind CanCancel, Mode=OneWay}" />
-                                <Button Content="Retry" Click="OnRetryClick" Visibility="{x:Bind CanRetry, Mode=OneWay}" />
-                                <Button Style="{StaticResource QuietButton}" Content="&#xE711;" FontSize="10"
-                                        Click="OnRemoveClick" ToolTipService.ToolTip="Remove from the list (the file stays)" />
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                                <!-- While it runs: pause or resume, and cancel. -->
+                                <Button Style="{StaticResource QuietButton}" Content="{x:Bind PauseGlyph, Mode=OneWay}"
+                                        Click="OnPauseClick" ToolTipService.ToolTip="{x:Bind PauseTip, Mode=OneWay}"
+                                        Visibility="{x:Bind IsActive, Mode=OneWay}" />
+                                <Button Style="{StaticResource QuietButton}" Content="&#xE711;" FontSize="11"
+                                        Click="OnCancelClick" ToolTipService.ToolTip="Cancel"
+                                        Visibility="{x:Bind CanCancel, Mode=OneWay}" />
+                                <Button Style="{StaticResource QuietTextButton}" Content="Retry" Click="OnRetryClick"
+                                        Visibility="{x:Bind CanRetry, Mode=OneWay}" />
+                                <!-- Once it's done: under the pointer only. -->
+                                <StackPanel Tag="reveal" Orientation="Horizontal" Spacing="2"
+                                            Visibility="{x:Bind IsDone, Mode=OneWay}">
+                                    <Button Style="{StaticResource QuietButton}" Content="&#xE838;" Click="OnShowClick"
+                                            ToolTipService.ToolTip="Show in folder" />
+                                    <Button Style="{StaticResource QuietButton}" Content="&#xE711;" FontSize="10"
+                                            Click="OnRemoveClick" ToolTipService.ToolTip="Remove from the list (the file stays)" />
+                                </StackPanel>
                             </StackPanel>
                         </Grid>
                     </DataTemplate>
                 </ListView.ItemTemplate>
             </ListView>
-            <TextBlock x:Name="EmptyText" Grid.Row="1" Style="{StaticResource EmptyState}" Visibility="Collapsed" />
-            <Grid Grid.Row="2">
-                <TextBlock x:Name="CountText" FontSize="12" VerticalAlignment="Center"
-                           Foreground="{ThemeResource MutedTextBrush}" />
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-                    <Button Content="Open Downloads folder" Click="OnFolderClick" />
-                    <Button Content="Clear finished" Click="OnClearClick" ToolTipService.ToolTip="Remove finished downloads from the list (the files stay)" />
-                </StackPanel>
+            <TextBlock x:Name="EmptyText" Grid.Row="2" Style="{StaticResource EmptyState}" Visibility="Collapsed" />
+            <Grid Grid.Row="3">
+                <Button Content="Open Downloads folder" Click="OnFolderClick" />
+                <Button Content="Clear finished" Click="OnClearClick" HorizontalAlignment="Right"
+                        ToolTipService.ToolTip="Remove finished downloads from the list (the files stay)" />
             </Grid>
         </Grid>
     </Border>

@@ -23,6 +23,7 @@ public static class CommandTable
         new("next", "Next tab", ["Ctrl+Tab"]),
         new("previous", "Previous tab", ["Ctrl+Shift+Tab"]),
         new("duplicate", "Duplicate tab", ["Ctrl+Shift+D"]),
+        new("mutetab", "Mute or unmute tab", ["Ctrl+M"]),
         new("bookmark", "Bookmark this page (or remove the bookmark)", ["Ctrl+D", "Ctrl+Shift+B"]),
         new("bookmarks", "Bookmarks", ["Ctrl+Shift+O"]),
         new("downloads", "Downloads", ["Ctrl+J", "Ctrl+Shift+J"]),
@@ -43,10 +44,11 @@ public static class CommandTable
         new("nextspace", "Next space", ["Ctrl+Alt+PageDown"]),
         new("previousspace", "Previous space", ["Ctrl+Alt+PageUp"]),
         new("newspace", "New space", ["Ctrl+Alt+Shift+N"]),
-        // Ctrl+Alt+N (Search's key) is often taken system-wide by other apps on Windows.
-        new("split", "Split the page (a new tab beside it)", ["Ctrl+Alt+\\", "Ctrl+Alt+N"]),
-        new("unsplit", "Separate split tabs", ["Ctrl+Alt+Shift+U"]),
-        new("otherpane", "Go to the other half of a split", ["Ctrl+Alt+Left", "Ctrl+Alt+Right"]),
+        new("split", "Split view with a new tab", ["Ctrl+Alt+\\"]),
+        new("unsplit", "Close split view", ["Ctrl+Alt+Shift+U"]),
+        new("swapsplit", "Swap the sides of a split view", ["Ctrl+Alt+Shift+S"]),
+        new("leftpane", "Go to the left side of a split view", ["Ctrl+Alt+Left"]),
+        new("rightpane", "Go to the right side of a split view", ["Ctrl+Alt+Right"]),
         new("space1", "Go to space 1", ["Alt+1"]),
         new("space2", "Go to space 2", ["Alt+2"]),
         new("space3", "Go to space 3", ["Alt+3"]),
@@ -74,11 +76,11 @@ public static class CommandTable
 
     public static string GroupOf(CommandInfo command) => command.Id switch
     {
-        "newtab" or "private" or "close" or "reopen" or "next" or "previous" or "duplicate" or "switcher" => "Tabs",
+        "newtab" or "private" or "close" or "reopen" or "next" or "previous" or "duplicate" or "mutetab" or "switcher" => "Tabs",
         "address" or "back" or "forward" or "reload" or "reloadorigin" or "copyurl" or "pasteandgo" => "Navigation",
         "bookmark" or "reader" or "pip" or "hide" or "hidden" => "Page",
         "bookmarks" or "downloads" or "history" or "settings" or "layout" or "fold" => "Panels and window",
-        "nextspace" or "previousspace" or "newspace" or "split" or "unsplit" or "otherpane" => "Spaces and split",
+        "nextspace" or "previousspace" or "newspace" or "split" or "unsplit" or "swapsplit" or "leftpane" or "rightpane" => "Spaces and split",
         _ => "Jump to",
     };
 

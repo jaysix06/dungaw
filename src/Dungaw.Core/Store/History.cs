@@ -57,6 +57,18 @@ public sealed class History
         if (_byUrl.Remove(url)) Changed?.Invoke();
     }
 
+    /// Forgets every page of host's site (all of example.com for news.example.com):
+    /// how many went.
+    public int RemoveSite(string host)
+    {
+        var site = Domains.Site(host.Trim().ToLowerInvariant());
+        if (site.Length == 0) return 0;
+        var gone = _byUrl.Keys.Where(url => Domains.Site(Domains.HostOf(url).ToLowerInvariant()) == site).ToList();
+        foreach (var url in gone) _byUrl.Remove(url);
+        if (gone.Count > 0) Changed?.Invoke();
+        return gone.Count;
+    }
+
     public void Clear()
     {
         _byUrl.Clear();

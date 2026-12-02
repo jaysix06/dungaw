@@ -78,16 +78,60 @@ public sealed class Tab : Observable
     /// Requests the blocker stopped on the page now showing.
     public int BlockedCount { get => _blocked; set => Set(ref _blocked, value); }
 
+    // ------------------------------------------------------------ sound
+
+    bool _playing, _muted, _siteMuted;
+    /// Its page is making sound (true even while muted).
+    public bool IsPlayingAudio
+    {
+        get => _playing;
+        set { if (Set(ref _playing, value)) NotifySound(); }
+    }
+    /// Muted on its own (Mute tab, the speaker on the tab, Ctrl+M).
+    public bool IsMuted
+    {
+        get => _muted;
+        set { if (Set(ref _muted, value)) NotifySound(); }
+    }
+    /// Its site is muted (Mute site): every tab of the site is quiet.
+    public bool IsSiteMuted
+    {
+        get => _siteMuted;
+        set { if (Set(ref _siteMuted, value)) NotifySound(); }
+    }
+    public bool IsSilenced => _muted || _siteMuted;
+    /// The speaker on the tab: while it plays, or while it's muted on its own.
+    public bool ShowSpeaker => _playing || _muted;
+    public string SpeakerGlyph => IsSilenced ? "" : ""; // mute : volume
+    public string SpeakerTip => _siteMuted && !_muted ? "Unmute " + Store.Sites.Key(Domains.HostOf(Url))
+        : IsSilenced ? "Unmute tab" : "Mute tab";
+    void NotifySound() => Notify(nameof(IsSilenced), nameof(ShowSpeaker), nameof(SpeakerGlyph), nameof(SpeakerTip));
+
     Tab? _partner;
     /// The other half of a split view, or null.
     public Tab? Partner
     {
         get => _partner;
-        set { if (Set(ref _partner, value)) Notify(nameof(IsSplit)); }
+        set { if (Set(ref _partner, value)) NotifySplit(); }
     }
     public bool IsSplit => _partner is not null;
+    bool _splitLeft;
     /// The left (true) or right half of its split.
-    public bool IsSplitLeft { get; set; }
+    public bool IsSplitLeft
+    {
+        get => _splitLeft;
+        set { if (Set(ref _splitLeft, value)) NotifySplit(); }
+    }
+    /// In the sidebar a pair sits together in one box: the left half on top, the right below.
+    public bool IsSplitTop => IsSplit && _splitLeft;
+    public bool IsSplitBottom => IsSplit && !_splitLeft;
+    /// Which side of the page it's on: the left or right half of a square.
+    public string SplitSideGlyph => _splitLeft ? "" : ""; // dock left : dock right
+    public string SplitSideTip => _splitLeft ? "Left side of the split view" : "Right side of the split view";
+    public Microsoft.UI.Xaml.CornerRadius SplitCorners => !IsSplit ? new(6) : _splitLeft ? new(8, 8, 0, 0) : new(0, 0, 8, 8);
+    public Microsoft.UI.Xaml.Thickness SplitEdges => !IsSplit ? new(0) : _splitLeft ? new(1, 1, 1, 0) : new(1, 0, 1, 1);
+    void NotifySplit() => Notify(nameof(IsSplit), nameof(IsSplitTop), nameof(IsSplitBottom), nameof(SplitSideGlyph),
+        nameof(SplitSideTip), nameof(SplitCorners), nameof(SplitEdges));
     /// The left pane's share of the width, kept the same on both tabs of a pair.
     public double SplitRatio { get; set; } = 0.5;
 

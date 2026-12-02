@@ -237,6 +237,8 @@ public sealed class Settings
     public DateTime? LastUpdateCheck { get; set; }
     /// The welcome was seen through (or skipped).
     public bool Welcomed { get; set; }
+    /// The one-time hint on how to work a split view was shown.
+    public bool SplitHintShown { get; set; }
 
     /// Reading mode: "serif" or "sans", text size in pixels, "narrow" | "medium" | "wide".
     public ReaderPrefs Reader { get; set; } = new();

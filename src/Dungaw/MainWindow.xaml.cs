@@ -332,7 +332,14 @@ public sealed partial class MainWindow : Window
                 left = Math.Max(0, buttons + inner.Padding.Right - inner.Padding.Left);
             }
         }
+        // Never so far that the text has no room left: a narrow field with wide buttons
+        // (a private tab's label) would otherwise chase its own size until XAML gives up.
+        double buttonsWidth = AddressField.ColumnDefinitions[1].ActualWidth;
+        left = Math.Min(left, Math.Max(0, AddressField.ActualWidth - 2 * buttonsWidth - 80));
         if (Math.Abs(AddressBox.Margin.Left - left) > 0.5) AddressBox.Margin = new Thickness(left, 0, 0, 0);
+        // In a narrow field a private tab shows only the lock.
+        var label = AddressField.ActualWidth is > 0 and < 380 ? Visibility.Collapsed : Visibility.Visible;
+        if (PrivateChipLabel.Visibility != label) PrivateChipLabel.Visibility = label;
     }
 
     /// The star comes and goes and the shield's count grows: the site stays in the middle.
@@ -413,16 +420,35 @@ public sealed partial class MainWindow : Window
     void SetUpTabs()
     {
         _tabs.SelectedChanged += OnSelectedTabChanged;
-        _tabs.Closed += tab => _pages.Remove(tab);
+        _tabs.Closed += tab =>
+        {
+            _pages.Remove(tab);
+            if (tab == _goToTab) HideGoToTab();
+        };
         _tabs.Changed += () => _state.SessionChanged();
         _pages.Command += (_, id) => Run(id);
         _pages.TypedAhead += OnTypedAhead;
         Root.CharacterReceived += OnCharacterBeforeAddress;
+        // A link opened in a new tab stays behind the page you're on, with a button to go
+        // to it; a pop-up window (a sign-in, say) comes to the front.
         _pages.OpenPopupTab = (opener, select) =>
-            _tabs.Add(new Tab("", "", false, opener.IsPrivate, opener.ProfileName), after: opener, select: select);
+        {
+            var tab = new Tab("", "", false, opener.IsPrivate, opener.ProfileName);
+            return select ? _tabs.Add(tab, after: opener) : AddInBackground(tab, opener);
+        };
+        _pages.OpenLinkRequested += (opener, url, isPrivate) =>
+        {
+            // Into a private tab of its own, or beside the page with the opener's profile.
+            var tab = isPrivate ? new Tab(url, "", false, isPrivate: true)
+                : new Tab(url, "", false, opener.IsPrivate, opener.IsPrivate ? opener.ProfileName : null);
+            tab.Icon = isPrivate || opener.IsPrivate ? null : IconCache.Load(Domains.HostOf(url));
+            AddInBackground(tab, opener);
+        };
         _pages.FullScreenChanged += SetFullScreen;
         _pages.HidePicked += OnHidePicked;
         _pages.PaneFocused += tab => _tabs.Select(tab);
+        _pages.SwapRequested += SwapSplit;
+        _pages.UnsplitRequested += Unsplit;
         _pages.PeekRequested += (opener, url) => Run(Peek(opener, url));
         _pages.PermissionAsked += OnPermissionAsked;
         _pages.ExtensionWindowRequested += OnExtensionWindowRequested;
@@ -458,8 +484,12 @@ public sealed partial class MainWindow : Window
             space.Selected = all.Count > 0 ? all[Math.Clamp(saved.SelectedIndex, 0, all.Count - 1)] : null;
             foreach (var split in saved.Splits)
                 if (split.Left >= 0 && split.Left < all.Count && split.Right >= 0 && split.Right < all.Count)
-                    if (split.Left != split.Right && !all[split.Left].IsSplit && !all[split.Right].IsSplit)
+                    if (split.Left != split.Right && !all[split.Left].IsSplit && !all[split.Right].IsSplit
+                        && !all[split.Left].IsPinned && !all[split.Right].IsPinned)
+                    {
                         TabList.Pair(all[split.Left], all[split.Right], split.Ratio);
+                        TabList.KeepTogether(space.Normal, all[split.Left], all[split.Right]);
+                    }
             _spaces.Add(space);
         }
         _space = _spaces.FirstOrDefault(s => s.Id == _state.Session.ActiveSpace) ?? _spaces[0];
@@ -509,6 +539,7 @@ public sealed partial class MainWindow : Window
         int way = to > from ? 1 : -1;
         if (_spaces.Count > 2 && Math.Abs(to - from) == _spaces.Count - 1) way = -way; // round the end
         CloseOverlays();
+        HideGoToTab();
         (_space.Pinned, _space.Normal, _space.Selected) = _tabs.Snapshot();
         _space.IsActive = false;
         _space = target;
@@ -517,7 +548,6 @@ public sealed partial class MainWindow : Window
         if (_tabs.Count == 0) NewTab();
         UpdateSpaceName();
         ApplyBackdrop();
-        ShowNotice(_space.Name);
         if (!swiped) _ = Motion.SlideIn(SpacePage, 28 * way, 300);
         if (SpacesView.ContainerFromItem(target) is ContentPresenter { Content: not null } holder
             && VisualTreeHelper.GetChildrenCount(holder) > 0 && VisualTreeHelper.GetChild(holder, 0) is UIElement button)
@@ -548,9 +578,8 @@ public sealed partial class MainWindow : Window
 
     void UpdateSpaceName()
     {
-        bool many = _spaces.Count > 1;
+        // Shown even with one space, so the first ("Home") has a name you can see and change.
         SpaceNameText.Text = _space.Name;
-        SpaceNameText.Visibility = many ? Visibility.Visible : Visibility.Collapsed;
         UpdatePinSeparator();
         UpdateSwipeNeighbours();
     }
@@ -565,6 +594,12 @@ public sealed partial class MainWindow : Window
     }
 
     void OnNewSpaceClick(object sender, RoutedEventArgs e) => NewSpace();
+
+    void OnSpaceNameRightTapped(object sender, RightTappedRoutedEventArgs e)
+    {
+        EditSpace(_space, SpaceNameText);
+        e.Handled = true;
+    }
 
     void OnSpaceRightTapped(object sender, RightTappedRoutedEventArgs e)
     {
@@ -635,27 +670,54 @@ public sealed partial class MainWindow : Window
 
     // ================================================================ split view
 
-    void SplitWithNewTab()
+    /// Ctrl+Alt+\ or "Split view with › A new tab": a new tab on the right of
+    /// tab (the one in front if none), and the keyboard in its address field.
+    void SplitWithNewTab(Tab? tab = null)
     {
-        if (_tabs.Selected is not { } current || current.IsPinned) return;
-        var fresh = _tabs.Add(new Tab("", isPrivate: current.IsPrivate,
-            profileName: current.IsPrivate ? current.ProfileName : null), after: current, select: false);
-        _tabs.Split(current, fresh);
-        _tabs.Select(fresh);
+        tab ??= _tabs.Selected;
+        if (tab is null || tab.IsPinned) return;
+        var fresh = _tabs.Add(new Tab("", isPrivate: tab.IsPrivate,
+            profileName: tab.IsPrivate ? tab.ProfileName : null), after: tab, select: false);
+        SplitPair(tab, fresh, front: fresh);
+        FocusAddress();
     }
 
-    void SplitWith(Tab other)
+    /// Shows left and right side by side, with front (one of them) in front.
+    void SplitPair(Tab left, Tab right, Tab front)
     {
-        if (_tabs.Selected is not { } current || current == other || current.IsPinned || other.IsPinned) return;
-        _tabs.Split(current, other);
+        if (left == right || left.IsPinned || right.IsPinned) return;
+        _tabs.Split(left, right);
+        if (_tabs.Selected != front) _tabs.Select(front);
+        else
+        {
+            _pages.Rearrange();
+            Run(_pages.ShowAsync(front));
+        }
+        SyncSelection();
+        HintSplitOnce();
+    }
+
+    void SwapSplit(Tab tab)
+    {
+        if (!tab.IsSplit) return;
+        _tabs.Swap(tab);
         _pages.Rearrange();
-        Run(_pages.ShowAsync(current));
+        SyncSelection();
     }
 
     void Unsplit(Tab tab)
     {
         _tabs.Unsplit(tab);
         Run(_pages.ShowAsync(_tabs.Selected));
+    }
+
+    /// The first split view ever: one line on how to work it.
+    void HintSplitOnce()
+    {
+        if (_state.Settings.SplitHintShown) return;
+        _state.Settings.SplitHintShown = true;
+        _state.SettingsChanged();
+        ShowNotice("Drag the line between them to resize. Right-click a tab to swap sides or close the split.");
     }
 
     // ================================================================ the wall
@@ -746,32 +808,18 @@ public sealed partial class MainWindow : Window
         if (e.Key == VirtualKey.Escape) { ClosePeek(); e.Handled = true; }
     }
 
-    void OnSplitWithClick(object sender, RoutedEventArgs e) { if (TabOf(sender) is { } t) SplitWith(t); }
-    void OnSeparateClick(object sender, RoutedEventArgs e) { if (TabOf(sender) is { } t) Unsplit(t); }
 
-    // Drag a tab from the side onto the page: it opens beside the tab in front.
+    // Drag a tab from the side onto the page: two halves appear, and it opens on the
+    // one it's dropped on, beside the tab in front (MainWindowSplit).
     Tab? _draggedTab;
 
     void OnTabDragStarting(object sender, DragItemsStartingEventArgs e)
     {
         _draggedTab = e.Items.FirstOrDefault() as Tab;
         ShowPinDropZone(true);
+        ShowSplitDropZones(true);
         e.Data.SetText(_draggedTab?.Url ?? "");
         e.Data.RequestedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Move;
-    }
-
-    void OnPageDragOver(object sender, DragEventArgs e)
-    {
-        if (_draggedTab is null || _draggedTab == _tabs.Selected) return;
-        e.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Move;
-        e.DragUIOverride.Caption = "Open beside this page";
-    }
-
-    void OnPageDrop(object sender, DragEventArgs e)
-    {
-        var dragged = _draggedTab;
-        _draggedTab = null;
-        if (dragged is not null && dragged != _tabs.Selected) SplitWith(dragged);
     }
 
     void OnSelectedTabChanged(Tab? tab)
@@ -784,6 +832,7 @@ public sealed partial class MainWindow : Window
             if (tab.Partner is { } partner) partner.LastActive = DateTime.UtcNow;
         }
         ClosePeek(refocus: false);
+        if (tab is not null && tab == _goToTab) HideGoToTab();
         bool switched = tab != _shownTab;
         if (_shownTab is not null) _shownTab.PropertyChanged -= OnShownTabChanged;
         _shownTab = tab;
@@ -830,9 +879,18 @@ public sealed partial class MainWindow : Window
 
     /// The star and the shield step aside from the moment the field has the keyboard,
     /// not only once something is typed: the whole address gets the whole field.
-    void UpdateFieldButtons() =>
+    void UpdateFieldButtons()
+    {
         Motion.Toggle(FieldButtons, !_addressEditedNow && !AddressHasKeyboard,
             e => Motion.FadeIn(e, 220), e => Motion.FadeOut(e, 90));
+        UpdatePrivateNote();
+    }
+
+    /// On a blank private tab, what private means, under the field; out of the way
+    /// of the suggestions once you type.
+    void UpdatePrivateNote() =>
+        Motion.Toggle(PrivateNote, _tabs.Selected is { IsPrivate: true, Url.Length: 0, IsSplit: false } && !_addressEditedNow,
+            e => Motion.FadeUp(e, 80, 6, 320));
 
     void OnShownTabChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => UpdateChrome();
 
@@ -859,6 +917,8 @@ public sealed partial class MainWindow : Window
         }
         UpdateShield();
         UpdateStar();
+        PrivateChip.Visibility = tab?.IsPrivate == true ? Visibility.Visible : Visibility.Collapsed;
+        UpdatePrivateNote();
         PlaceAddressField();
         if (_state.Settings.Wall.IsOn) UpdateWall();
         else WallImage.Visibility = Visibility.Collapsed;
@@ -965,18 +1025,17 @@ public sealed partial class MainWindow : Window
 
     void OnTabsReordered(ListViewBase sender, DragItemsCompletedEventArgs args)
     {
+        var moved = args.Items.FirstOrDefault() as Tab;
         _draggedTab = null;
         ShowPinDropZone(false);
-        _tabs.Reordered();
+        ShowSplitDropZones(false);
+        // The two halves of a split stay together in the list, once the list has settled.
+        DispatcherQueue.TryEnqueue(() => { _tabs.Regroup(moved); SyncSelection(); });
     }
 
     static Tab? TabOf(object sender) => (sender as FrameworkElement)?.DataContext as Tab;
 
     void OnCloseTabClick(object sender, RoutedEventArgs e) { if (TabOf(sender) is { } t) CloseTab(t); }
-    void OnPinClick(object sender, RoutedEventArgs e) { if (TabOf(sender) is { } t) _tabs.SetPinned(t, true); }
-    void OnUnpinClick(object sender, RoutedEventArgs e) { if (TabOf(sender) is { } t) { _tabs.SetPinned(t, false); SyncSelection(); } }
-    void OnDuplicateClick(object sender, RoutedEventArgs e) { if (TabOf(sender) is { } t) Duplicate(t); }
-    void OnCopyAddressClick(object sender, RoutedEventArgs e) { if (TabOf(sender) is { } t) CopyAddress(t); }
 
     void NewTab(bool isPrivate = false)
     {
@@ -1353,6 +1412,7 @@ public sealed partial class MainWindow : Window
         KeepAwakeToggle.Header = tab.IsPrivate ? "Keep this tab awake" : "Keep this site awake";
         PopupsToggle.IsOn = !tab.IsPrivate && _state.Sites.AllowPopups(host);
         PopupsToggle.IsEnabled = !tab.IsPrivate;
+        SiteMuteToggle.IsOn = _pages.IsSiteMuted(tab);
 
         PermissionsPanel.Children.Clear();
         var decided = tab.IsPrivate
@@ -1395,6 +1455,12 @@ public sealed partial class MainWindow : Window
     {
         if (_fillingCard || _tabs.Selected is not { IsPrivate: false } tab) return;
         _state.Sites.SetAllowPopups(Domains.HostOf(tab.Url), PopupsToggle.IsOn);
+    }
+
+    void OnSiteMuteToggled(object sender, RoutedEventArgs e)
+    {
+        if (_fillingCard || _tabs.Selected is not { } tab) return;
+        _pages.SetSiteMuted(tab, SiteMuteToggle.IsOn);
     }
 
     async void OnClearSiteClick(object sender, RoutedEventArgs e)
@@ -1643,7 +1709,10 @@ public sealed partial class MainWindow : Window
             case "newspace": NewSpace(); break;
             case "split": SplitWithNewTab(); break;
             case "unsplit": if (tab is not null) Unsplit(tab); break;
-            case "otherpane": if (tab?.Partner is { } other) _tabs.Select(other); break;
+            case "swapsplit": if (tab is not null) SwapSplit(tab); break;
+            case "leftpane": if (tab?.Partner is { } l) _tabs.Select(tab.IsSplitLeft ? tab : l); break;
+            case "rightpane": if (tab?.Partner is { } r) _tabs.Select(tab.IsSplitLeft ? r : tab); break;
+            case "mutetab": if (tab is not null) ToggleMute(tab); break;
             case "bookmark": ToggleBookmark(); break;
             case "bookmarks": OpenBookmarks(); break;
             case "downloads": OpenDownloads(); break;
@@ -1776,7 +1845,7 @@ public sealed partial class MainWindow : Window
 
     void UpdateDownloadRing()
     {
-        bool busy = _pages.Downloads.ActiveCount > 0;
+        bool busy = _pages.Downloads.RunningCount > 0;
         DownloadRing.IsActive = busy;
         Motion.Toggle(DownloadRing, busy, e => Motion.Pop(e, 0, 0.6f));
     }
@@ -1788,6 +1857,11 @@ public sealed partial class MainWindow : Window
         var tab = _tabs.Selected is { Url.Length: 0 } empty ? empty : _tabs.Add(new Tab(url));
         Run(Go(tab, url));
     }
+
+    /// An address in a new tab after the one in front, which stays in front (the
+    /// "Go to tab" button offers the new one). It loads when you go to it.
+    void OpenInBackground(string url) =>
+        AddInBackground(new Tab(url) { Icon = IconCache.Load(Domains.HostOf(url)) }, _tabs.Selected is { IsPinned: false } s ? s : null);
 
     Debounce? _noticeAway;
 
@@ -1809,6 +1883,7 @@ public sealed partial class MainWindow : Window
 
         HistoryView.History = _state.History;
         HistoryView.OpenRequested += OpenFromPanel;
+        HistoryView.OpenInBackgroundRequested += OpenInBackground;
         HistoryView.Dismissed += CloseOverlays;
 
         BookmarksView.OpenRequested += OpenFromPanel;

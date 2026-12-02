@@ -11,11 +11,13 @@ public sealed class SitePrefs
     public bool KeepAwake { get; set; }
     /// Pop-ups it opens without a click are let through.
     public bool AllowPopups { get; set; }
+    /// Its tabs make no sound.
+    public bool Muted { get; set; }
 
-    public bool IsEmpty => Permissions.Count == 0 && !KeepAwake && !AllowPopups;
+    public bool IsEmpty => Permissions.Count == 0 && !KeepAwake && !AllowPopups && !Muted;
 }
 
-/// Per-site choices (permissions, keep awake, pop-ups), keyed by site so
+/// Per-site choices (permissions, keep awake, pop-ups, sound), keyed by site so
 /// www.example.com and news.example.com share them. In sites.json.
 public sealed class Sites
 {
@@ -72,6 +74,15 @@ public sealed class Sites
     {
         if (host.Length == 0) return;
         GetOrAdd(host).AllowPopups = on;
+        Changed?.Invoke();
+    }
+
+    public bool Muted(string host) => Get(host)?.Muted == true;
+
+    public void SetMuted(string host, bool on)
+    {
+        if (host.Length == 0) return;
+        GetOrAdd(host).Muted = on;
         Changed?.Invoke();
     }
 
