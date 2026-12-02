@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dungaw: a small, quiet browser for Windows</title>
+<meta name="description" content="Dungaw is a small, quiet web browser for Windows. No account, no analytics, nothing running when you're not using it. Everything stays on your PC.">
+<meta name="theme-color" content="#08080A">
+<meta property="og:title" content="Dungaw: a small, quiet browser for Windows">
+<meta property="og:description" content="No account, no analytics, nothing running when you're not using it. Everything stays on your PC.">
+<meta property="og:image" content="assets/shots/main.png">
+<link rel="icon" href="assets/icon.png">
+
+<link rel="preconnect" href="https://api.fontshare.com" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700,900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css" rel="stylesheet">
+<link href="styles.css" rel="stylesheet">
+</head>
+<body>
+
+<a class="skip" href="#main">Skip to content</a>
+
+<!-- Navbar: solid and full width at the top, a frosted pill once the page scrolls -->
+<header class="nav" id="nav">
+  <div class="nav-in">
+    <a class="brand" href="#top" aria-label="Dungaw, back to top">
+      <img src="assets/icon.png" width="28" height="28" alt="">
+      <span>Dungaw</span>
+    </a>
+    <nav class="nav-links" aria-label="Sections">
+      <a href="#features">Features</a>
+      <a href="#compare">Compare</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <div class="nav-end">
+      <a class="icon-link" href="https://github.com/jaysix06/dungaw" aria-label="Source on GitHub"><i class="ph ph-github-logo"></i></a>
+      <a class="btn btn-sm" href="https://github.com/jaysix06/dungaw/releases/latest/download/DungawBrowser-win-Setup.exe">Download</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+
+<!-- Hero: the camera moves through a window into the second scene -->
+<section class="hero" id="top" aria-label="Introduction">
+  <div class="stage" id="stage">
+
+    <!-- Scene 2, seen through the window first -->
+    <div class="scene2" id="scene2">
+      <div class="field" aria-hidden="true"><i class="bl b1"></i><i class="bl b2"></i><i class="bl b3"></i></div>
+      <div class="horizon" aria-hidden="true"></div>
+      <div class="s2">
+        <p class="pill-tag reveal-s2" data-at=".6"><i class="ph ph-windows-logo"></i> Version <span data-version>1.1.3</span> for Windows 10 and 11</p>
+        <h1 class="s2-title" id="s2-title">Small, still, and stays on your&nbsp;PC.</h1>
+        <p class="s2-sub reveal-s2" data-at=".8">A quiet browser for Windows. No analytics, no account, and nothing running when you're not using it.</p>
+        <div class="ctas reveal-s2" data-at=".84">
+          <a class="btn" href="https://github.com/jaysix06/dungaw/releases/latest/download/DungawBrowser-win-Setup.exe">
+            <i class="ph ph-download-simple"></i> Download for Windows <span class="btn-note" data-download-size>87 MB</span>
+          </a>
+          <a class="btn btn-ghost" href="https://github.com/jaysix06/dungaw"><i class="ph ph-github-logo"></i> Source on GitHub</a>
+        </div>
+        <ul class="stats" id="stats" aria-label="At a glance">
+          <li class="stat glass reveal-s2" data-at=".88">
+            <div class="stat-top"><span class="lb">App size</span><i class="ph ph-feather"></i></div>
+            <div class="num"><span data-count data-stat="download">87</span><small>MB</small></div>
+            <p class="stat-note">to download · updates <span data-stat-text="update">0.2 MB</span></p>
+          </li>
+          <li class="stat glass reveal-s2" data-at=".9">
+            <div class="stat-top"><span class="lb">Idle CPU</span><i class="ph ph-pause"></i></div>
+            <div class="num"><span data-count data-value="0">0</span><small>%</small></div>
+            <p class="stat-note">Dungaw itself, idle</p>
+            <p class="stat-plus">+0.07% for pages (WebView2), 10 tabs open</p>
+          </li>
+          <li class="stat glass reveal-s2" data-at=".92">
+            <div class="stat-top"><span class="lb">Memory</span><i class="ph ph-memory"></i></div>
+            <div class="num"><span data-count data-value="231">231</span><small>MB</small></div>
+            <p class="stat-note">Dungaw itself</p>
+            <p class="stat-plus">+1.1 GB for pages (WebView2), 10 tabs open</p>
+          </li>
+          <li class="stat glass reveal-s2" data-at=".94">
+            <div class="stat-top"><span class="lb">Analytics</span><i class="ph ph-lock-simple"></i></div>
+            <div class="num"><span data-count data-value="0">0</span></div>
+            <p class="stat-note">nothing is sent home</p>
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- Scene 1: the wall with the window in it -->
+    <div class="wall" id="wall" aria-hidden="true">
+      <div class="spill"></div>
+      <div class="window" id="window">
+        <div class="pane"><i class="sheen"></i></div>
+        <div class="sill"></div>
+      </div>
+    </div>
+
+    <div class="s1" id="s1">
+      <p class="lb s1-label">Dungaw · <span lang="tl">ᜇᜓᜅᜏ᜔</span> · du-NGAW</p>
+      <p class="s1-line">Look out the window.</p>
+      <p class="s1-hint"><span>Tagalog for looking out of a window,<br>which is what a browser is for.</span></p>
+    </div>
+    <div class="scroll-hint" id="scroll-hint" aria-hidden="true"><span class="lb">Scroll</span><i class="ph ph-arrow-down"></i></div>
+  </div>
+</section>
+
+<!-- The app itself -->
+<section class="showcase" aria-label="What Dungaw looks like">
+  <figure class="shot-frame" id="showcase">
+    <i class="glaze" aria-hidden="true"></i>
+    <img src="assets/shots/main.webp" width="1254" height="831" alt="Dungaw in dark mode on frosted glass: one tab in the sidebar, the address bar above the page, and The Verge's front page.">
+  </figure>
+  <p class="caption">Tabs in a sidebar, one address bar and the page. No toolbar, no start page, nothing asking for your attention.</p>
+</section>
+
+<!-- Features -->
+<section class="section" id="features" aria-labelledby="features-title">
+  <div class="field field-soft" aria-hidden="true"><i class="bl b1"></i><i class="bl b2"></i><i class="bl b3"></i></div>
+  <div class="wrap">
+    <header class="section-head rise">
+      <p class="lb">Features</p>
+      <h2 id="features-title">Everything a browser needs. Nothing it doesn't.</h2>
+    </header>
+
+    <div class="local glass rise">
+      <div class="local-text">
+        <span class="chip"><i class="ph ph-house-line"></i></span>
+        <h3>Quiet, and purely local</h3>
+        <p>Dungaw has no account, no server, no telemetry, no analytics and no crash reporting. What it keeps (history, tabs, bookmarks, settings) stays in one folder on your PC.</p>
+        <ul class="promises">
+          <li><i class="ph ph-user-circle-dashed"></i> No account</li>
+          <li><i class="ph ph-cloud-slash"></i> No server</li>
+          <li><i class="ph ph-chart-line-down"></i> No analytics</li>
+          <li><i class="ph ph-bug-beetle"></i> No crash reports</li>
+        </ul>
+        <p class="fine">This website has no analytics or cookies either.</p>
+      </div>
+      <div class="leaves">
+        <p class="lb">What leaves your computer</p>
+        <ul class="leave-rows">
+          <li><i class="ph ph-globe-simple"></i><span>The pages you open, and their icons</span><em>The sites themselves</em></li>
+          <li><i class="ph ph-magnifying-glass"></i><span>Words you search for</span><em>The search engine you chose</em></li>
+          <li><i class="ph ph-list-checks"></i><span>Filter lists, once a day</span><em>easylist.to, ublockorigin.github.io, pgl.yoyo.org</em></li>
+          <li><i class="ph ph-arrows-clockwise"></i><span>A check for a newer version</span><em>GitHub Releases</em></li>
+          <li><i class="ph ph-puzzle-piece"></i><span>Extensions you add</span><em>The Chrome Web Store</em></li>
+          <li><i class="ph ph-windows-logo"></i><span>The engine's own services</span><em>Microsoft's, as Windows has them set</em></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="bento">
+      <article class="card glass card-blocker rise">
+        <span class="chip"><i class="ph ph-shield-check"></i></span>
+        <h3>A blocker with uBlock Origin's lists</h3>
+        <p>About 140,000 rules from EasyList, EasyPrivacy, uBlock's own lists and Peter Lowe's. Requests are stopped inside the engine before they're sent, and ad spaces are hidden before the page draws, so you never see them come and go.</p>
+        <ul class="levels">
+          <li><span class="lb">Standard</span>Ads and trackers</li>
+          <li><span class="lb">Strict</span>Adds cookie notices and annoyances</li>
+          <li><span class="lb">YouTube</span>Ads taken out before the player reads them</li>
+        </ul>
+      </article>
+      <article class="card glass rise">
+        <span class="chip"><i class="ph ph-eye-slash"></i></span>
+        <h3>Hide anything, for good</h3>
+        <p>Point at a cookie banner or a pop-up and click. It's gone, and still gone the next time you visit.</p>
+        <kbd>Ctrl Shift H</kbd>
+      </article>
+      <article class="card glass rise">
+        <span class="chip"><i class="ph ph-arrow-square-out"></i></span>
+        <h3>Peek</h3>
+        <p>Shift-click a link to see it over the page. Esc puts it away; Ctrl+Enter keeps it as a tab.</p>
+      </article>
+      <article class="card glass rise">
+        <span class="chip"><i class="ph ph-squares-four"></i></span>
+        <h3>Spaces</h3>
+        <p>Separate sets of tabs and pins, like Home and Work, each with its own icon and colour.</p>
+      </article>
+      <article class="card glass rise">
+        <span class="chip"><i class="ph ph-moon-stars"></i></span>
+        <h3>Tabs that sleep</h3>
+        <p>A tab you haven't looked at for 30 minutes lets go of its page. Ones playing sound or downloading stay awake.</p>
+      </article>
+      <article class="card glass card-shot rise">
+        <div class="card-copy">
+          <span class="chip"><i class="ph ph-columns"></i></span>
+          <h3>Two pages side by side</h3>
+          <p>Drag a tab onto the page, then drag the divider. Pairs come back after a restart.</p>
+        </div>
+        <div class="crop"><img src="assets/shots/split.webp" width="1254" height="831" alt="Two pages side by side in Dungaw: The Verge on the left, YouTube on the right." loading="lazy"></div>
+      </article>
+      <article class="card glass rise">
+        <span class="chip"><i class="ph ph-book-open-text"></i></span>
+        <h3>Reading mode</h3>
+        <p>The article alone, with the text size, font and width you choose.</p>
+        <kbd>Ctrl Alt R</kbd>
+      </article>
+      <article class="card glass rise">
+        <span class="chip"><i class="ph ph-picture-in-picture"></i></span>
+        <h3>Video that follows you</h3>
+        <p>The page's video floats in a small window above everything, other apps included.</p>
+      </article>
+      <article class="card glass rise">
+        <span class="chip"><i class="ph ph-detective"></i></span>
+        <h3>Private tabs</h3>
+        <p>Each has its own cookies and leaves nothing behind when it closes.</p>
+      </article>
+      <article class="card glass rise">
+        <span class="chip"><i class="ph ph-puzzle-piece"></i></span>
+        <h3>Chrome extensions</h3>
+        <p>Paste a Chrome Web Store link. Bitwarden works, passkeys included.</p>
+      </article>
+      <article class="card glass card-wide rise">
+        <span class="chip"><i class="ph ph-keyboard"></i></span>
+        <h3>Your own shortcuts</h3>
+        <p>Every command has keys you can change, and clashes are pointed out.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- Comparison -->
+<section class="section" id="compare" aria-labelledby="compare-title">
+  <div class="field field-soft" aria-hidden="true"><i class="bl b1"></i><i class="bl b2"></i><i class="bl b3"></i></div>
+  <div class="wrap">
+    <header class="section-head rise">
+      <p class="lb">Compare</p>
+      <h2 id="compare-title">Lighter than the rest.</h2>
+      <p class="section-sub">Measured on one PC, the same way for each browser. Lower is better.</p>
+    </header>
+    <div class="charts" id="charts"></div>
+    <p class="method" id="method"></p>
+  </div>
+</section>
+
+<!-- FAQ -->
+<section class="section" id="faq" aria-labelledby="faq-title">
+  <div class="wrap wrap-narrow">
+    <header class="section-head rise">
+      <p class="lb">FAQ</p>
+      <h2 id="faq-title">Questions</h2>
+    </header>
+    <div class="faq" id="faq-list">
+      <div class="qa rise">
+        <h3><button aria-expanded="false" aria-controls="a1" id="q1">Is it free?<span class="chev glass"><i class="ph ph-caret-down"></i></span></button></h3>
+        <div class="a" id="a1" role="region" aria-labelledby="q1"><div><p>Yes. Dungaw is free and open source under the MIT license. There's nothing to buy and no account to make.</p></div></div>
+      </div>
+      <div class="qa rise">
+        <h3><button aria-expanded="false" aria-controls="a2" id="q2">Which engine draws the pages?<span class="chev glass"><i class="ph ph-caret-down"></i></span></button></h3>
+        <div class="a" id="a2" role="region" aria-labelledby="q2"><div><p>WebView2, the Microsoft Edge engine that comes with Windows. Dungaw doesn't carry its own copy of Chromium, which is why it's small and starts quickly. Sites work as they do in Edge or Chrome.</p></div></div>
+      </div>
+      <div class="qa rise">
+        <h3><button aria-expanded="false" aria-controls="a3" id="q3">Do Chrome extensions work?<span class="chev glass"><i class="ph ph-caret-down"></i></span></button></h3>
+        <div class="a" id="a3" role="region" aria-labelledby="q3"><div><p>Most do. Paste a Chrome Web Store link in Extensions and Dungaw downloads it, checks its signature and installs it. They run on WebView2's own support for extensions, so not every Chrome feature is there. Bitwarden works, passkeys included.</p></div></div>
+      </div>
+      <div class="qa rise">
+        <h3><button aria-expanded="false" aria-controls="a4" id="q4">What does Dungaw send, and where?<span class="chev glass"><i class="ph ph-caret-down"></i></span></button></h3>
+        <div class="a" id="a4" role="region" aria-labelledby="q4"><div><p>Only what a browser has to: the pages you open go to those sites, searches go to the engine you chose, filter lists and the update check are fetched once a day. Dungaw has no account, server, telemetry, analytics or crash reporting. Everything it keeps is in <code>%LOCALAPPDATA%\Dungaw</code>.</p></div></div>
+      </div>
+      <div class="qa rise">
+        <h3><button aria-expanded="false" aria-controls="a5" id="q5">What do I need to run it?<span class="chev glass"><i class="ph ph-caret-down"></i></span></button></h3>
+        <div class="a" id="a5" role="region" aria-labelledby="q5"><div><p>Windows 10 (version 2004) or later on an x64 PC, with the WebView2 runtime, which is part of Windows 11 and of an up-to-date Windows 10. It installs for your account only, with no admin prompt.</p></div></div>
+      </div>
+      <div class="qa rise">
+        <h3><button aria-expanded="false" aria-controls="a6" id="q6">Why does Windows say it protected my PC?<span class="chev glass"><i class="ph ph-caret-down"></i></span></button></h3>
+        <div class="a" id="a6" role="region" aria-labelledby="q6"><div><p>The installer isn't code-signed yet, so SmartScreen doesn't know it. Choose More info, then Run anyway.</p></div></div>
+      </div>
+      <div class="qa rise">
+        <h3><button aria-expanded="false" aria-controls="a7" id="q7">How do updates work?<span class="chev glass"><i class="ph ph-caret-down"></i></span></button></h3>
+        <div class="a" id="a7" role="region" aria-labelledby="q7"><div><p>Each time you open Dungaw, and once a day while it's open, it checks for a new version and downloads it in the background, usually a small delta. It's used the next time you open Dungaw; nothing restarts on its own.</p></div></div>
+      </div>
+      <div class="qa rise">
+        <h3><button aria-expanded="false" aria-controls="a8" id="q8">Does it block ads on YouTube?<span class="chev glass"><i class="ph ph-caret-down"></i></span></button></h3>
+        <div class="a" id="a8" role="region" aria-labelledby="q8"><div><p>Yes. The ad schedule is taken out of the player's data before the player reads it. An ad that plays anyway is muted and skipped as soon as YouTube allows.</p></div></div>
+      </div>
+      <div class="qa rise">
+        <h3><button aria-expanded="false" aria-controls="a9" id="q9">Is there a Mac version?<span class="chev glass"><i class="ph ph-caret-down"></i></span></button></h3>
+        <div class="a" id="a9" role="region" aria-labelledby="q9"><div><p>No, Dungaw is for Windows. It follows the ideas of <a href="https://github.com/driceroland/Search">Search</a>, a minimal browser for the Mac.</p></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<!-- Footer with the wordmark rising from behind its mask -->
+<footer class="footer" id="footer">
+  <div class="wrap footer-in">
+    <div class="footer-brand">
+      <img src="assets/icon.png" width="36" height="36" alt="">
+      <p>A small, quiet browser for Windows.</p>
+      <a class="btn btn-sm" href="https://github.com/jaysix06/dungaw/releases/latest/download/DungawBrowser-win-Setup.exe"><i class="ph ph-download-simple"></i> Download</a>
+    </div>
+    <nav class="footer-cols" aria-label="Footer">
+      <div>
+        <p class="lb">Get it</p>
+        <a href="https://github.com/jaysix06/dungaw/releases/latest/download/DungawBrowser-win-Setup.exe">Installer</a>
+        <a href="https://github.com/jaysix06/dungaw/releases/latest/download/DungawBrowser-win-Portable.zip">Portable</a>
+        <a href="https://github.com/jaysix06/dungaw/releases">Releases</a>
+      </div>
+      <div>
+        <p class="lb">Project</p>
+        <a href="https://github.com/jaysix06/dungaw">Source</a>
+        <a href="https://github.com/jaysix06/dungaw/issues">Report a problem</a>
+        <a href="https://github.com/jaysix06/dungaw/blob/main/LICENSE">MIT license</a>
+      </div>
+    </nav>
+  </div>
+  <p class="wrap footer-fine">No cookies, no analytics, no trackers on this page.</p>
+  <div class="mark-mask" id="mark-mask" aria-hidden="true">
+    <span class="mark" id="mark">dungaw</span>
+  </div>
+</footer>
+
+<script src="data/bench.js"></script>
+<script src="https://unpkg.com/lenis@1.1.20/dist/lenis.min.js" defer></script>
+<script src="main.js" defer></script>
+</body>
+</html>

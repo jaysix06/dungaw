@@ -133,6 +133,16 @@ powershell -File tools/release.ps1 -Version 1.2.0 -Publish  # bump, build and pu
 
 To try an update before publishing it, build two versions into `artifacts/releases`, then start the installed app with `DUNGAW_UPDATE_SOURCE` set to that folder.
 
+## The website
+
+`site/` is the project's web page: plain HTML, CSS and JavaScript, with no build step. Preview it with `python -m http.server 4321 --directory site`. It loads its fonts, Phosphor icons and Lenis (smooth scrolling) from CDNs, and has no analytics or cookies.
+
+The comparison's figures come from `tools/bench.ps1`. It opens the same 10 sites in Dungaw and in each other browser installed (Chrome, Brave, Helium, Edge), each in a fresh, temporary profile, and measures memory, idle CPU and installed size. It writes `site/data/bench.json` and `bench.js`. Run it with nothing else busy; it takes about 45 minutes.
+
+```powershell
+powershell -File tools/bench.ps1
+```
+
 ## How it's put together
 
 - `src/Dungaw.Core/` holds everything that doesn't need a window, so it can be tested with plain `dotnet test`:
