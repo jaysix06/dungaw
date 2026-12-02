@@ -358,7 +358,7 @@ public sealed partial class SettingsPanel : UserControl
         MinimalAddressToggle.IsOn = look.MinimalAddress;
         AddressWidthSlider.Value = look.AddressWidth;
         DarkenPagesToggle.IsOn = look.DarkenPages;
-        FadeScrollbarsToggle.IsOn = look.FadeScrollbars;
+        ThinScrollbarsToggle.IsOn = look.ThinScrollbars;
         BookmarksBarToggle.IsOn = look.BookmarksBar;
         BookmarksIconsToggle.IsOn = look.BookmarksBarIconsOnly;
         BookmarksNewTabToggle.IsOn = look.BookmarksBarNewTabOnly;
@@ -423,7 +423,7 @@ public sealed partial class SettingsPanel : UserControl
         look.AddressAbovePage = AddressAbovePageToggle.IsOn;
         look.MinimalAddress = MinimalAddressToggle.IsOn;
         look.DarkenPages = DarkenPagesToggle.IsOn;
-        look.FadeScrollbars = FadeScrollbarsToggle.IsOn;
+        look.ThinScrollbars = ThinScrollbarsToggle.IsOn;
         look.BookmarksBar = BookmarksBarToggle.IsOn;
         look.BookmarksBarIconsOnly = BookmarksIconsToggle.IsOn;
         look.BookmarksBarNewTabOnly = BookmarksNewTabToggle.IsOn;

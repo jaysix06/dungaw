@@ -429,6 +429,9 @@ public sealed class Pages
             {
                 AreBrowserExtensionsEnabled = true,
                 AdditionalBrowserArguments = BrowserArguments(),
+                // Edge's thin overlay scroll bars, which fade when scrolling stops.
+                ScrollBarStyle = _state.Settings.Look.ThinScrollbars
+                    ? CoreWebView2ScrollbarStyle.FluentOverlay : CoreWebView2ScrollbarStyle.Default,
             }).AsTask();
 
     /// The engine's own switches for Settings › Page › From the page engine. It reads
@@ -439,9 +442,6 @@ public sealed class Pages
         var features = new List<string>();
         // Pages with no dark look darkened: only while Dungaw is dark.
         if (look.DarkenPages && DarkAtStart()) { features.Add("WebContentsForceDark"); _darkened = true; }
-        // Edge's thin overlay scroll bars, which fade when scrolling stops.
-        if (look.FadeScrollbars)
-            features.AddRange(["msOverlayScrollbarWinStyle:scrollbar_mode/full_mode", "msOverlayScrollbarWinStyleAnimation"]);
         return features.Count == 0 ? "" : "--enable-features=" + string.Join(",", features);
     }
 

@@ -272,7 +272,7 @@
                         </local:SettingCard>
                         <local:SettingCard Glyph="&#xE8CB;" Header="Thin, fading scroll bars" Keywords="scrollbar overlay"
                                            Description="Scroll bars that fade once scrolling stops.">
-                            <ToggleSwitch x:Name="FadeScrollbarsToggle" Toggled="OnLookToggled" />
+                            <ToggleSwitch x:Name="ThinScrollbarsToggle" Toggled="OnLookToggled" />
                         </local:SettingCard>
                         <local:SettingCard Glyph="&#xE71B;" Header="Link address on hover" Keywords="status url preview"
                                            Description="A link's address in the corner while you point at it.">

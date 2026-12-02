@@ -126,8 +126,9 @@ public sealed class LookPrefs
     /// too (the engine's own auto dark; from the next start).
     public bool DarkenPages { get; set; }
     /// Thin scroll bars over the page that come up as it scrolls and fade
-    /// when it stops (from the next start).
-    public bool FadeScrollbars { get; set; }
+    /// when it stops (from the next start). A new name for what was
+    /// FadeScrollbars (off by default), so everyone starts with them on.
+    public bool ThinScrollbars { get; set; } = true;
     /// Bookmarks in a row above the page; as icons only (names on hover); only
     /// on new tabs.
     public bool BookmarksBar { get; set; }
