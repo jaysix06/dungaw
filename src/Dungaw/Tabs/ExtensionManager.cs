@@ -8,7 +8,9 @@ public sealed record ExtensionInfo(string Id, string Name, string Version, bool 
 
 /// Chrome extensions, on WebView2's own extension support: added from a Chrome
 /// Web Store link (downloaded, its signature checked, unpacked with its store id)
-/// or from a folder you're working on. They run in the everyday profile only.
+/// or from a folder you're working on. They're installed in the first space's
+/// profile, and copied into each other space's as its first page opens (each
+/// copy with its own data: signed in to Bitwarden in one space, not the others).
 public sealed class ExtensionManager(Pages pages, AppState state)
 {
     static readonly string Root = Directory.CreateDirectory(AppInfo.PathFor("Extensions")).FullName;
@@ -55,14 +57,71 @@ public sealed class ExtensionManager(Pages pages, AppState state)
         try
         {
             var profile = await pages.DefaultProfileAsync();
-            foreach (var folder in Changed.ToList())
+            foreach (var folder in Changed)
             {
-                Changed.Remove(folder);
                 var added = await profile.AddBrowserExtensionAsync(folder);
                 App.Debug($"extensions: added {added.Id} again, with the compatibility script");
             }
         }
         catch (Exception ex) { App.WriteCrash(ex); }
+    }
+
+    // ------------------------------------------------------------ in every space
+
+    /// Bumped whenever what's installed changes, so a space's profile is brought
+    /// in line again the next time it opens.
+    int _generation;
+    readonly Dictionary<string, int> _followed = [];
+
+    /// A space's profile is getting a page: the extensions of the first space's
+    /// profile put in (turned on or off as they are there), and any removed since
+    /// taken out.
+    public async Task FollowAsync(CoreWebView2Profile profile)
+    {
+        try
+        {
+            var name = profile.ProfileName;
+            if (name == Store.SessionState.SharedProfile) return;
+            if (_followed.TryGetValue(name, out var seen) && seen == _generation) return;
+            _followed[name] = _generation;
+            if (state.Settings.UnpackedExtensions.Count == 0 && !Directory.EnumerateDirectories(Root).Any()
+                && (await profile.GetBrowserExtensionsAsync()).Count == 0) return;
+
+            var home = await (await pages.DefaultProfileAsync()).GetBrowserExtensionsAsync();
+            var mine = (await profile.GetBrowserExtensionsAsync()).ToDictionary(e => e.Id);
+            foreach (var ext in home)
+            {
+                var folder = FolderOf(ext.Id);
+                if (!Directory.Exists(folder)) continue; // the engine's own
+                // Added afresh, or again over the top where its folder changed since it was put in.
+                if (!mine.TryGetValue(ext.Id, out var copy) || Changed.Contains(folder) && !_refreshed.Contains((name, ext.Id)))
+                {
+                    copy = await profile.AddBrowserExtensionAsync(folder);
+                    _refreshed.Add((name, ext.Id));
+                    App.Debug($"extensions: {ext.Id} put into {name}");
+                }
+                if (copy.IsEnabled != ext.IsEnabled) await copy.EnableAsync(ext.IsEnabled);
+            }
+            var kept = home.Select(e => e.Id).ToHashSet();
+            foreach (var (id, copy) in mine)
+                if (!kept.Contains(id)) await copy.RemoveAsync();
+        }
+        catch (Exception ex) { App.WriteCrash(ex); }
+    }
+
+    /// Profiles an extension changed with the compatibility script was put into again this run.
+    readonly HashSet<(string Profile, string Id)> _refreshed = [];
+
+    /// The first space's profile, then every other space's that has a page open
+    /// now (the rest catch up as they open).
+    async Task<List<CoreWebView2Profile>> ProfilesAsync()
+    {
+        var home = await pages.DefaultProfileAsync();
+        var list = new List<CoreWebView2Profile> { home };
+        list.AddRange(pages.OpenProfiles().Where(p => p.ProfileName != home.ProfileName));
+        _generation++;
+        foreach (var p in list) _followed[p.ProfileName] = _generation;
+        return list;
     }
 
     readonly Dictionary<string, string?> _popupPaths = [];
@@ -123,10 +182,15 @@ public sealed class ExtensionManager(Pages pages, AppState state)
         if (package.Length == 0) throw new CrxException("The Chrome Web Store has no such extension.");
         var (archive, key) = await Task.Run(() => Crx.VerifyWithKey(package, id));
         var folder = Path.Combine(Root, id);
-        var profile = await pages.DefaultProfileAsync();
-        await RemoveFromProfileAsync(profile, id);
+        var profiles = await ProfilesAsync();
+        foreach (var p in profiles) await RemoveFromProfileAsync(p, id);
         await Task.Run(() => Unpacker.Unpack(archive, key, folder));
-        var added = await profile.AddBrowserExtensionAsync(folder);
+        CoreWebView2BrowserExtension added = null!;
+        foreach (var p in profiles)
+        {
+            var copy = await p.AddBrowserExtensionAsync(folder);
+            if (p == profiles[0]) added = copy;
+        }
         state.Settings.UnpackedExtensions.Remove(added.Id);
         state.SettingsChanged();
         return Unpacker.Read(folder)?.Name ?? added.Name;
@@ -136,8 +200,9 @@ public sealed class ExtensionManager(Pages pages, AppState state)
     public async Task<string> AddUnpackedAsync(string folder)
     {
         if (!File.Exists(Path.Combine(folder, "manifest.json"))) throw new CrxException("That folder has no manifest.json.");
-        var profile = await pages.DefaultProfileAsync();
-        var added = await profile.AddBrowserExtensionAsync(folder);
+        var profiles = await ProfilesAsync();
+        var added = await profiles[0].AddBrowserExtensionAsync(folder);
+        foreach (var p in profiles.Skip(1)) await p.AddBrowserExtensionAsync(folder);
         state.Settings.UnpackedExtensions[added.Id] = folder;
         state.SettingsChanged();
         return Unpacker.Read(folder)?.Name ?? added.Name;
@@ -146,22 +211,25 @@ public sealed class ExtensionManager(Pages pages, AppState state)
     public async Task ReloadAsync(string id)
     {
         if (!state.Settings.UnpackedExtensions.TryGetValue(id, out var folder)) return;
-        var profile = await pages.DefaultProfileAsync();
-        await RemoveFromProfileAsync(profile, id);
-        await profile.AddBrowserExtensionAsync(folder);
+        foreach (var profile in await ProfilesAsync())
+        {
+            await RemoveFromProfileAsync(profile, id);
+            await profile.AddBrowserExtensionAsync(folder);
+        }
     }
 
     public async Task SetEnabledAsync(string id, bool on)
     {
-        var profile = await pages.DefaultProfileAsync();
-        var ext = (await profile.GetBrowserExtensionsAsync()).FirstOrDefault(e => e.Id == id);
-        if (ext is not null) await ext.EnableAsync(on);
+        foreach (var profile in await ProfilesAsync())
+        {
+            var ext = (await profile.GetBrowserExtensionsAsync()).FirstOrDefault(e => e.Id == id);
+            if (ext is not null) await ext.EnableAsync(on);
+        }
     }
 
     public async Task RemoveAsync(string id)
     {
-        var profile = await pages.DefaultProfileAsync();
-        await RemoveFromProfileAsync(profile, id);
+        foreach (var profile in await ProfilesAsync()) await RemoveFromProfileAsync(profile, id);
         state.Settings.PinnedExtensions.Remove(id);
         bool wasUnpacked = state.Settings.UnpackedExtensions.Remove(id);
         state.SettingsChanged();

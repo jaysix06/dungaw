@@ -26,8 +26,14 @@ public sealed class TabList
     /// when a space's tabs are swapped in.
     public event Action<Tab>? Added;
 
+    /// The profile of the space in front, which tabs coming into the row take.
+    public string ProfileName { get; set; } = Store.SessionState.SharedProfile;
+    /// The space in front is private: every tab coming in is private, in its profile.
+    public bool PrivateSpace { get; set; }
+
     public Tab Add(Tab tab, Tab? after = null, bool select = true)
     {
+        tab.JoinProfile(ProfileName, PrivateSpace);
         var list = tab.IsPinned ? Pinned : Normal;
         int index = after is not null && !tab.IsPinned && Normal.IndexOf(after) is var i and >= 0
             ? i + 1
@@ -110,7 +116,7 @@ public sealed class TabList
     {
         if (_closed.Count == 0) return null;
         var (url, title, pinned, index) = _closed.Pop();
-        var tab = new Tab(url, title, pinned);
+        var tab = new Tab(url, title, pinned, PrivateSpace, ProfileName);
         var list = pinned ? Pinned : Normal;
         Added?.Invoke(tab);
         list.Insert(Math.Min(index, list.Count), tab);

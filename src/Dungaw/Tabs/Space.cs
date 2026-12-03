@@ -9,8 +9,40 @@ public sealed class Space : Observable
 {
     public string Id { get; init; } = Guid.NewGuid().ToString("N")[..8];
 
+    /// The engine profile its everyday tabs open in: its own cookies, sign-ins and site storage.
+    public string Profile { get; init; } = Store.SessionState.SharedProfile;
+
+    /// Every tab in it is private, in its in-memory profile.
+    public bool Private { get; init; }
+
+    Store.SpaceLock? _lock;
+    /// Asked for before its tabs are shown; null for none.
+    public Store.SpaceLock? Lock
+    {
+        get => _lock;
+        set { if (Set(ref _lock, value)) Notify(nameof(IsLocked), nameof(LockBadge), nameof(Tip)); }
+    }
+
+    bool _unlocked;
+    /// Opened with its PIN or password since Dungaw started (or since it was made).
+    public bool Unlocked
+    {
+        get => _unlocked;
+        set { if (Set(ref _unlocked, value)) Notify(nameof(IsLocked), nameof(LockBadge), nameof(Tip)); }
+    }
+
+    /// Has a lock and hasn't been opened: its tabs aren't shown.
+    public bool IsLocked => _lock is not null && !_unlocked;
+
+    /// A small lock on its button while it's locked.
+    public Microsoft.UI.Xaml.Visibility LockBadge =>
+        IsLocked ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
+
+    /// Its button's tooltip: its name, and whether it's locked or private.
+    public string Tip => _name + (IsLocked ? " (locked)" : Private ? " (private)" : "");
+
     string _name = "Home";
-    public string Name { get => _name; set => Set(ref _name, value); }
+    public string Name { get => _name; set { if (Set(ref _name, value)) Notify(nameof(Tip)); } }
 
     string _icon = Store.SpaceLook.Icons[0];
     public string Icon { get => _icon; set => Set(ref _icon, value); }

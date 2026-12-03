@@ -172,6 +172,7 @@ public sealed partial class MainWindow
     async void OpenExtensionPopup(ExtensionInfo ext, FrameworkElement anchor)
     {
         if (ext.PopupUrl is null) { ShowNotice($"{ext.Name} has no popup; it works on pages by itself."); return; }
+        if (_space.Private) { ShowNotice("Extensions don't run in a private space."); return; }
         // A header with a close button: clicking a page doesn't dismiss a flyout
         // (the click goes to the page's own view), so it needs one.
         var host = new Grid { Width = 380, Height = 560 };
@@ -212,7 +213,7 @@ public sealed partial class MainWindow
         flyout.ShowAt(anchor);
         try
         {
-            view = await _pages.ExtensionPopupAsync(host, ext.PopupUrl);
+            view = await _pages.ExtensionPopupAsync(host, ext.PopupUrl, _space.Profile);
             // window.close() from the popup (Bitwarden's, after it pops out) puts it away.
             view.CoreWebView2.WindowCloseRequested += (_, _) => DispatcherQueue.TryEnqueue(() => flyout.Hide());
             FitToPage(view, host, Math.Max(380, Root.ActualWidth - 120), Math.Max(400, Root.ActualHeight - 120));

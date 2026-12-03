@@ -14,11 +14,27 @@ public sealed class Tab : Observable
         _pinned = pinned;
         IsPrivate = isPrivate;
         // Each private tab gets a profile of its own: its own cookies, gone when it closes.
-        ProfileName = profileName ?? (isPrivate ? "private" + Guid.NewGuid().ToString("N")[..12] : "default");
+        // An everyday tab takes its space's as it joins the row (JoinProfile).
+        ProfileName = profileName ?? (isPrivate ? "private" + Guid.NewGuid().ToString("N")[..12] : Store.SessionState.SharedProfile);
+        _profileChosen = profileName is not null || isPrivate;
     }
 
-    public bool IsPrivate { get; }
-    public string ProfileName { get; }
+    public bool IsPrivate { get; private set; }
+    public string ProfileName { get; private set; }
+    bool _profileChosen;
+
+    /// The profile of the space the tab comes into, unless it has one already (a
+    /// private tab's, or its opener's); in a private space it becomes private.
+    /// Only before its page is made.
+    public void JoinProfile(string profileName, bool isPrivate = false)
+    {
+        if (_profileChosen || HasView) return;
+        ProfileName = profileName;
+        _profileChosen = true;
+        if (isPrivate == IsPrivate) return;
+        IsPrivate = isPrivate;
+        Notify(nameof(IsPrivate), nameof(DisplayTitle));
+    }
 
     string _url;
     public string Url

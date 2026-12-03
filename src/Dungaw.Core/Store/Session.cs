@@ -27,6 +27,74 @@ public sealed class SavedSpace
     public List<SavedTab> Tabs { get; set; } = [];
     public int SelectedIndex { get; set; }
     public List<SavedSplit> Splits { get; set; } = [];
+    /// The engine profile its pages open in: its own cookies, sign-ins and site
+    /// storage. Null in a session saved before spaces had their own.
+    public string? Profile { get; set; }
+
+    /// Every tab in it is private: nothing goes into history, its tabs aren't
+    /// kept for the next launch, and what sites keep is forgotten as Dungaw closes.
+    public bool Private { get; set; }
+    /// Asked for before its tabs are shown; null for none.
+    public SpaceLock? Lock { get; set; }
+
+    /// The profile a new space gets: one of its own, named after it.
+    public static string ProfileFor(string spaceId) => "space-" + spaceId;
+    /// A private space's: kept in memory only, shared by its tabs while Dungaw runs.
+    public static string PrivateProfileFor(string spaceId) => "privatespace-" + spaceId;
+}
+
+/// What a space is locked with: a PIN or a password, kept only as a salted hash.
+public sealed class SpaceLock
+{
+    public const string Pin = "pin";
+    public const string Password = "password";
+    const int Rounds = 120_000;
+
+    /// "pin" or "password".
+    public string Kind { get; set; } = Pin;
+    public string Salt { get; set; } = "";
+    public string Hash { get; set; } = "";
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsPin => Kind == Pin;
+
+    public static SpaceLock Make(string kind, string secret)
+    {
+        var salt = System.Security.Cryptography.RandomNumberGenerator.GetBytes(16);
+        return new SpaceLock { Kind = kind, Salt = Convert.ToBase64String(salt), Hash = Convert.ToBase64String(Derive(secret, salt)) };
+    }
+
+    public bool Matches(string secret)
+    {
+        try
+        {
+            var expected = Convert.FromBase64String(Hash);
+            return System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
+                Derive(secret, Convert.FromBase64String(Salt)), expected);
+        }
+        catch (FormatException) { return false; }
+    }
+
+    static byte[] Derive(string secret, byte[] salt) =>
+        System.Security.Cryptography.Rfc2898DeriveBytes.Pbkdf2(secret, salt, Rounds,
+            System.Security.Cryptography.HashAlgorithmName.SHA256, 32);
+
+    public const int ShortestPin = 4, LongestPin = 12, ShortestPassword = 4;
+
+    /// What's wrong with a new PIN or password and its second typing, in a few
+    /// words; null when it will do.
+    public static string? Problem(string kind, string secret, string again)
+    {
+        if (kind == Pin)
+        {
+            if (secret.Length < ShortestPin) return $"At least {ShortestPin} digits";
+            if (secret.Length > LongestPin) return $"At most {LongestPin} digits";
+            if (!secret.All(char.IsAsciiDigit)) return "Digits only";
+        }
+        else if (secret.Length < ShortestPassword) return $"At least {ShortestPassword} characters";
+        if (again != secret) return "The two don't match";
+        return null;
+    }
 }
 
 /// The open tabs, so they come back at launch. Private tabs are never saved.
@@ -44,6 +112,24 @@ public sealed class SessionState
     {
         if (Spaces.Count > 0) return Spaces;
         return [new SavedSpace { Tabs = Tabs ?? [], SelectedIndex = SelectedIndex ?? 0 }];
+    }
+
+    /// The profile everyday tabs used before spaces had their own. Its sign-ins
+    /// and extensions stay with the first space.
+    public const string SharedProfile = "default";
+
+    /// Gives every space without a profile one: the first keeps the shared one
+    /// (and so what you were signed in to), the others get their own.
+    public static void AssignProfiles(IList<SavedSpace> spaces)
+    {
+        bool sharedTaken = spaces.Any(s => s.Profile == SharedProfile);
+        foreach (var space in spaces)
+        {
+            if (!string.IsNullOrEmpty(space.Profile)) continue;
+            if (space.Private) { space.Profile = SavedSpace.PrivateProfileFor(space.Id); continue; }
+            space.Profile = sharedTaken ? SavedSpace.ProfileFor(space.Id) : SharedProfile;
+            sharedTaken = true;
+        }
     }
 }
 

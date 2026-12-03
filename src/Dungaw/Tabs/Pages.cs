@@ -122,6 +122,16 @@ public sealed class Pages
         return true;
     }
 
+    /// Lets a tab's page go whatever it's doing (its space was locked): nothing of
+    /// it keeps running or playing, and it reloads from its address when shown.
+    public void LetGo(Tab tab)
+    {
+        if (!_views.ContainsKey(tab)) return;
+        Remove(tab);
+        Forget(tab);
+        tab.IsAsleep = tab.Url.Length > 0;
+    }
+
     /// Freezes a tab's page out of sight: its scripts, timers and animations stop and
     /// the engine lets its memory go, but the page stays as it was, and comes back
     /// the moment it's shown (the engine wakes it itself). Not while it's on screen,
@@ -721,7 +731,10 @@ public sealed class Pages
             if (ExtensionWindowRequested is not null && IsExtensionPopupWindow(e))
                 ExtensionWindowRequested(_helperTab, e, deferral);
             else if (OpenPopupTab is not null)
-                _ = AttachPopupAsync(_helperTab, OpenPopupTab(_shown ?? _helperTab, true), e, deferral);
+                // Beside the tab in front if it shares this view's profile (a window
+                // can only open in its own); otherwise a tab of that profile.
+                _ = AttachPopupAsync(_helperTab, OpenPopupTab(
+                    _shown is { IsPrivate: false } shown && shown.ProfileName == _helperTab.ProfileName ? shown : _helperTab, true), e, deferral);
             else { _answering--; deferral.Complete(); }
         };
     }
@@ -771,10 +784,11 @@ public sealed class Pages
         }
     }
 
-    /// An extension's popup page, in a page view inside host (the popup flyout).
-    public async Task<WebView2> ExtensionPopupAsync(Panel host, string url)
+    /// An extension's popup page, in a page view inside host (the popup flyout),
+    /// in the profile of the space in front: that space's copy of the extension.
+    public async Task<WebView2> ExtensionPopupAsync(Panel host, string url, string profileName)
     {
-        var view = await BuildViewAsync(new Tab(url), host, visible: true);
+        var view = await BuildViewAsync(new Tab(url, profileName: profileName), host, visible: true);
         view.CoreWebView2.Navigate(url);
         return view;
     }
@@ -996,6 +1010,9 @@ public sealed class Pages
             core.Profile.PreferredTrackingPreventionLevel = CoreWebView2TrackingPreventionLevel.Balanced;
             core.Profile.PreferredColorScheme = ColorScheme;
         }
+        // A space's extensions are put in before its first page loads, so they
+        // see it from the start.
+        if (!tab.IsPrivate && ProfileOpening is not null) await ProfileOpening(core.Profile);
 
         // For checking the blocker by hand: with DUNGAW_TEST_PAGES set to a folder,
         // https://pages.dungaw.test/ serves it. Local addresses won't do, because
@@ -1461,28 +1478,64 @@ public sealed class Pages
         }
     }
 
-    /// Clears what the engine keeps for browsing: cache, cookies, site data.
+    /// Each space's profile name, to clear what every one of them keeps.
+    public Func<IReadOnlyList<string>>? SpaceProfiles { get; set; }
+
+    /// Called as an everyday profile gets a page view (each time: a profile can
+    /// close and open again); awaited before the page loads.
+    public Func<CoreWebView2Profile, Task>? ProfileOpening { get; set; }
+
+    /// The everyday profiles with a page open now, one each.
+    public List<CoreWebView2Profile> OpenProfiles()
+    {
+        var open = new Dictionary<string, CoreWebView2Profile>();
+        foreach (var profile in _profiles.ToList())
+        {
+            try { if (!profile.IsInPrivateModeEnabled) open.TryAdd(profile.ProfileName, profile); }
+            catch (System.Runtime.InteropServices.COMException) { _profiles.Remove(profile); } // already closed
+        }
+        return open.Values.ToList();
+    }
+
+    /// Clears what the engine keeps for browsing in every space: cache, cookies, site data.
     public async Task ClearBrowsingDataAsync()
     {
-        var profile = _profiles.FirstOrDefault(p => !p.IsInPrivateModeEnabled);
-        if (profile is not null) { await profile.ClearBrowsingDataAsync(); return; }
+        var names = (SpaceProfiles?.Invoke() ?? []).Append(Store.SessionState.SharedProfile).Distinct();
+        var open = OpenProfiles().ToDictionary(p => p.ProfileName);
+        foreach (var name in names)
+        {
+            if (open.TryGetValue(name, out var profile)) await profile.ClearBrowsingDataAsync();
+            // No page of it has opened yet this time, but last time's cookies
+            // are still on disk.
+            else await WithProfileAsync(name, p => p.ClearBrowsingDataAsync().AsTask());
+        }
+    }
 
-        // No page has opened yet this time, but last time's cookies are still on
-        // disk: open the profile with a page view nobody sees, clear it, close it.
+    /// A deleted space's profile: everything it kept, gone from disk. Its pages
+    /// were closed with its tabs.
+    public Task DeleteProfileAsync(string name) =>
+        name == Store.SessionState.SharedProfile ? Task.CompletedTask
+        : WithProfileAsync(name, p => { p.Delete(); return Task.CompletedTask; });
+
+    /// Opens a profile with a page view nobody sees, does something with it and
+    /// closes the view.
+    async Task WithProfileAsync(string name, Func<CoreWebView2Profile, Task> work)
+    {
         var environment = await EnvironmentAsync();
         var view = new WebView2 { Visibility = Visibility.Collapsed };
         _host.Children.Add(view);
         try
         {
             var options = environment.CreateCoreWebView2ControllerOptions();
-            options.ProfileName = "default";
+            options.ProfileName = name;
             await view.EnsureCoreWebView2Async(environment, options);
-            await view.CoreWebView2.Profile.ClearBrowsingDataAsync();
+            await work(view.CoreWebView2.Profile);
         }
         finally
         {
             _host.Children.Remove(view);
-            view.Close();
+            // Deleting a profile closes its views itself.
+            try { view.Close(); } catch (System.Runtime.InteropServices.COMException) { }
         }
     }
 }

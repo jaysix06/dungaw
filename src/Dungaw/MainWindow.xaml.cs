@@ -471,6 +471,8 @@ public sealed partial class MainWindow : Window
         // to it; a pop-up window (a sign-in, say) comes to the front.
         _pages.OpenPopupTab = (opener, select) =>
         {
+            // Not into a locked space's hidden column.
+            if (_space.IsLocked && _spaces.FirstOrDefault(s => !s.IsLocked) is { } open) SwitchSpace(open);
             var tab = new Tab("", "", false, opener.IsPrivate, opener.ProfileName);
             return select ? _tabs.Add(tab, after: opener) : AddInBackground(tab, opener);
         };
@@ -478,7 +480,7 @@ public sealed partial class MainWindow : Window
         {
             // Into a private tab of its own, or beside the page with the opener's profile.
             var tab = isPrivate ? new Tab(url, "", false, isPrivate: true)
-                : new Tab(url, "", false, opener.IsPrivate, opener.IsPrivate ? opener.ProfileName : null);
+                : new Tab(url, "", false, opener.IsPrivate, opener.ProfileName);
             tab.Icon = isPrivate || opener.IsPrivate ? null : IconCache.Load(Domains.HostOf(url));
             AddInBackground(tab, opener);
         };
@@ -491,6 +493,8 @@ public sealed partial class MainWindow : Window
         _pages.PermissionAsked += OnPermissionAsked;
         _pages.ExtensionWindowRequested += OnExtensionWindowRequested;
         _pages.IsExtensionPopupPage = address => Extensions.IsPopupPage(address);
+        _pages.SpaceProfiles = () => _spaces.Where(s => !s.Private).Select(s => s.Profile).Distinct().ToList();
+        _pages.ProfileOpening = Extensions.FollowAsync;
         _pages.PageClosedByExtension += tab => { if (_tabs.All.Contains(tab)) CloseTab(tab); };
         StartSleepTimer();
         Root.Loaded += (_, _) => { RefreshPinnedExtensions(); Extensions.Start(); };
@@ -510,11 +514,17 @@ public sealed partial class MainWindow : Window
 
     void RestoreSession(IReadOnlyList<string> startUrls)
     {
-        foreach (var saved in _state.Session.SpacesOrMigrated())
+        var savedSpaces = _state.Session.SpacesOrMigrated();
+        SessionState.AssignProfiles(savedSpaces);
+        foreach (var saved in savedSpaces)
         {
-            var space = new Space { Id = saved.Id, Name = saved.Name, Icon = saved.Icon, Accent = saved.Accent };
+            var space = new Space
+            {
+                Id = saved.Id, Name = saved.Name, Icon = saved.Icon, Accent = saved.Accent, Profile = saved.Profile!,
+                Private = saved.Private, Lock = saved.Lock,
+            };
             var tabs = saved.Tabs.Where(t => !string.IsNullOrEmpty(t.Url))
-                .Select(t => new Tab(t.Url, t.Title, t.Pinned) { Icon = IconCache.Load(Domains.HostOf(t.Url)) })
+                .Select(t => new Tab(t.Url, t.Title, t.Pinned, profileName: space.Profile) { Icon = IconCache.Load(Domains.HostOf(t.Url)) })
                 .ToList();
             space.Pinned = tabs.Where(t => t.IsPinned).ToList();
             space.Normal = tabs.Where(t => !t.IsPinned).ToList();
@@ -531,11 +541,17 @@ public sealed partial class MainWindow : Window
             _spaces.Add(space);
         }
         _space = _spaces.FirstOrDefault(s => s.Id == _state.Session.ActiveSpace) ?? _spaces[0];
+        // Dungaw never opens on a locked space when there's another to open on.
+        if (_space.IsLocked) _space = _spaces.FirstOrDefault(s => !s.IsLocked) ?? _space;
         _space.IsActive = true;
         SpacesView.ItemsSource = _spaces;
-        _tabs.Load(_space.Pinned, _space.Normal, _space.Selected);
-        foreach (var url in startUrls) _tabs.Add(new Tab(url));
-        if (_tabs.Count == 0) NewTab();
+        ShowSpaceTabs(fillEmpty: false);
+        if (_space.IsLocked) _pendingUrls.AddRange(startUrls);
+        else
+        {
+            foreach (var url in startUrls) _tabs.Add(new Tab(url));
+            if (_tabs.Count == 0) NewTab();
+        }
         UpdateSpaceName();
         ApplyBackdrop();
     }
@@ -546,14 +562,16 @@ public sealed partial class MainWindow : Window
         var spaces = new List<SavedSpace>();
         foreach (var space in _spaces)
         {
-            var (pinned, normal, selected) = space == _space ? _tabs.Snapshot() : (space.Pinned, space.Normal, space.Selected);
+            // A locked space's tabs aren't in the column: it keeps them itself.
+            var (pinned, normal, selected) = space == _space && !space.IsLocked ? _tabs.Snapshot() : (space.Pinned, space.Normal, space.Selected);
             var all = pinned.Concat(normal).Where(t => !t.IsPrivate && t.Url.Length > 0).ToList();
             var splits = all.Where(t => t.IsSplit && t.IsSplitLeft && all.Contains(t.Partner!))
                 .Select(t => new SavedSplit { Left = all.IndexOf(t), Right = all.IndexOf(t.Partner!), Ratio = t.SplitRatio })
                 .ToList();
             spaces.Add(new SavedSpace
             {
-                Id = space.Id, Name = space.Name, Icon = space.Icon, Accent = space.Accent,
+                Id = space.Id, Name = space.Name, Icon = space.Icon, Accent = space.Accent, Profile = space.Profile,
+                Private = space.Private, Lock = space.Lock,
                 Tabs = all.Select(t => new SavedTab { Url = t.Url, Title = t.Title, Pinned = t.IsPinned }).ToList(),
                 SelectedIndex = selected is not null ? Math.Max(0, all.IndexOf(selected)) : 0,
                 Splits = splits,
@@ -578,12 +596,11 @@ public sealed partial class MainWindow : Window
         if (_spaces.Count > 2 && Math.Abs(to - from) == _spaces.Count - 1) way = -way; // round the end
         CloseOverlays();
         HideGoToTab();
-        (_space.Pinned, _space.Normal, _space.Selected) = _tabs.Snapshot();
+        if (!_space.IsLocked) (_space.Pinned, _space.Normal, _space.Selected) = _tabs.Snapshot();
         _space.IsActive = false;
         _space = target;
         _space.IsActive = true;
-        _tabs.Load(_space.Pinned, _space.Normal, _space.Selected);
-        if (_tabs.Count == 0) NewTab();
+        ShowSpaceTabs();
         UpdateSpaceName();
         ApplyBackdrop();
         if (!swiped) _ = Motion.SlideIn(SpacePage, 28 * way, 300);
@@ -597,21 +614,6 @@ public sealed partial class MainWindow : Window
         if (_spaces.Count < 2) return;
         int i = _spaces.IndexOf(_space);
         SwitchSpace(_spaces[((i + step) % _spaces.Count + _spaces.Count) % _spaces.Count], swiped);
-    }
-
-    void NewSpace()
-    {
-        int n = _spaces.Count;
-        var space = new Space
-        {
-            Name = "Space " + (n + 1),
-            Icon = SpaceLook.Icons[n % SpaceLook.Icons.Length],
-            Accent = SpaceLook.Accents[n % SpaceLook.Accents.Length],
-        };
-        _spaces.Add(space);
-        SwitchSpace(space);
-        _state.SessionChanged();
-        EditSpace(space, null);
     }
 
     void UpdateSpaceName()
@@ -635,7 +637,7 @@ public sealed partial class MainWindow : Window
 
     void OnSpaceNameRightTapped(object sender, RightTappedRoutedEventArgs e)
     {
-        EditSpace(_space, SpaceNameText);
+        if (!_space.IsLocked) EditSpace(_space, SpaceNameText);
         e.Handled = true;
     }
 
@@ -643,12 +645,34 @@ public sealed partial class MainWindow : Window
     {
         if (sender is not FrameworkElement element || element.DataContext is not Space space) return;
         var menu = Look.GlassLook.Dress(new MenuFlyout());
-        var edit = new MenuFlyoutItem { Text = "Name, icon and colour…" };
+        if (space.IsLocked)
+        {
+            // Locked: nothing about it changes until it's opened.
+            var unlock = new MenuFlyoutItem { Text = "Unlock…", Icon = new FontIcon { Glyph = "\uE785" } };
+            unlock.Click += (_, _) => { SwitchSpace(space); LockBox.Focus(FocusState.Programmatic); };
+            menu.Items.Add(unlock);
+            menu.ShowAt(element, e.GetPosition(element));
+            e.Handled = true;
+            return;
+        }
+        var edit = new MenuFlyoutItem { Text = "Name, icon and lock…", Icon = new FontIcon { Glyph = "\uE70F" } };
         edit.Click += (_, _) => EditSpace(space, element);
         menu.Items.Add(edit);
+        if (space.Lock is not null)
+        {
+            var lockNow = new MenuFlyoutItem { Text = "Lock now", Icon = new FontIcon { Glyph = "\uE72E" } };
+            lockNow.Click += (_, _) => LockSpace(space);
+            menu.Items.Add(lockNow);
+        }
         if (_spaces.Count > 1)
         {
-            var delete = new MenuFlyoutItem { Text = "Delete space (closes its tabs)" };
+            menu.Items.Add(new MenuFlyoutSeparator());
+            bool shared = !space.Private && _spaces.Any(s => s != space && s.Profile == space.Profile);
+            var delete = new MenuFlyoutItem
+            {
+                Text = space.Private || shared ? "Delete space (closes its tabs)" : "Delete space (closes its tabs, signs out of its sites)",
+                Icon = new FontIcon { Glyph = "\uE74D" },
+            };
             delete.Click += (_, _) => DeleteSpace(space);
             menu.Items.Add(delete);
         }
@@ -656,54 +680,18 @@ public sealed partial class MainWindow : Window
         e.Handled = true;
     }
 
-    /// A flyout to name a space and pick its icon and colour.
-    void EditSpace(Space space, FrameworkElement? anchor)
-    {
-        var name = new TextBox { Header = "Name", Text = space.Name, Width = 250 };
-        name.TextChanged += (_, _) =>
-        {
-            if (name.Text.Trim().Length == 0) return;
-            space.Name = name.Text.Trim();
-            UpdateSpaceName();
-            _state.SessionChanged();
-        };
-        var icons = new GridView { SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true, MaxWidth = 260 };
-        foreach (var glyph in SpaceLook.Icons)
-            icons.Items.Add(new FontIcon { Glyph = glyph, FontSize = 16, Width = 30, Height = 30 });
-        icons.ItemClick += (_, a) =>
-        {
-            space.Icon = ((FontIcon)a.ClickedItem).Glyph;
-            _state.SessionChanged();
-        };
-        var colours = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        foreach (var hex in SpaceLook.Accents)
-        {
-            var swatch = new Button
-            {
-                Width = 24, Height = 24, CornerRadius = new CornerRadius(12), Padding = new Thickness(0),
-                Background = new SolidColorBrush(Palette.Parse(hex)), BorderThickness = new Thickness(0),
-            };
-            swatch.Click += (_, _) => { space.Accent = hex; _state.SessionChanged(); ApplyBackdrop(); };
-            colours.Children.Add(swatch);
-        }
-        var panel = new StackPanel
-        {
-            Spacing = 10,
-            Children = { name, new TextBlock { Text = "Icon" }, icons, new TextBlock { Text = "Colour" }, colours },
-        };
-        var flyout = Look.GlassLook.Dress(new Flyout { Content = panel });
-        flyout.Opened += (_, _) => { name.Focus(FocusState.Programmatic); name.SelectAll(); };
-        flyout.ShowAt(anchor ?? (FrameworkElement)SpacesStrip);
-    }
-
     void DeleteSpace(Space space)
     {
-        if (_spaces.Count < 2) return;
+        if (_spaces.Count < 2 || space.IsLocked) return;
         if (space == _space) SwitchSpaceBy(1);
         foreach (var tab in space.All) _pages.Remove(tab);
         _spaces.Remove(space);
         UpdateSpaceName();
         _state.SessionChanged();
+        // What its sites kept (cookies, sign-ins, storage) goes with it; the first
+        // space's shared profile stays, with the extensions installed there.
+        if (!space.Private && space.Profile != SessionState.SharedProfile && _spaces.All(s => s.Profile != space.Profile))
+            Run(_pages.DeleteProfileAsync(space.Profile));
     }
 
     // ================================================================ split view
@@ -714,8 +702,7 @@ public sealed partial class MainWindow : Window
     {
         tab ??= _tabs.Selected;
         if (tab is null || tab.IsPinned) return;
-        var fresh = _tabs.Add(new Tab("", isPrivate: tab.IsPrivate,
-            profileName: tab.IsPrivate ? tab.ProfileName : null), after: tab, select: false);
+        var fresh = _tabs.Add(new Tab("", isPrivate: tab.IsPrivate, profileName: tab.ProfileName), after: tab, select: false);
         SplitPair(tab, fresh, front: fresh);
         FocusAddress();
     }
@@ -831,8 +818,7 @@ public sealed partial class MainWindow : Window
         var opener = _peekOpener;
         ClosePeek();
         if (string.IsNullOrEmpty(url)) return;
-        var tab = _tabs.Add(new Tab(url, "", false, opener?.IsPrivate ?? false,
-            opener?.IsPrivate == true ? opener.ProfileName : null), after: opener);
+        var tab = _tabs.Add(new Tab(url, "", false, opener?.IsPrivate ?? false, opener?.ProfileName), after: opener);
         Run(Go(tab, url));
     }
 
@@ -926,9 +912,15 @@ public sealed partial class MainWindow : Window
 
     /// On a blank private tab, what private means, under the field; out of the way
     /// of the suggestions once you type.
-    void UpdatePrivateNote() =>
+    void UpdatePrivateNote()
+    {
+        // In a private space its tabs share sign-ins until Dungaw closes.
+        PrivateNoteText.Text = _tabs.Selected is { } t && t.ProfileName == _space.Profile && _space.Private
+            ? "Private space: nothing goes into history, and its cookies and site data are forgotten when Dungaw closes."
+            : "Private tab: nothing goes into history, and its cookies and site data are forgotten when you close it.";
         Motion.Toggle(PrivateNote, _tabs.Selected is { IsPrivate: true, Url.Length: 0, IsSplit: false } && !_addressEditedNow,
             e => Motion.FadeUp(e, 80, 6, 320));
+    }
 
     void OnShownTabChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => UpdateChrome();
 
@@ -1077,8 +1069,9 @@ public sealed partial class MainWindow : Window
 
     void NewTab(bool isPrivate = false)
     {
+        if (_space.IsLocked) return;
         // An empty tab that's still empty is reused rather than stacked.
-        if (!isPrivate && _tabs.Normal.LastOrDefault() is { Url.Length: 0, IsPrivate: false } empty)
+        if (!isPrivate && _tabs.Normal.LastOrDefault() is { Url.Length: 0 } empty && empty.IsPrivate == _space.Private)
         {
             _tabs.Select(empty);
             FocusAddress();
@@ -1098,7 +1091,7 @@ public sealed partial class MainWindow : Window
     void Duplicate(Tab tab)
     {
         if (tab.Url.Length == 0) return;
-        _tabs.Add(new Tab(tab.Url, tab.Title, false, tab.IsPrivate) { Icon = tab.Icon }, after: tab);
+        _tabs.Add(new Tab(tab.Url, tab.Title, false, tab.IsPrivate, tab.ProfileName) { Icon = tab.Icon }, after: tab);
     }
 
     static void CopyAddress(Tab tab)
@@ -1112,7 +1105,10 @@ public sealed partial class MainWindow : Window
     /// Addresses handed over by a second launch of the app.
     internal void OpenFromElsewhere(IReadOnlyList<string> urls)
     {
-        foreach (var url in urls) _tabs.Add(new Tab(url));
+        // Not into a locked space: into one that's open, or once one is unlocked.
+        if (_space.IsLocked && _spaces.FirstOrDefault(s => !s.IsLocked) is { } open) SwitchSpace(open);
+        if (_space.IsLocked) _pendingUrls.AddRange(urls);
+        else foreach (var url in urls) _tabs.Add(new Tab(url));
         if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } p) p.Restore();
         Activate();
     }
@@ -1710,6 +1706,7 @@ public sealed partial class MainWindow : Window
     {
         // The welcome has the keyboard to itself.
         if (WelcomeView.Visibility == Visibility.Visible) return;
+        if (_space.IsLocked && !WorksWhileLocked(id)) return;
         var tab = _tabs.Selected;
         switch (id)
         {
