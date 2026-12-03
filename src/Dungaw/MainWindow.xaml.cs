@@ -31,6 +31,8 @@ public sealed partial class MainWindow : Window
     public MainWindow(IReadOnlyList<string> startUrls)
     {
         InitializeComponent();
+        Look.GlassLook.Dress(ShieldFlyout);
+        if (MoreButton.Flyout is { } more) Look.GlassLook.Dress(more);
         Title = AppInfo.Name;
         _state = new AppState(DispatcherQueue);
         _shield = new ShieldService(_state, DispatcherQueue);
@@ -604,7 +606,7 @@ public sealed partial class MainWindow : Window
     void OnSpaceRightTapped(object sender, RightTappedRoutedEventArgs e)
     {
         if (sender is not FrameworkElement element || element.DataContext is not Space space) return;
-        var menu = new MenuFlyout();
+        var menu = Look.GlassLook.Dress(new MenuFlyout());
         var edit = new MenuFlyoutItem { Text = "Name, icon and colour…" };
         edit.Click += (_, _) => EditSpace(space, element);
         menu.Items.Add(edit);
@@ -653,7 +655,7 @@ public sealed partial class MainWindow : Window
             Spacing = 10,
             Children = { name, new TextBlock { Text = "Icon" }, icons, new TextBlock { Text = "Colour" }, colours },
         };
-        var flyout = new Flyout { Content = panel };
+        var flyout = Look.GlassLook.Dress(new Flyout { Content = panel });
         flyout.Opened += (_, _) => { name.Focus(FocusState.Programmatic); name.SelectAll(); };
         flyout.ShowAt(anchor ?? (FrameworkElement)SpacesStrip);
     }
@@ -1957,6 +1959,7 @@ public sealed partial class MainWindow : Window
     void ShowPanel(FrameworkElement panel, Action open)
     {
         CloseOverlays(keepScrim: true);
+        TakeStills();
         ShowScrim();
         open();
         EnterPanel(panel);

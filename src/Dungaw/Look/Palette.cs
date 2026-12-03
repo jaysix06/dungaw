@@ -80,6 +80,9 @@ public static class Grounds
 {
     public static Color Base(bool dark) => dark ? Color.FromArgb(255, 0x1C, 0x1C, 0x1C) : Color.FromArgb(255, 0xF3, 0xF3, 0xF3);
 
+    /// Glass's sheet: white, or near black (Wall.Glass).
+    public static Color Sheet(bool dark) => dark ? Color.FromArgb(255, 0x1E, 0x1E, 0x22) : Color.FromArgb(255, 0xFF, 0xFF, 0xFF);
+
     /// Mica's usual colour, a first guess before the screen is sampled.
     public static Color Mica(bool dark) => dark ? Color.FromArgb(255, 0x20, 0x20, 0x20) : Base(dark);
 

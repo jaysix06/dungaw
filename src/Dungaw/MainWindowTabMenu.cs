@@ -11,6 +11,7 @@ public sealed partial class MainWindow
     void OnTabMenuOpening(object? sender, object e)
     {
         if (sender is not MenuFlyout menu) return;
+        Look.GlassLook.Dress(menu);
         menu.Items.Clear();
         if ((menu.Target as FrameworkElement)?.DataContext is not Tab tab) return;
 

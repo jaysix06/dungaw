@@ -27,7 +27,7 @@ public sealed partial class MainWindow
             BookmarksBarItems.Children.Add(BarButton(bookmark));
         foreach (var folder in _state.Bookmarks.Folders.Where(f => f.Length > 0))
         {
-            var menu = new MenuFlyout();
+            var menu = Look.GlassLook.Dress(new MenuFlyout());
             foreach (var bookmark in all.Where(b => b.Folder == folder))
             {
                 var item = new MenuFlyoutItem { Text = NameOf(bookmark), Icon = IconOf(bookmark) };
@@ -82,7 +82,7 @@ public sealed partial class MainWindow
         var url = bookmark.Url;
         var id = bookmark.Id;
         button.Click += (_, _) => OpenFromBar(url, newTab: false);
-        var menu = new MenuFlyout();
+        var menu = Look.GlassLook.Dress(new MenuFlyout());
         var open = new MenuFlyoutItem { Text = "Open in new tab" };
         open.Click += (_, _) => OpenFromBar(url, newTab: true);
         var remove = new MenuFlyoutItem { Text = "Delete bookmark" };

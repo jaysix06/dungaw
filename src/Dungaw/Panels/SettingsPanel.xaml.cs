@@ -28,6 +28,8 @@ public sealed partial class SettingsPanel : UserControl
     public SettingsPanel()
     {
         InitializeComponent();
+        Look.GlassLook.Dress(ClearHistoryFlyout);
+        Look.GlassLook.Dress(ClearDataFlyout);
         Selection.BoldSelected(SectionList);
         BuildThemeChoices();
         ActualThemeChanged += (_, _) => { if (_state is not null) ShowBlocker(animate: false); };

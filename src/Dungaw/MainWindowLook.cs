@@ -282,6 +282,7 @@ public sealed partial class MainWindow
         // The drag area above the page starts past it, so its buttons take clicks.
         TitleStrip.Margin = new Thickness(_state.Settings.SidebarWidth, 0, 0, 0);
         SyncSelection();
+        TakeStills();
         _awayTurn++;
         _ = Look.Motion.SlideIn(Sidebar, -24, 260);
     }
@@ -338,6 +339,7 @@ public sealed partial class MainWindow
         Sidebar.HorizontalAlignment = HorizontalAlignment.Stretch;
         Canvas.SetZIndex(Sidebar, 0);
         SidebarGround.Visibility = Visibility.Collapsed;
+        if (!Look.Motion.IsShown(Scrim)) DropStills();
         TitleStrip.Margin = new Thickness(0);
         bool folded = _state.Settings.SidebarFolded && !_state.Settings.TabsOnTop;
         Sidebar.Visibility = folded || _state.Settings.TabsOnTop ? Visibility.Collapsed : Visibility.Visible;

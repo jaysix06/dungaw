@@ -57,7 +57,7 @@ public sealed partial class MainWindow
         panel.Children.Add(new TextBlock { Text = "Extensions", Style = (Style)Application.Current.Resources["PanelTitle"] });
         if (list.Count == 0)
             panel.Children.Add(Muted("None yet. Paste a Chrome Web Store link below."));
-        var flyout = new Flyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
+        var flyout = Look.GlassLook.Dress(new Flyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft });
         foreach (var ext in list)
         {
             var row = new Grid { ColumnSpacing = 8 };
@@ -72,7 +72,7 @@ public sealed partial class MainWindow
             Grid.SetColumn(text, 1);
             row.Children.Add(text);
             var more = new Button { Content = "", FontFamily = (FontFamily)Application.Current.Resources["Icons"], Padding = new Thickness(8, 4, 8, 4) };
-            var menu = new MenuFlyout();
+            var menu = Look.GlassLook.Dress(new MenuFlyout());
             void Item(string label, Func<Task> act)
             {
                 var item = new MenuFlyoutItem { Text = label };
@@ -189,11 +189,11 @@ public sealed partial class MainWindow
         Grid.SetRow(host, 1);
         layout.Children.Add(host);
         // Down from the ⋮ menu at the top, up from a pinned button at the foot.
-        var flyout = new Flyout
+        var flyout = Look.GlassLook.Dress(new Flyout
         {
             Content = layout,
             Placement = anchor == MoreButton ? FlyoutPlacementMode.BottomEdgeAlignedLeft : FlyoutPlacementMode.TopEdgeAlignedRight,
-        };
+        });
         close.Click += (_, _) => flyout.Hide();
         WebView2? view = null;
         // Clicking back into the page puts the popup away, as in other browsers.

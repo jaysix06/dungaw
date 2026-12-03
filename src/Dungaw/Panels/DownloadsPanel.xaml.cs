@@ -127,7 +127,7 @@ public sealed partial class DownloadsPanel : UserControl
     void OnRowRightTapped(object sender, RightTappedRoutedEventArgs e)
     {
         if (sender is not FrameworkElement element || element.DataContext is not DownloadItem item) return;
-        var menu = new MenuFlyout();
+        var menu = Look.GlassLook.Dress(new MenuFlyout());
         void Item(string text, string glyph, Action click, bool enabled = true)
         {
             var entry = new MenuFlyoutItem { Text = text, Icon = new FontIcon { Glyph = glyph }, IsEnabled = enabled };
@@ -157,7 +157,7 @@ public sealed partial class DownloadsPanel : UserControl
     /// Asks before the file goes to the Recycle Bin.
     void ConfirmDelete(DownloadItem item, FrameworkElement anchor)
     {
-        var flyout = new Flyout();
+        var flyout = Look.GlassLook.Dress(new Flyout());
         var delete = new Button { Content = "Move to Recycle Bin", Style = (Style)Application.Current.Resources["DangerButton"] };
         delete.Click += (_, _) => { flyout.Hide(); _downloads?.DeleteFile(item); };
         flyout.Content = new StackPanel

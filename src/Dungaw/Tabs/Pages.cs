@@ -780,6 +780,15 @@ public sealed class Pages
     }
 
     public WebView2? ViewOf(Tab tab) => _views.GetValueOrDefault(tab);
+
+    /// The pages on screen: the tab in front, and the other half of its split view.
+    public IEnumerable<WebView2> OnScreen()
+    {
+        foreach (var tab in new[] { _shown, _shown?.Partner })
+            if (tab is not null && _views.TryGetValue(tab, out var view) && view.CoreWebView2 is not null
+                && view.Visibility == Visibility.Visible && view.ActualWidth > 0 && view.ActualHeight > 0)
+                yield return view;
+    }
     /// The tab's page, woken first if it was frozen: whatever asks for it is about to use it.
     public CoreWebView2? CoreOf(Tab tab)
     {

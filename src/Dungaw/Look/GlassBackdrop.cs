@@ -59,11 +59,12 @@ public sealed class FrostedBackdrop : SystemBackdrop
         if (_controller is null) return;
         var ground = Grounds.Base(_dark);
         float tintOpacity = (float)Store.LookPrefs.TintOpacity(_clear);
-        _controller.TintColor = Grounds.Mix(ground, _accent, _dark ? 0.4 : 0.3);
-        // Light: little of the ground's own colour over the blur, so what is
-        // behind the window reads through it as through frosted glass.
-        _controller.TintOpacity = tintOpacity * 0.6f;
-        _controller.LuminosityOpacity = 0.05f + tintOpacity * 0.45f;
+        // The panels' glass, on the window: a sheet of white (or near black) with a
+        // breath of the space's colour, over what is behind, its colours kept
+        // strong (little of Windows' grey luminosity layer).
+        _controller.TintColor = Grounds.Mix(Grounds.Sheet(_dark), _accent, _dark ? 0.25 : 0.12);
+        _controller.TintOpacity = _dark ? 0.2f + tintOpacity * 0.7f : 0.15f + tintOpacity * 0.6f;
+        _controller.LuminosityOpacity = _dark ? 0.1f + tintOpacity * 0.45f : 0.02f + tintOpacity * 0.25f;
         // When Windows can't draw glass (battery saver, transparency effects off).
         _controller.FallbackColor = Grounds.Mix(ground, _accent, 0.12);
     }
@@ -80,7 +81,7 @@ public sealed class ClearBackdrop : SystemBackdrop
 
     public void Tint(Color accent, double clear, bool dark)
     {
-        var colour = Grounds.Mix(Grounds.Base(dark), accent, dark ? 0.35 : 0.25);
+        var colour = Grounds.Mix(Grounds.Sheet(dark), accent, dark ? 0.3 : 0.2);
         // Clear glass at its clearest still keeps a breath of colour, so the
         // tabs' titles read over a busy desktop.
         double alpha = 0.12 + Store.LookPrefs.TintOpacity(clear) * 0.8;

@@ -57,7 +57,7 @@ public sealed partial class BookmarksPanel : UserControl
     void OnRowRightTapped(object sender, RightTappedRoutedEventArgs e)
     {
         if (sender is not FrameworkElement element || element.DataContext is not BookmarkRow row) return;
-        var menu = new MenuFlyout();
+        var menu = Look.GlassLook.Dress(new MenuFlyout());
         void Item(string text, Action act)
         {
             var item = new MenuFlyoutItem { Text = text };
@@ -80,7 +80,7 @@ public sealed partial class BookmarksPanel : UserControl
         var box = new AutoSuggestBox { Header = label, Text = current, Width = 280, ItemsSource = choices };
         var save = new Button { Content = "Save", Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
         var panel = new StackPanel { Spacing = 10, Children = { box, save } };
-        var flyout = new Flyout { Content = panel, Placement = FlyoutPlacementMode.Bottom };
+        var flyout = Look.GlassLook.Dress(new Flyout { Content = panel, Placement = FlyoutPlacementMode.Bottom });
         void Commit()
         {
             done(box.Text);

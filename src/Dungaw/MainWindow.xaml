@@ -500,6 +500,9 @@
             <Image x:Name="WallImage" Stretch="None" HorizontalAlignment="Left" VerticalAlignment="Top"
                    Visibility="Collapsed" IsHitTestVisible="False" />
             <Grid x:Name="PageHost" />
+            <!-- While a panel is over the page on frosted glass: a picture of the page, for the
+                 panel's glass to blur (it can't see the page itself; MainWindowGlass). -->
+            <Canvas x:Name="PageStills" IsHitTestVisible="False" Visibility="Collapsed" />
             <ProgressBar x:Name="LoadingBar" IsIndeterminate="True" VerticalAlignment="Top"
                          Visibility="Collapsed" Opacity="0.7" />
             <!-- On a blank tab the one field sits here, in the middle of the page. -->

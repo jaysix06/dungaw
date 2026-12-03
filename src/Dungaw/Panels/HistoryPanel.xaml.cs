@@ -50,6 +50,7 @@ public sealed partial class HistoryPanel : UserControl
     public HistoryPanel()
     {
         InitializeComponent();
+        Look.GlassLook.Dress(ClearFlyout);
         Selection.BoldSelected(Results);
         Days.Source = _days;
         Results.ItemsSource = Days.View;
@@ -153,7 +154,7 @@ public sealed partial class HistoryPanel : UserControl
     void OnRowRightTapped(object sender, RightTappedRoutedEventArgs e)
     {
         if (sender is not FrameworkElement element || element.DataContext is not HistoryRow row) return;
-        var menu = new MenuFlyout();
+        var menu = Look.GlassLook.Dress(new MenuFlyout());
         void Item(string text, string glyph, Action click)
         {
             var item = new MenuFlyoutItem { Text = text, Icon = new FontIcon { Glyph = glyph } };

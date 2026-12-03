@@ -14,7 +14,7 @@ public sealed partial class GlassBrush : XamlCompositionBrushBase
     static readonly List<WeakReference<GlassBrush>> Live = [];
     static GlassKind _kind = GlassKind.Opaque;
     static double _clear = 0.5;
-    /// The effects couldn't be built on this machine: clear glass's plain sheet instead.
+    /// The effects couldn't be built on this machine: opaque panels instead.
     static bool _noEffects;
 
     /// Set in the dark dictionary: the dark sheet.
@@ -74,16 +74,15 @@ public sealed partial class GlassBrush : XamlCompositionBrushBase
 
     CompositionBrush Make(Compositor compositor)
     {
-        var kind = _kind == GlassKind.Blur && _noEffects ? GlassKind.Tint : _kind;
-        if (kind == GlassKind.Opaque) return compositor.CreateColorBrush(_opaque);
-        var sheet = Colour(Glass.WithAlpha(Glass.Sheet(Dark), Glass.SheetAlpha(kind, Dark, _clear)));
-        if (kind == GlassKind.Tint) return compositor.CreateColorBrush(sheet);
+        // Without the blur, a sheet over a page would let its text through: opaque instead.
+        if (_kind == GlassKind.Opaque || _noEffects) return compositor.CreateColorBrush(_opaque);
+        var sheet = Colour(Glass.WithAlpha(Glass.Sheet(Dark), Glass.SheetAlpha(_kind, Dark, _clear)));
         try
         {
             var (scale, offset) = Glass.Lift(Dark);
             var graph = new CompositeEffect(
                 new ColorMatrixEffect(
-                    new GaussianBlurEffect(new CompositionEffectSourceParameter("Backdrop"), (float)Glass.Blur),
+                    new GaussianBlurEffect(new CompositionEffectSourceParameter("Backdrop"), (float)Glass.BlurFor(_kind)),
                     Glass.Matrix(Glass.Saturation(Dark), scale, offset)),
                 new FloodEffect(sheet));
             var brush = compositor.CreateEffectFactory(graph).CreateBrush();
@@ -92,11 +91,10 @@ public sealed partial class GlassBrush : XamlCompositionBrushBase
         }
         catch (Exception e)
         {
-            // Once: clear glass from here on, and a note of why.
+            // Once: opaque panels from here on, and a note of why.
             _noEffects = true;
-            App.WriteCrash(new InvalidOperationException("Glass: the blur couldn't be built; panels use a plain sheet.", e));
-            var plain = Colour(Glass.WithAlpha(Glass.Sheet(Dark), Glass.SheetAlpha(GlassKind.Tint, Dark, _clear)));
-            return compositor.CreateColorBrush(plain);
+            App.WriteCrash(new InvalidOperationException("Glass: the blur couldn't be built; panels stay opaque.", e));
+            return compositor.CreateColorBrush(_opaque);
         }
     }
 
@@ -154,11 +152,14 @@ public static class GlassLook
     /// A flyout (a menu, the site card, extensions) in frosted glass on a glass
     /// window: its own window, blurred by Windows over whatever is under it,
     /// the page included. As before on Solid and Mica.
-    public static void Dress(Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase flyout)
+    public static T Dress<T>(T flyout) where T : Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase
     {
-        if (Dressed.TryGetValue(flyout, out _)) return;
+        if (Dressed.TryGetValue(flyout, out _)) return flyout;
         Dressed.Add(flyout, true);
         flyout.Opening += (_, _) => Clothe(flyout);
+        // Dressed while opening (a menu filled as it opens): this time too.
+        Clothe(flyout);
+        return flyout;
     }
 
     static void Clothe(Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase flyout)

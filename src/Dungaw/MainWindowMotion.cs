@@ -139,7 +139,7 @@ public sealed partial class MainWindow
     {
         foreach (var panel in Panels)
             if (Motion.IsShown(panel)) _ = Motion.Close(panel, p => Motion.Leave(p, Motion.Exit));
-        if (!keepScrim) _ = Motion.Close(Scrim, e => Motion.FadeOut(e, Motion.Fade));
+        if (!keepScrim) DropStillsAfter(Motion.Close(Scrim, e => Motion.FadeOut(e, Motion.Fade)));
     }
 
     // ------------------------------------------------------------ the side

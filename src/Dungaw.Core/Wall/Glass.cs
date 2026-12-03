@@ -5,7 +5,8 @@ public enum GlassKind
 {
     /// Solid and Mica: an opaque colour, as before glass.
     Opaque,
-    /// Clear glass: the colour laid over what is behind, nothing blurred.
+    /// Clear glass: what is behind, lightly blurred (just enough for text over
+    /// a page to read), under a thinner sheet.
     Tint,
     /// Frosted glass: what is behind, blurred and brightened, under the colour.
     Blur,
@@ -26,26 +27,28 @@ public static class Glass
         _ => GlassKind.Opaque,
     };
 
-    /// The blur's standard deviation, in pixels.
-    public const double Blur = 14;
+    /// The blur's standard deviation, in pixels: the frosted card's 14, and
+    /// lighter on clear glass. (Unblurred, a page's text shows through a panel's
+    /// own and neither reads.)
+    public static double BlurFor(GlassKind kind) => kind == GlassKind.Tint ? 8 : 14;
 
     /// How much stronger the colours behind are made (1 = as they are).
     public static double Saturation(bool dark) => dark ? 1.4 : 1.5;
 
     /// What is behind is pulled toward white (light) or black (dark) before the
     /// sheet goes over it: each channel times scale, plus offset.
-    public static (double Scale, double Offset) Lift(bool dark) => dark ? (0.55, 0) : (0.65, 0.35);
+    public static (double Scale, double Offset) Lift(bool dark) => dark ? (0.7, 0) : (0.5, 0.5);
 
     /// The sheet's colour: white, or near black.
     public static uint Sheet(bool dark) => dark ? 0xFF1E1E22u : 0xFFFFFFFFu;
 
-    /// How much of the sheet covers what is behind. Clear glass, with nothing
-    /// blurred, needs more of it for text to read. Transparency (0 = most of the
-    /// space's colour, 1 = clearest) moves it a little either way.
+    /// How much of the sheet covers what is behind: less on clear glass.
+    /// Transparency (0 = most of the space's colour, 1 = clearest) moves it a
+    /// little either way.
     public static double SheetAlpha(GlassKind kind, bool dark, double clear)
     {
         if (kind == GlassKind.Opaque) return 1;
-        double alpha = kind == GlassKind.Blur ? (dark ? 0.50 : 0.42) : (dark ? 0.66 : 0.62);
+        double alpha = kind == GlassKind.Blur ? (dark ? 0.44 : 0.42) : (dark ? 0.36 : 0.32);
         alpha += (0.5 - Math.Clamp(clear, 0, 1)) * 0.2;
         return Math.Clamp(alpha, 0.2, 0.9);
     }

@@ -38,7 +38,7 @@ public class GlassTests
     {
         var (scale, offset) = Glass.Lift(dark: false);
         var m = Glass.Matrix(Glass.Saturation(false), scale, offset);
-        Assert.Equal(0.35, Glass.Apply(m, 0, 0, 0).R, 3);
+        Assert.Equal(0.5, Glass.Apply(m, 0, 0, 0).R, 3);
         Assert.Equal(1, Glass.Apply(m, 1, 1, 1).G, 3);
     }
 
@@ -68,7 +68,9 @@ public class GlassTests
         Assert.Equal(0.32, Glass.SheetAlpha(GlassKind.Blur, false, 1), 3);
         Assert.Equal(0.32, Glass.SheetAlpha(GlassKind.Blur, false, 7), 3);
         Assert.Equal(1, Glass.SheetAlpha(GlassKind.Opaque, true, 0.5));
-        Assert.True(Glass.SheetAlpha(GlassKind.Tint, false, 0.5) > Glass.SheetAlpha(GlassKind.Blur, false, 0.5));
+        Assert.True(Glass.SheetAlpha(GlassKind.Tint, false, 0.5) < Glass.SheetAlpha(GlassKind.Blur, false, 0.5));
+        Assert.True(Glass.BlurFor(GlassKind.Tint) < Glass.BlurFor(GlassKind.Blur));
+        Assert.Equal(14, Glass.BlurFor(GlassKind.Blur));
     }
 
     [Fact]
