@@ -11,8 +11,8 @@ using Windows.UI;
 namespace Dungaw;
 
 /// A locked space: its tabs aren't loaded into the column and its pages aren't
-/// made until its PIN or password is given, over the page. It opens for as long
-/// as Dungaw runs, or until Lock now; it is locked again at every launch.
+/// made until its PIN or password is given, over the page. Once opened it stays
+/// open until you go to another space, or Lock now; and it is locked at every launch.
 public sealed partial class MainWindow
 {
     /// Addresses from another app that came while every space was locked: they
@@ -227,8 +227,8 @@ public sealed partial class MainWindow
         LockError.Text = "";
     }
 
-    /// Lock now: its tabs leave the column and their pages are let go (nothing
-    /// keeps playing), until its PIN or password is given again.
+    /// Lock now: its tabs leave the column until its PIN or password is given
+    /// again. Their pages stay as they are behind the lock, as when you leave it.
     void LockSpace(Space space)
     {
         if (space.Lock is null || space.IsLocked) return;
@@ -241,7 +241,6 @@ public sealed partial class MainWindow
             ShowSpaceTabs();
             UpdatePinSeparator();
         }
-        foreach (var tab in space.All) _pages.LetGo(tab);
         _state.SessionChanged();
     }
 }

@@ -128,7 +128,7 @@ public sealed partial class MainWindow
         priv.Toggle.Toggled += (_, _) => Motion.Toggle(own.Row, !priv.Toggle.IsOn, e => Motion.FadeUp(e, 0, -6, 260), 120);
 
         // ---- the lock
-        var lockRow = OptionRow("", "Lock", "Ask for a PIN or password before its tabs are shown.", withToggle: false);
+        var lockRow = OptionRow("", "Lock", "Asks for a PIN or password each time you come to it.", withToggle: false);
         var secret = new PasswordBox { PasswordRevealMode = PasswordRevealMode.Peek };
         var again = new PasswordBox { PasswordRevealMode = PasswordRevealMode.Peek };
         var keepNote = new TextBlock { Style = StyleOf("CaptionText"), Visibility = Visibility.Collapsed };
@@ -218,7 +218,7 @@ public sealed partial class MainWindow
                 editing.Name = title;
                 editing.Icon = icon;
                 editing.Accent = accent;
-                // You're in it: it stays open until Lock now, or until Dungaw closes.
+                // You're in it: it stays open until you leave it, or Lock now.
                 if (newLock is not null && editing.Lock is null) editing.Unlocked = true;
                 editing.Lock = newLock;
                 UpdateSpaceName();

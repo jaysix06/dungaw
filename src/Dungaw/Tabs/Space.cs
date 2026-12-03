@@ -24,7 +24,7 @@ public sealed class Space : Observable
     }
 
     bool _unlocked;
-    /// Opened with its PIN or password since Dungaw started (or since it was made).
+    /// Opened with its PIN or password and not left since (or just made).
     public bool Unlocked
     {
         get => _unlocked;

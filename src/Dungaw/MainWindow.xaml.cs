@@ -597,6 +597,9 @@ public sealed partial class MainWindow : Window
         CloseOverlays();
         HideGoToTab();
         if (!_space.IsLocked) (_space.Pinned, _space.Normal, _space.Selected) = _tabs.Snapshot();
+        // A space with a lock locks again as you leave it; its pages stay as they
+        // are behind the lock, so coming back is quick.
+        if (_space.Lock is not null) _space.Unlocked = false;
         _space.IsActive = false;
         _space = target;
         _space.IsActive = true;

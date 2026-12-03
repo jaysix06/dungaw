@@ -122,16 +122,6 @@ public sealed class Pages
         return true;
     }
 
-    /// Lets a tab's page go whatever it's doing (its space was locked): nothing of
-    /// it keeps running or playing, and it reloads from its address when shown.
-    public void LetGo(Tab tab)
-    {
-        if (!_views.ContainsKey(tab)) return;
-        Remove(tab);
-        Forget(tab);
-        tab.IsAsleep = tab.Url.Length > 0;
-    }
-
     /// Freezes a tab's page out of sight: its scripts, timers and animations stop and
     /// the engine lets its memory go, but the page stays as it was, and comes back
     /// the moment it's shown (the engine wakes it itself). Not while it's on screen,
