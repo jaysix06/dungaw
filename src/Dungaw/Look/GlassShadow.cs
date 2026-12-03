@@ -16,13 +16,20 @@ public sealed class GlassShadow
     public static readonly DependencyProperty OnProperty = DependencyProperty.RegisterAttached(
         "On", typeof(bool), typeof(GlassShadow), new PropertyMetadata(false, (d, e) =>
         {
-            if (d is FrameworkElement card && e.NewValue is true && e.OldValue is not true) Shade.For(card);
+            if (d is FrameworkElement card && e.NewValue is true && e.OldValue is not true)
+                Shade.For(card, dark => Glass.Shadow(GlassLook.Kind, dark), null);
         }));
 
     public static bool GetOn(DependencyObject o) => (bool)o.GetValue(OnProperty);
     public static void SetOn(DependencyObject o, bool value) => o.SetValue(OnProperty, value);
 
     static readonly List<WeakReference<Shade>> Live = [];
+
+    /// A shadow (or a glow) of another look under any element in a panel: its
+    /// colour, offset and softness asked for each time it is painted (Paint
+    /// after what they depend on changes), its corners those given or the element's own.
+    public static Shade Under(FrameworkElement element, Func<bool, (uint Colour, double Down, double Soft)> look, Func<float>? corner = null) =>
+        Shade.For(element, look, corner);
 
     /// The ground changed: every shadow takes its colour for it.
     internal static void Refresh()
@@ -34,11 +41,13 @@ public sealed class GlassShadow
         }
     }
 
-    sealed class Shade
+    public sealed class Shade
     {
         static readonly System.Runtime.CompilerServices.ConditionalWeakTable<FrameworkElement, Shade> Shades = new();
 
         readonly FrameworkElement _card;
+        readonly Func<bool, (uint Colour, double Down, double Soft)> _look;
+        readonly Func<float>? _corner;
         Canvas? _host;
         SpriteVisual? _visual;
         DropShadow? _shadow;
@@ -46,21 +55,24 @@ public sealed class GlassShadow
         CompositionRoundedRectangleGeometry? _outline;
         CompositionVisualSurface? _surface;
 
-        Shade(FrameworkElement card)
+        Shade(FrameworkElement card, Func<bool, (uint, double, double)> look, Func<float>? corner)
         {
             _card = card;
+            _look = look;
+            _corner = corner;
             card.Loaded += (_, _) => Place();
             card.SizeChanged += (_, _) => Fit();
             card.ActualThemeChanged += (_, _) => Paint();
             if (card.IsLoaded) Place();
         }
 
-        public static void For(FrameworkElement card)
+        public static Shade For(FrameworkElement card, Func<bool, (uint, double, double)> look, Func<float>? corner)
         {
-            if (Shades.TryGetValue(card, out _)) return;
-            var shade = new Shade(card);
+            if (Shades.TryGetValue(card, out var existing)) return existing;
+            var shade = new Shade(card, look, corner);
             Shades.Add(card, shade);
             lock (Live) Live.Add(new WeakReference<Shade>(shade));
+            return shade;
         }
 
         /// Its layer, behind the card: beside it in its panel, or with the card
@@ -115,12 +127,15 @@ public sealed class GlassShadow
             Paint();
         }
 
-        void Fit()
+        /// Fits it to the element again (its corners changed, say).
+        public void Fit()
         {
-            if (_host is null || _visual is null || _card.ActualWidth <= 0 || _card.ActualHeight <= 0) return;
+            if (_host is null || _visual is null) return;
+            // Nothing in it now (the field went elsewhere): no shadow either.
+            if (_card.ActualWidth <= 0 || _card.ActualHeight <= 0) { _visual.Size = Vector2.Zero; return; }
             var at = _card.TransformToVisual(_host).TransformPoint(new Windows.Foundation.Point(0, 0));
             var size = new Vector2((float)_card.ActualWidth, (float)_card.ActualHeight);
-            float corner = _card switch
+            float corner = _corner?.Invoke() ?? _card switch
             {
                 Border b => (float)b.CornerRadius.TopLeft,
                 Grid g => (float)g.CornerRadius.TopLeft,
@@ -139,7 +154,8 @@ public sealed class GlassShadow
         {
             if (_shadow is null) return;
             bool dark = _card.ActualTheme == ElementTheme.Dark;
-            var (colour, down, soft) = Glass.Shadow(GlassLook.Kind, dark);
+            var (colour, down, soft) = _look(dark);
+            if (_outline is not null && _corner is not null) _outline.CornerRadius = new Vector2(_corner());
             _shadow.Color = GlassBrush.Colour(colour);
             _shadow.Offset = new Vector3(0, (float)down, 0);
             _shadow.BlurRadius = (float)soft;

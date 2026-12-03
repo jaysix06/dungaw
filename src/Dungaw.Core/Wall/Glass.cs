@@ -68,6 +68,26 @@ public static class Glass
         ? dark ? (0x0FFFFFFFu, 0xFF262626u) : (0x0A000000u, 0xFFFFFFFFu)
         : dark ? (0x0FFFFFFFu, 0xB31E1E22u) : (0x59FFFFFFu, 0xC7FFFFFFu);
 
+    // ------------------------------------------------------------ the field up top
+
+    /// The address field above the page or in the tab bar stands out from the
+    /// bar it sits on: a lighter fill than the bar, on every ground.
+    public static uint BarField(GlassKind kind, bool dark, bool focused) => focused
+        ? dark ? 0xE6262629u : 0xFFFFFFFFu
+        : dark ? (kind == GlassKind.Opaque ? 0x1FFFFFFFu : 0x24FFFFFFu)
+               : (kind == GlassKind.Opaque ? 0xD9FFFFFFu : 0x99FFFFFFu);
+
+    /// Its edge: catching the light along the top, a fine line along the bottom.
+    public static (uint Top, uint Bottom) BarFieldEdge(bool dark, bool focused) => dark
+        ? focused ? (0x66FFFFFFu, 0x33FFFFFFu) : (0x40FFFFFFu, 0x17FFFFFFu)
+        : focused ? (0xFFFFFFFFu, 0x40000000u) : (0xE6FFFFFFu, 0x29000000u);
+
+    /// The glow round it: a soft shadow on light, a faint light on dark; more
+    /// of it while it has the keyboard.
+    public static (uint Colour, double Down, double Soft) BarGlow(bool dark, bool focused) => dark
+        ? (focused ? 0x33FFFFFFu : 0x1AFFFFFFu, 0, focused ? 16 : 12)
+        : (focused ? 0x38101828u : 0x24101828u, focused ? 3 : 2, focused ? 16 : 10);
+
     /// The shadow under a panel: its colour, how far down and how soft.
     public static (uint Colour, double Down, double Soft) Shadow(GlassKind kind, bool dark) =>
         (dark ? 0x73000000u : kind == GlassKind.Opaque ? 0x1F101828u : 0x29101828u, 18, 40);

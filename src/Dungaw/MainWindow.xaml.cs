@@ -31,6 +31,7 @@ public sealed partial class MainWindow : Window
     public MainWindow(IReadOnlyList<string> startUrls)
     {
         InitializeComponent();
+        SetUpAddressGlow();
         Look.GlassLook.Dress(ShieldFlyout);
         if (MoreButton.Flyout is { } more) Look.GlassLook.Dress(more);
         Title = AppInfo.Name;
@@ -291,6 +292,8 @@ public sealed partial class MainWindow : Window
         bool center = _addressPlace == AddressPlace.Center, title = _addressPlace == AddressPlace.Title;
         bool focused = FocusedElement() is TextBox box && IsInAddressBox(box);
         var theme = center ? Root.ActualTheme : ChromeTheme;
+        bool up = title || _addressPlace == AddressPlace.Top;
+        _addressFocused = focused;
         AddressField.Height = center ? 52 : title ? 28 : double.NaN;
         AddressField.CornerRadius = new CornerRadius(center ? 14 : 8);
         AddressField.Padding = new Thickness(center ? 8 : 0, 0, center ? 6 : 0, 0);
@@ -299,10 +302,43 @@ public sealed partial class MainWindow : Window
             : center ? Palette.Brush("PanelBorderBrush", theme)
             : Palette.Brush("FieldEdgeBrush", theme);
         AddressField.Background = Palette.Brush(center ? "PanelBrush" : focused ? "FieldFocusedBrush" : "FieldBrush", theme);
+        if (up) StandOut(theme, focused);
+        foreach (var glow in _addressGlows) glow.Paint();
         AddressBox.FontSize = center ? 17 : title ? 13 : 14;
         AddressBox.VerticalAlignment = center || title ? VerticalAlignment.Center : VerticalAlignment.Stretch;
         AddressBox.PlaceholderText = center ? "Search or type an address" : "Address or search";
         AlignAddressText();
+    }
+
+    bool _addressFocused;
+    Look.GlassShadow.Shade[] _addressGlows = [];
+
+    /// Up top (above the page, or in the tab bar) the field stands out from the
+    /// bar: a lighter fill, an edge that catches the light, and a soft glow round
+    /// it (Look.GlassShadow), all a little stronger while you type.
+    void StandOut(ElementTheme theme, bool focused)
+    {
+        bool dark = theme == ElementTheme.Dark;
+        AddressField.Background = new SolidColorBrush(Look.GlassBrush.Colour(Wall.Glass.BarField(Look.GlassLook.Kind, dark, focused)));
+        var (top, bottom) = Wall.Glass.BarFieldEdge(dark, focused);
+        AddressField.BorderBrush = new LinearGradientBrush
+        {
+            StartPoint = new Windows.Foundation.Point(0, 0),
+            EndPoint = new Windows.Foundation.Point(0, 1),
+            GradientStops =
+            {
+                new GradientStop { Color = Look.GlassBrush.Colour(top), Offset = 0 },
+                new GradientStop { Color = Look.GlassBrush.Colour(bottom), Offset = 1 },
+            },
+        };
+    }
+
+    /// The glows behind the field's two places up top, made once.
+    void SetUpAddressGlow()
+    {
+        float Corner() => (float)AddressField.CornerRadius.TopLeft;
+        (uint, double, double) Look(bool dark) => Wall.Glass.BarGlow(dark, _addressFocused);
+        _addressGlows = [Dungaw.Look.GlassShadow.Under(TitleAddressSlot, Look, Corner), Dungaw.Look.GlassShadow.Under(TopAddressSlot, Look, Corner)];
     }
 
     /// Only the site, in the field's middle, while it's at rest (Settings' minimal

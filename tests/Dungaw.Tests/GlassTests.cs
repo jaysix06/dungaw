@@ -79,4 +79,23 @@ public class GlassTests
         Assert.Equal(0x6BFFFFFFu, Glass.WithAlpha(0xFFFFFFFFu, 0.42));
         Assert.Equal(0x001E1E22u, Glass.WithAlpha(0xFF1E1E22u, -1));
     }
+
+    [Fact]
+    public void The_field_up_top_glows_more_with_the_keyboard_in_it()
+    {
+        foreach (var dark in new[] { false, true })
+        {
+            var rest = Glass.BarGlow(dark, focused: false);
+            var typing = Glass.BarGlow(dark, focused: true);
+            Assert.True(typing.Colour >> 24 > rest.Colour >> 24);
+            Assert.True(typing.Soft >= rest.Soft);
+        }
+    }
+
+    [Fact]
+    public void The_field_up_top_is_lighter_than_a_field_in_the_side()
+    {
+        foreach (var kind in new[] { GlassKind.Opaque, GlassKind.Blur })
+            Assert.True(Glass.BarField(kind, false, false) >> 24 > Glass.Field(kind, false).AtRest >> 24);
+    }
 }
