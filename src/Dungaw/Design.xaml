@@ -35,8 +35,18 @@
             <SolidColorBrush x:Key="DropZoneHotBorderBrush" Color="#8C2A2A2F" />
             <SolidColorBrush x:Key="ShieldBrush" Color="#2F7D5B" />
             <SolidColorBrush x:Key="ScrimBrush" Color="#33000000" />
-            <SolidColorBrush x:Key="PanelBrush" Color="#FBFBFB" />
-            <SolidColorBrush x:Key="PanelBorderBrush" Color="#1A000000" />
+            <!-- Panels: glass on a glass window (Look.GlassLook), this colour on Solid and Mica. -->
+            <look:GlassBrush x:Key="PanelBrush" Opaque="#FBFBFB" />
+            <!-- A panel's edge, brighter at the top where light catches glass. -->
+            <LinearGradientBrush x:Key="PanelBorderBrush" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#1A000000" Offset="0" />
+                <GradientStop Color="#1A000000" Offset="1" />
+            </LinearGradientBrush>
+            <!-- The address field's edge at rest: none, except on glass. -->
+            <LinearGradientBrush x:Key="FieldEdgeBrush" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#00000000" Offset="0" />
+                <GradientStop Color="#00000000" Offset="1" />
+            </LinearGradientBrush>
             <!-- The row you're on (the tab in front, a setting's section...): a soft fill, no bar. -->
             <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="#14000000" />
             <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#1C000000" />
@@ -124,8 +134,15 @@
             <SolidColorBrush x:Key="DropZoneHotBorderBrush" Color="#A6ECECEE" />
             <SolidColorBrush x:Key="ShieldBrush" Color="#6FD0A2" />
             <SolidColorBrush x:Key="ScrimBrush" Color="#66000000" />
-            <SolidColorBrush x:Key="PanelBrush" Color="#2A2A2A" />
-            <SolidColorBrush x:Key="PanelBorderBrush" Color="#26FFFFFF" />
+            <look:GlassBrush x:Key="PanelBrush" Dark="True" Opaque="#2A2A2A" />
+            <LinearGradientBrush x:Key="PanelBorderBrush" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#26FFFFFF" Offset="0" />
+                <GradientStop Color="#26FFFFFF" Offset="1" />
+            </LinearGradientBrush>
+            <LinearGradientBrush x:Key="FieldEdgeBrush" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#00FFFFFF" Offset="0" />
+                <GradientStop Color="#00FFFFFF" Offset="1" />
+            </LinearGradientBrush>
             <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="#1FFFFFFF" />
             <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="#29FFFFFF" />
             <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="#30FFFFFF" />
@@ -237,6 +254,7 @@
         <Setter Property="BorderBrush" Value="{ThemeResource PanelBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="{StaticResource PanelCorner}" />
+        <Setter Property="look:GlassShadow.On" Value="True" />
     </Style>
 
     <!-- A panel over the window (Ctrl+K, history, bookmarks, downloads, hidden): the

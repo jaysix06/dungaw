@@ -35,6 +35,10 @@ public static class Palette
 
     public static readonly SolidColorBrush Transparent = new(Microsoft.UI.Colors.Transparent);
 
+    /// The resource itself in that mode's dictionary, to change it in place (glass).
+    public static object? Entry(string key, ElementTheme theme) =>
+        Dictionary(theme) is { } dict && dict.TryGetValue(key, out var value) ? value : null;
+
     static ResourceDictionary? Dictionary(ElementTheme theme)
     {
         var name = theme == ElementTheme.Dark ? "Dark" : "Light";

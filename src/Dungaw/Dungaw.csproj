@@ -24,6 +24,8 @@
     <SelfContained>true</SelfContained>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- The glass's effects talk to the compositor through a COM interface (Look/GlassEffects.cs). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- Program.cs has its own Main, to keep to one window across launches. -->
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
     <ApplicationIcon Condition="Exists('Assets\Dungaw.ico')">Assets\Dungaw.ico</ApplicationIcon>

@@ -42,6 +42,9 @@ public sealed partial class MainWindow
                 Root.Background = null;
                 break;
         }
+        // Panels, fields, flyouts and the dim behind a panel follow the ground.
+        Look.GlassLook.Apply(look.GroundNow, accent, look.GlassClear);
+        StyleAddressField();
         PaintCorners(look.GroundNow, accent, dark);
         Look.Palette.TintText(accent);
         foreach (var space in _spaces) space.RefreshLook();

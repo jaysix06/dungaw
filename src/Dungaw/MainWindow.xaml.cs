@@ -295,7 +295,7 @@ public sealed partial class MainWindow : Window
         // A soft outline while it has the keyboard, never a box inside a box.
         AddressField.BorderBrush = focused ? Palette.Brush("FieldFocusBorderBrush", theme)
             : center ? Palette.Brush("PanelBorderBrush", theme)
-            : Palette.Transparent;
+            : Palette.Brush("FieldEdgeBrush", theme);
         AddressField.Background = Palette.Brush(center ? "PanelBrush" : focused ? "FieldFocusedBrush" : "FieldBrush", theme);
         AddressBox.FontSize = center ? 17 : title ? 13 : 14;
         AddressBox.VerticalAlignment = center || title ? VerticalAlignment.Center : VerticalAlignment.Stretch;
