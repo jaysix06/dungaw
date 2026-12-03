@@ -62,9 +62,22 @@ internal abstract partial class D2DEffect : IGraphicsEffect, ICustomQueryInterfa
 
     public int GetEffectId(out Guid id) { id = Id; return S_OK; }
 
-    // Nothing is animated: a change makes a new effect.
+    /// The properties that can change on a brush after it is made (set through
+    /// the brush's Properties as "Name.Property"): name, index, and how
+    /// Direct2D's value is mapped from the compositor's.
+    protected virtual (string Name, uint Index, int Mapping)[] Live => [];
+
+    /// GRAPHICS_EFFECT_PROPERTY_MAPPING: as it is, and a colour as four floats.
+    protected const int Direct = 1, ColourToVector4 = 10;
+
     public int GetNamedPropertyMapping(string name, out uint index, out int mapping)
     {
+        foreach (var live in Live)
+            if (string.Equals(live.Name, name, StringComparison.OrdinalIgnoreCase))
+            {
+                index = live.Index; mapping = live.Mapping;
+                return S_OK;
+            }
         index = 0; mapping = 0;
         return E_INVALIDARG;
     }
@@ -126,12 +139,31 @@ internal sealed partial class FloodEffect(Windows.UI.Color colour) : D2DEffect
     protected override Guid Id => new("61C23C20-AE69-4D8E-94CF-50078DF638F2");
     // Straight (not premultiplied) red, green, blue and alpha, 0..1.
     protected override object[] Properties() => [new[] { colour.R / 255f, colour.G / 255f, colour.B / 255f, colour.A / 255f }];
+    protected override (string, uint, int)[] Live => [("Color", 0, ColourToVector4)];
 }
 
-internal sealed partial class CompositeEffect(IGraphicsEffectSource under, IGraphicsEffectSource over) : D2DEffect
+internal sealed partial class CompositeEffect(params IGraphicsEffectSource[] layers) : D2DEffect
 {
     protected override Guid Id => new("48FC9F51-F6AC-48F1-8B58-3B28AC46F76D");
-    // Source over: the second input over the first.
+    // Source over: each input over the ones before it.
     protected override object[] Properties() => [0u];
-    protected override IGraphicsEffectSource[] Sources => [under, over];
+    protected override IGraphicsEffectSource[] Sources => layers;
+}
+
+/// A picture repeated edge to edge, without end (the grain's tile).
+internal sealed partial class TileEffect(IGraphicsEffectSource source) : D2DEffect
+{
+    protected override Guid Id => new("2A2D49C0-4ACF-43C7-8C6A-7C4A27874D27");
+    // Edge mode across and down: wrap.
+    protected override object[] Properties() => [1u, 1u];
+    protected override IGraphicsEffectSource[] Sources => [source];
+}
+
+/// Its input, fainter: the opacity can change on the brush ("Name.Opacity").
+internal sealed partial class OpacityEffect(IGraphicsEffectSource source, float opacity) : D2DEffect
+{
+    protected override Guid Id => new("811D79A4-DE28-4454-8094-C64685F8BD4C");
+    protected override object[] Properties() => [opacity];
+    protected override IGraphicsEffectSource[] Sources => [source];
+    protected override (string, uint, int)[] Live => [("Opacity", 0, Direct)];
 }

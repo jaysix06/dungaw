@@ -10,7 +10,7 @@ namespace Dungaw.Look;
 /// a canvas of images sharing the one bitmap, as many as the window needs.
 public sealed class GrainLayer : Canvas
 {
-    const int TileSize = 160;
+    internal const int TileSize = 160;
     static WriteableBitmap? _tile;
 
     public GrainLayer()
@@ -24,16 +24,12 @@ public sealed class GrainLayer : Canvas
     {
         if (_tile is not null) return _tile;
         var bitmap = new WriteableBitmap(TileSize, TileSize);
-        var pixels = new byte[TileSize * TileSize * 4];
-        var random = new Random(1729);
+        var pixels = Wall.Png.Speckle(TileSize);
         for (int i = 0; i < pixels.Length; i += 4)
         {
-            byte alpha = (byte)random.Next(0, 256);
-            byte shade = random.Next(2) == 0 ? (byte)0 : (byte)255;
-            // Premultiplied BGRA.
-            byte value = (byte)(shade * alpha / 255);
+            // Premultiplied BGRA (the speckle is grey, so the order doesn't matter).
+            byte value = (byte)(pixels[i] * pixels[i + 3] / 255);
             pixels[i] = pixels[i + 1] = pixels[i + 2] = value;
-            pixels[i + 3] = alpha;
         }
         using (var stream = bitmap.PixelBuffer.AsStream()) stream.Write(pixels, 0, pixels.Length);
         bitmap.Invalidate();
