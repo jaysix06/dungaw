@@ -5,7 +5,7 @@ namespace Dungaw.Tabs;
 
 /// A named set of tabs and pins. The one in front lives in the TabList; the
 /// others keep their tabs (and any page views already made) here until chosen.
-public sealed class Space : Observable
+public sealed partial class Space : Observable
 {
     public string Id { get; init; } = Guid.NewGuid().ToString("N")[..8];
 

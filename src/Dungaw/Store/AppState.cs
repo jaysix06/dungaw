@@ -33,15 +33,15 @@ public sealed class AppState
     public AppState(DispatcherQueue queue)
     {
         FirstRun = !File.Exists(SettingsPath);
-        Settings = JsonStore.Load<Settings>(SettingsPath);
-        History = History.FromVisits(JsonStore.Load<List<Visit>>(HistoryPath));
-        Session = JsonStore.Load<SessionState>(SessionPath);
-        Hidden = new HiddenElements(JsonStore.Load<Dictionary<string, List<HiddenEntry>>>(HiddenPath));
+        Settings = JsonStore.Load(SettingsPath, StoreJson.Default.Settings);
+        History = History.FromVisits(JsonStore.Load(HistoryPath, StoreJson.Default.ListVisit));
+        Session = JsonStore.Load(SessionPath, StoreJson.Default.SessionState);
+        Hidden = new HiddenElements(JsonStore.Load(HiddenPath, StoreJson.Default.DictionaryStringListHiddenEntry));
         History.Changed += () => MarkDirty(ref _historyDirty);
         Hidden.Changed += () => MarkDirty(ref _hiddenDirty);
-        Bookmarks = new Bookmarks(JsonStore.Load<List<Bookmark>>(BookmarksPath));
+        Bookmarks = new Bookmarks(JsonStore.Load(BookmarksPath, StoreJson.Default.ListBookmark));
         Bookmarks.Changed += () => MarkDirty(ref _bookmarksDirty);
-        Sites = new Sites(JsonStore.Load<Dictionary<string, SitePrefs>>(SitesPath));
+        Sites = new Sites(JsonStore.Load(SitesPath, StoreJson.Default.DictionaryStringSitePrefs));
         Sites.Changed += () => MarkDirty(ref _sitesDirty);
 
         _save = new Look.Debounce(queue, 1500, Flush);
@@ -62,14 +62,14 @@ public sealed class AppState
         _save.Cancel();
         try
         {
-            if (_settingsDirty) { JsonStore.Save(SettingsPath, Settings); _settingsDirty = false; }
-            if (_historyDirty) { JsonStore.Save(HistoryPath, History.Visits.ToList()); _historyDirty = false; }
-            if (_hiddenDirty) { JsonStore.Save(HiddenPath, Hidden.Snapshot()); _hiddenDirty = false; }
-            if (_bookmarksDirty) { JsonStore.Save(BookmarksPath, Bookmarks.All.ToList()); _bookmarksDirty = false; }
-            if (_sitesDirty) { JsonStore.Save(SitesPath, Sites.Snapshot()); _sitesDirty = false; }
+            if (_settingsDirty) { JsonStore.Save(SettingsPath, Settings, StoreJson.Default.Settings); _settingsDirty = false; }
+            if (_historyDirty) { JsonStore.Save(HistoryPath, History.Visits.ToList(), StoreJson.Default.ListVisit); _historyDirty = false; }
+            if (_hiddenDirty) { JsonStore.Save(HiddenPath, Hidden.Snapshot(), StoreJson.Default.DictionaryStringListHiddenEntry); _hiddenDirty = false; }
+            if (_bookmarksDirty) { JsonStore.Save(BookmarksPath, Bookmarks.All.ToList(), StoreJson.Default.ListBookmark); _bookmarksDirty = false; }
+            if (_sitesDirty) { JsonStore.Save(SitesPath, Sites.Snapshot(), StoreJson.Default.DictionaryStringSitePrefs); _sitesDirty = false; }
             if (_sessionDirty && CaptureSession is not null)
             {
-                JsonStore.Save(SessionPath, CaptureSession());
+                JsonStore.Save(SessionPath, CaptureSession(), StoreJson.Default.SessionState);
                 _sessionDirty = false;
             }
         }

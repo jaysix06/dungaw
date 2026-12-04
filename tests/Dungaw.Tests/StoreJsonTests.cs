@@ -1,0 +1,81 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
+using Dungaw.Store;
+using Dungaw.Transfers;
+
+namespace Dungaw.Tests;
+
+/// The files are written by code generated when the app is built (for Native AOT);
+/// they must come out exactly as the reflection-based serializer wrote them before.
+public class StoreJsonTests
+{
+    static readonly JsonSerializerOptions Before = new()
+    {
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
+    };
+
+    static void Same<T>(T value, JsonTypeInfo<T> type)
+    {
+        var old = JsonSerializer.Serialize(value, Before);
+        Assert.Equal(old, JsonSerializer.Serialize(value, type));
+        // And what was written before reads back the same.
+        Assert.Equal(old, JsonSerializer.Serialize(JsonSerializer.Deserialize(old, type), type));
+    }
+
+    [Fact]
+    public void Settings_are_written_as_before()
+    {
+        Same(new Settings(), StoreJson.Default.Settings);
+        var changed = new Settings { Theme = Theme.Dark, BlockerOn = false };
+        changed.BlockerOffSites.Add("example.com");
+        Same(changed, StoreJson.Default.Settings);
+    }
+
+    [Fact]
+    public void Session_is_written_as_before()
+    {
+        var space = new SavedSpace { Name = "Work", Profile = "work", SelectedIndex = 1 };
+        space.Tabs.Add(new SavedTab { Url = "https://example.com/", Title = "Example", Pinned = true });
+        space.Tabs.Add(new SavedTab { Url = "https://example.org/", Title = "Org" });
+        space.Splits.Add(new SavedSplit { Left = 0, Right = 1, Ratio = 0.4 });
+        Same(new SessionState { Spaces = [space], ActiveSpace = space.Id }, StoreJson.Default.SessionState);
+        Same(new SessionState(), StoreJson.Default.SessionState);
+    }
+
+    [Fact]
+    public void Sites_bookmarks_history_and_hidden_are_written_as_before()
+    {
+        var site = new SitePrefs { KeepAwake = true, Muted = true };
+        site.Permissions["Camera"] = SiteDecision.Block;
+        site.Permissions["Notifications"] = SiteDecision.Allow;
+        Same(new Dictionary<string, SitePrefs> { ["example.com"] = site }, StoreJson.Default.DictionaryStringSitePrefs);
+        Same(new List<Bookmark> { new() }, StoreJson.Default.ListBookmark);
+        Same(new List<Visit> { new() }, StoreJson.Default.ListVisit);
+        Same(new Dictionary<string, List<HiddenEntry>> { ["example.com"] = [new()] },
+            StoreJson.Default.DictionaryStringListHiddenEntry);
+        Same(new ReaderPrefs(), StoreJson.Default.ReaderPrefs);
+    }
+
+    [Fact]
+    public void Download_resume_state_is_written_as_before()
+    {
+        Same(new ResumeState
+        {
+            OriginalUrl = "https://example.com/f.zip", FinalUrl = "https://cdn.example.com/f.zip",
+            PartPath = @"C:\f.zip.dungaw-part", Size = 100, LastModified = DateTimeOffset.UnixEpoch,
+            Segments = [new SegmentState(0, 50, 20), new SegmentState(50, 100, 60)],
+        }, StoreJson.Default.ResumeState);
+    }
+
+    [Fact]
+    public void Script_text_is_a_javascript_string()
+    {
+        Assert.Equal("\"a\\u0022\\u003C/script\\u003E\"", JsText.Of("a\"</script>"));
+        Assert.Equal("[\"a\",\"b\"]", JsText.Of(["a", "b"]));
+        Assert.Equal(JsonSerializer.Serialize("x\ny"), JsText.Of("x\ny"));
+    }
+}

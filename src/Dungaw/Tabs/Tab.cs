@@ -5,7 +5,7 @@ namespace Dungaw.Tabs;
 
 /// One page in the row of tabs. Until it is first selected it is only an address,
 /// a title and an icon: no page view, no process, nothing loaded.
-public sealed class Tab : Observable
+public sealed partial class Tab : Observable
 {
     public Tab(string url, string title = "", bool pinned = false, bool isPrivate = false, string? profileName = null)
     {

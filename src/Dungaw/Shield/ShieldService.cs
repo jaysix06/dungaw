@@ -1,4 +1,6 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using Dungaw.Store;
 using Microsoft.UI.Dispatching;
 using Microsoft.Web.WebView2.Core;
 using Dungaw.Tabs;
@@ -153,7 +155,7 @@ public sealed class ShieldService
     /// out of it, or drop it, whichever of the two runs first.
     public string SharedScript()
     {
-        var css = JsonSerializer.Serialize(_set.Cosmetic.SharedCss);
+        var css = JsText.Of(_set.Cosmetic.SharedCss);
         return $$"""
             (() => {
               // Once a page: a pop-up's view can be given it twice.
@@ -199,7 +201,7 @@ public sealed class ShieldService
         if (byHost.Count == 0) return "";
         // Concatenated, not interpolated: the library is full of braces.
         return "(() => {\n"
-            + "  const byHost = " + JsonSerializer.Serialize(byHost) + ";\n"
+            + "  const byHost = " + JsonSerializer.Serialize(byHost, ScriptJson.Default.DictionaryStringListStringArray) + ";\n"
             + "  let host = location.hostname;\n"
             + "  if (!host) try { host = parent.location.hostname; } catch (e) { }\n"
             + "  const calls = byHost[host];\n"
@@ -220,15 +222,15 @@ public sealed class ShieldService
         var plan = IsOffFor(pageUrl) || !IsWeb(pageUrl)
             ? new CosmeticFilters.PagePlan("", [], true)
             : _set.Cosmetic.PlanFor(host, exemption);
-        var json = JsonSerializer.Serialize(new
+        var json = new JsonObject
         {
-            host,
-            css = plan.SpecificCss,
-            remove = plan.RemoveFromShared,
-            noShared = plan.NoShared,
+            ["host"] = host,
+            ["css"] = plan.SpecificCss,
+            ["remove"] = new JsonArray([.. plan.RemoveFromShared.Select(s => (JsonNode?)s)]),
+            ["noShared"] = plan.NoShared,
             // What you hid here yourself: applied even where the blocker is off.
-            user = IsWeb(pageUrl) ? _state.Hidden.CssFor(host) : "",
-        });
+            ["user"] = IsWeb(pageUrl) ? _state.Hidden.CssFor(host) : "",
+        }.ToJsonString();
         return $$"""
             (() => {
               const p = {{json}};
@@ -283,7 +285,7 @@ public sealed class ShieldService
     /// runs nothing it is given.
     static readonly string YouTubeScript = $$"""
         (() => {
-          if (!{{JsonSerializer.Serialize(YouTubeHosts)}}.includes(location.hostname) || window.__dungawYouTube) return;
+          if (!{{JsText.Of(YouTubeHosts)}}.includes(location.hostname) || window.__dungawYouTube) return;
           Object.defineProperty(window, '__dungawYouTube', { value: true });
           const adKeys = ['adPlacements', 'adSlots', 'playerAds', 'adBreakHeartbeatParams'];
           const isPlayer = o => !!o && typeof o === 'object' && !Array.isArray(o)
@@ -340,7 +342,7 @@ public sealed class ShieldService
     /// Replaces what's hidden on an open page (after Unhide), without reloading it.
     public string UserCssScript(string host)
     {
-        var css = JsonSerializer.Serialize(_state.Hidden.CssFor(host));
+        var css = JsText.Of(_state.Hidden.CssFor(host));
         return $$"""
             (() => {
               let u = window.__dungawUserSheet;

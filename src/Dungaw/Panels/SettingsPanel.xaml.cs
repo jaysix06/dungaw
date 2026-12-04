@@ -41,7 +41,9 @@ public sealed partial class SettingsPanel : UserControl
         _shield = shield;
         _pages = pages;
         _updater = updater;
-        EngineBox.ItemsSource = Omnibox.Engines;
+        // Names, not the engines: a list bound by property name doesn't survive
+        // the app being compiled ahead of time.
+        EngineBox.ItemsSource = Omnibox.Engines.Select(e => e.Name).ToList();
         _shield.Updated += () => { if (Visibility == Visibility.Visible) ShowRules(); };
         _updater.Changed += ShowUpdate;
         ShowUpdate();
@@ -91,7 +93,7 @@ public sealed partial class SettingsPanel : UserControl
         _loading = true;
         var s = _state.Settings;
         ShowKeyHints();
-        EngineBox.SelectedItem = Omnibox.EngineById(s.SearchEngine);
+        EngineBox.SelectedIndex = Omnibox.Engines.ToList().IndexOf(Omnibox.EngineById(s.SearchEngine));
         ThemeChoice.SelectedIndex = (int)s.Theme;
         TabsOnTopToggle.IsOn = s.TabsOnTop;
         OpenLook();
@@ -134,8 +136,8 @@ public sealed partial class SettingsPanel : UserControl
 
     void OnEngineChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_loading || EngineBox.SelectedItem is not SearchEngine engine) return;
-        _state.Settings.SearchEngine = engine.Id;
+        if (_loading || EngineBox.SelectedIndex < 0) return;
+        _state.Settings.SearchEngine = Omnibox.Engines[EngineBox.SelectedIndex].Id;
         Changed();
     }
 
@@ -253,6 +255,11 @@ public sealed partial class SettingsPanel : UserControl
         ("Wall", WallSection), ("Downloads", DownloadsSection), ("Privacy", PrivacySection), ("Shortcuts", ShortcutsSection),
         ("About", AboutSection),
     ];
+
+    /// For the debug walk through every panel (MainWindowPanelCheck.cs).
+    internal IEnumerable<string> SectionTags => Sections.Select(s => s.Tag);
+    internal void ShowSectionNamed(string tag) =>
+        SectionList.SelectedItem = SectionList.Items.OfType<ListViewItem>().First(i => (string)i.Tag == tag);
 
     void OnSectionChanged(object sender, SelectionChangedEventArgs e)
     {

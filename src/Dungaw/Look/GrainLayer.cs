@@ -8,7 +8,7 @@ namespace Dungaw.Look;
 /// A fine speckle over the glass (Settings › Appearance › Grain): one small tile of
 /// noise, made once, laid edge to edge. WinUI's brushes don't tile, so it is
 /// a canvas of images sharing the one bitmap, as many as the window needs.
-public sealed class GrainLayer : Canvas
+public sealed partial class GrainLayer : Canvas
 {
     internal const int TileSize = 160;
     static WriteableBitmap? _tile;

@@ -5,7 +5,7 @@ namespace Dungaw;
 
 /// Something the window binds to (a tab, a space, a download): it says when a
 /// property changes, so what shows it follows.
-public abstract class Observable : INotifyPropertyChanged
+public abstract partial class Observable : INotifyPropertyChanged
 {
     public event PropertyChangedEventHandler? PropertyChanged;
 

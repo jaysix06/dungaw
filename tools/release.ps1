@@ -63,6 +63,13 @@ if (-not $entry) {
     Write-Host "Release notes: $Notes"
 }
 
+# The app is compiled to native code ahead of time (PublishAot in Dungaw.csproj),
+# which needs Visual Studio's C++ tools ("Desktop development with C++"); the
+# build finds them through vswhere, which lives in the Visual Studio Installer folder.
+$installer = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer'
+if (-not (Test-Path (Join-Path $installer 'vswhere.exe'))) { throw 'Visual Studio with its C++ tools is needed to build a release (see Dungaw.csproj, PublishAot).' }
+$env:PATH = "$env:PATH;$installer"
+
 if (Test-Path $publishDir) { Remove-Item -Recurse -Force $publishDir }
 dotnet publish (Join-Path $root 'src\Dungaw\Dungaw.csproj') -c Release -p:Platform=x64 -o $publishDir
 if ($LASTEXITCODE) { throw 'dotnet publish failed.' }

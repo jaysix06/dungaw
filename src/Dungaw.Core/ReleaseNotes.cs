@@ -24,18 +24,11 @@ public sealed class Release
 /// an update: every version newer than the one last seen, up to the one running.
 public static class ReleaseNotes
 {
-    static readonly JsonSerializerOptions Options = new()
-    {
-        PropertyNameCaseInsensitive = true,
-        ReadCommentHandling = JsonCommentHandling.Skip,
-        AllowTrailingCommas = true,
-    };
-
     /// The file's versions, newest first; anything unreadable is left out.
     public static IReadOnlyList<Release> Parse(string json)
     {
         List<Release>? all;
-        try { all = JsonSerializer.Deserialize<List<Release>>(json, Options); }
+        try { all = JsonSerializer.Deserialize(json, ReleaseJson.Default.ListRelease); }
         catch (JsonException) { return []; }
         return (all ?? [])
             .Where(r => VersionOf(r.Version) is not null && !r.IsEmpty)
@@ -67,3 +60,9 @@ public static class ReleaseNotes
             ? new Version(v.Major, v.Minor, Math.Max(v.Build, 0))
             : null;
 }
+
+/// The notes file as it's written by hand: comments and trailing commas allowed.
+[JsonSourceGenerationOptions(PropertyNameCaseInsensitive = true,
+    ReadCommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true)]
+[JsonSerializable(typeof(List<Release>))]
+internal partial class ReleaseJson : JsonSerializerContext;

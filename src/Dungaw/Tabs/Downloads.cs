@@ -22,7 +22,7 @@ public sealed class DownloadRecord
 }
 
 /// One download, live while it runs, then a record.
-public sealed class DownloadItem : Observable
+public sealed partial class DownloadItem : Observable
 {
     internal CoreWebView2DownloadOperation? Operation { get; set; }
     /// Set when Dungaw fetches it itself (FastDownloads.cs); Operation is then null.
@@ -260,7 +260,7 @@ public sealed partial class Downloads
 
     public void Load()
     {
-        foreach (var r in JsonStore.Load<List<DownloadRecord>>(FilePath).Take(Kept))
+        foreach (var r in JsonStore.Load(FilePath, DownloadsJson.Default.ListDownloadRecord).Take(Kept))
             Items.Add(LoadedItem(r) ?? new DownloadItem
             {
                 Url = r.Url, Path = r.Path, Started = r.Started, Profile = r.Profile,
@@ -271,7 +271,7 @@ public sealed partial class Downloads
 
     internal void Save()
     {
-        try { JsonStore.Save(FilePath, Items.Where(i => !i.IsPrivate).Take(Kept).Select(i => i.ToRecord()).ToList()); }
+        try { JsonStore.Save(FilePath, Items.Where(i => !i.IsPrivate).Take(Kept).Select(i => i.ToRecord()).ToList(), DownloadsJson.Default.ListDownloadRecord); }
         catch (IOException) { }
     }
 

@@ -27,7 +27,7 @@ public sealed class HistoryRow(string url, string title, string address, string 
 }
 
 /// One day of it, under its heading ("Today", "Yesterday", "Monday, 23 November").
-public sealed class HistoryDay(string name, IEnumerable<HistoryRow> rows) : ObservableCollection<HistoryRow>(rows)
+public sealed partial class HistoryDay(string name, IEnumerable<HistoryRow> rows) : ObservableCollection<HistoryRow>(rows)
 {
     public string Name { get; } = name;
 }

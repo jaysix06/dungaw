@@ -14,7 +14,7 @@ namespace Dungaw.Look;
 /// Kept active when the window isn't in front, as Search keeps it: glass that
 /// turned flat grey whenever another app came forward would be a different
 /// window each time.
-public sealed class FrostedBackdrop : SystemBackdrop
+public sealed partial class FrostedBackdrop : SystemBackdrop
 {
     DesktopAcrylicController? _controller;
     readonly SystemBackdropConfiguration _config = new() { IsInputActive = true };
@@ -73,7 +73,7 @@ public sealed class FrostedBackdrop : SystemBackdrop
 /// Clear glass: the window itself is see-through, nothing blurred, with only
 /// the space's colour laid over what is behind it (as much as Transparency
 /// leaves). Drawn by giving the window a translucent colour as its backdrop.
-public sealed class ClearBackdrop : SystemBackdrop
+public sealed partial class ClearBackdrop : SystemBackdrop
 {
     ICompositionSupportsSystemBackdrop? _target;
     static Windows.UI.Composition.Compositor? _compositor;

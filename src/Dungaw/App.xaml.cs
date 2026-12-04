@@ -27,6 +27,7 @@ public partial class App : Application
             _window = new MainWindow(Program.AddressesIn(_args).ToList());
             _window.Activate();
             if (DebuggingAlso("MEMORY")) _ = LogMemoryAsync();
+            if (DebuggingAlso("PANELS")) _window.CheckPanels();
         }
         catch (Exception e)
         {

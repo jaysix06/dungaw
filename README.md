@@ -121,11 +121,15 @@ dotnet test tests/Dungaw.Tests
 
 Set `DUNGAW_PROFILE` (to any name) to run a second copy beside your everyday one, with its own data folder and window.
 
+To check a build's panels without clicking through them, set `DUNGAW_DEBUG` and `DUNGAW_DEBUG_PANELS` as well (in a throwaway profile): the window opens each panel and Settings section in turn and writes to `debug.log` in the data folder how each went.
+
 The icon is drawn by `tools/make-icon.ps1`. Run it again after changing the drawing.
 
 The build is unpackaged and self-contained. The folder it produces runs as is, with no installer and no separate runtime.
 
 ## Releasing
+
+A release is compiled to native code ahead of time (Native AOT), so it starts in about half the time and is half the size. That step needs Visual Studio's C++ tools (the "Desktop development with C++" workload, or the Build Tools with it); `dotnet build` and `dotnet run` don't.
 
 The version lives in `Directory.Build.props`. Installers and updates are made with [Velopack](https://velopack.io), whose `vpk` tool is pinned in `dotnet-tools.json`.
 

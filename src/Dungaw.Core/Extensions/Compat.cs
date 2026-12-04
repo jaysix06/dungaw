@@ -44,7 +44,7 @@ public static class Compat
         if (worker != WorkerFile)
         {
             bool module = background["type"]?.GetValue<string>() == "module";
-            var original = JsonSerializer.Serialize("./" + worker.TrimStart('/'));
+            var original = Store.JsText.Of("./" + worker.TrimStart('/'));
             File.WriteAllText(Path.Combine(folder, WorkerFile), module
                 ? $"// Dungaw: its compatibility script first, then the extension's own background.\nimport \"./{ScriptFile}\";\nimport {original};\n"
                 : $"// Dungaw: its compatibility script first, then the extension's own background.\nimportScripts(\"{ScriptFile}\", {original});\n");

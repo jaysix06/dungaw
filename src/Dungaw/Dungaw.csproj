@@ -22,6 +22,12 @@
          It doesn't make the app a package. -->
     <EnableMsixTooling>true</EnableMsixTooling>
     <SelfContained>true</SelfContained>
+    <!-- Published as native code, compiled ahead of time: the window comes up in
+         half the time and the app is half the size. It needs Visual Studio's C++
+         tools to publish (tools/release.ps1 says so). Its debugging symbols stay
+         in bin (Dungaw.pdb, about 100 MB) rather than going out with the app. -->
+    <PublishAot>true</PublishAot>
+    <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <!-- The glass's effects talk to the compositor through a COM interface (Look/GlassEffects.cs). -->

@@ -165,7 +165,7 @@
                     <StackPanel x:Name="GeneralSection" Style="{StaticResource Section}">
                         <local:SettingCard Glyph="&#xE721;" Header="Search engine" Keywords="google bing duckduckgo address"
                                            Description="What the address bar searches with when you type words instead of an address.">
-                            <ComboBox x:Name="EngineBox" MinWidth="190" DisplayMemberPath="Name" SelectionChanged="OnEngineChanged" />
+                            <ComboBox x:Name="EngineBox" MinWidth="190" SelectionChanged="OnEngineChanged" />
                         </local:SettingCard>
                         <local:SettingCard Glyph="&#xE708;" Header="Sleeping tabs" Keywords="memory sleep performance"
                                            Description="Tabs you haven't looked at for a while let go of their page to save memory. Tabs playing sound or downloading, and sites kept awake, never sleep.">
@@ -312,7 +312,7 @@
                     <StackPanel x:Name="WallSection" Style="{StaticResource Section}" Visibility="Collapsed">
                         <local:SettingCard Glyph="&#xE91B;" Header="Wall" Keywords="wallpaper background new tab photo picture"
                                            Description="What a blank tab shows: a photo, a colour, a gradient or a picture of your own.">
-                            <ComboBox x:Name="WallSourceBox" MinWidth="200" DisplayMemberPath="Name" SelectionChanged="OnWallSourceChanged" />
+                            <ComboBox x:Name="WallSourceBox" MinWidth="200" SelectionChanged="OnWallSourceChanged" />
                         </local:SettingCard>
                         <StackPanel x:Name="WallSourceExtras" Style="{StaticResource Nested}" Spacing="6">
                             <TextBlock x:Name="WallCreditText" FontSize="11" Foreground="{ThemeResource MutedTextBrush}"

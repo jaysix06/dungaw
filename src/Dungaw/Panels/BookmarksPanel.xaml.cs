@@ -77,7 +77,7 @@ public sealed partial class BookmarksPanel : UserControl
     /// A small flyout with one text box, for renaming or choosing a folder.
     void Ask(FrameworkElement anchor, string label, string current, Action<string> done, IReadOnlyList<string>? choices = null)
     {
-        var box = new AutoSuggestBox { Header = label, Text = current, Width = 280, ItemsSource = choices };
+        var box = new AutoSuggestBox { Header = label, Text = current, Width = 280, ItemsSource = choices?.ToList() };
         var save = new Button { Content = "Save", Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
         var panel = new StackPanel { Spacing = 10, Children = { box, save } };
         var flyout = Look.GlassLook.Dress(new Flyout { Content = panel, Placement = FlyoutPlacementMode.Bottom });

@@ -1,5 +1,5 @@
 using System.Text.Json;
-using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace Dungaw.Store;
 
@@ -7,21 +7,15 @@ namespace Dungaw.Store;
 /// mid-write leaves the previous version, never half a file.
 public static class JsonStore
 {
-    public static readonly JsonSerializerOptions Options = new()
-    {
-        WriteIndented = true,
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
-    };
-
-    public static T Load<T>(string path) where T : new()
+    /// Reads path as T (its type info from StoreJson, or the app's own context);
+    /// a missing or unreadable file gives a new T.
+    public static T Load<T>(string path, JsonTypeInfo<T> type) where T : new()
     {
         try
         {
             if (!File.Exists(path)) return new T();
             using var stream = File.OpenRead(path);
-            return JsonSerializer.Deserialize<T>(stream, Options) ?? new T();
+            return JsonSerializer.Deserialize(stream, type) ?? new T();
         }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
         {
@@ -31,11 +25,11 @@ public static class JsonStore
         }
     }
 
-    public static void Save<T>(string path, T value)
+    public static void Save<T>(string path, T value, JsonTypeInfo<T> type)
     {
         var temp = path + ".tmp";
         using (var stream = File.Create(temp))
-            JsonSerializer.Serialize(stream, value, Options);
+            JsonSerializer.Serialize(stream, value, type);
         File.Move(temp, path, overwrite: true);
     }
 

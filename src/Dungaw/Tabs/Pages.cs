@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Web.WebView2.Core;
@@ -201,7 +202,7 @@ public sealed class Pages
                 App.Debug($"sw seen: {url}");
                 await Task.Delay(3000); // not while it's starting up
                 var result = await core.CallDevToolsProtocolMethodAsync("Target.attachToTarget",
-                    JsonSerializer.Serialize(new { targetId = id, flatten = true }));
+                    new JsonObject { ["targetId"] = id, ["flatten"] = true }.ToJsonString());
                 var session = JsonDocument.Parse(result).RootElement.GetProperty("sessionId").GetString()!;
                 names[session] = url.Split('/')[2][..6];
                 await core.CallDevToolsProtocolMethodForSessionAsync(session, "Runtime.enable", "{}");
@@ -304,7 +305,7 @@ public sealed class Pages
         if (CoreOf(tab) is not { } core || !Uri.TryCreate(core.Source, UriKind.Absolute, out var uri)) return;
         var origin = uri.GetLeftPart(UriPartial.Authority);
         await core.CallDevToolsProtocolMethodAsync("Storage.clearDataForOrigin",
-            JsonSerializer.Serialize(new { origin, storageTypes = "all" }));
+            new JsonObject { ["origin"] = origin, ["storageTypes"] = "all" }.ToJsonString());
         foreach (var cookie in await core.CookieManager.GetCookiesAsync(origin))
             core.CookieManager.DeleteCookie(cookie);
     }
@@ -1572,23 +1573,23 @@ public sealed class Pages
     /// on any keyboard layout; the nonce keeps pages from sending these themselves.
     string BridgeScript()
     {
-        var keys = new Dictionary<string, object>();
+        var keys = new JsonObject();
         foreach (var (command, shortcut) in Commands.CommandTable.Bindings(_state.Settings.Shortcuts))
             if (shortcut.TakenFromPages)
-                keys[shortcut.PageId] = new { id = command.Id, t = command.TypingKeys };
-        var json = JsonSerializer.Serialize(keys);
+                keys[shortcut.PageId] = new JsonObject { ["id"] = command.Id, ["t"] = command.TypingKeys };
+        var json = keys.ToJsonString();
         var peek = _state.Settings.PeekModifier;
         // Alt never reaches pages in WinUI's WebView2 (an earlier build saved it): use Shift.
         if (peek.Contains("Alt", StringComparison.OrdinalIgnoreCase)) peek = "Shift";
         // "Off" (or nothing held) turns peek off: a plain click must stay a plain click.
         bool peekOff = peek.Equals("Off", StringComparison.OrdinalIgnoreCase)
             || !(peek.Contains("Ctrl", StringComparison.OrdinalIgnoreCase) || peek.Contains("Shift", StringComparison.OrdinalIgnoreCase));
-        var peekMods = peekOff ? "null" : JsonSerializer.Serialize(new
+        var peekMods = peekOff ? "null" : new JsonObject
         {
-            c = peek.Contains("Ctrl", StringComparison.OrdinalIgnoreCase),
-            s = peek.Contains("Shift", StringComparison.OrdinalIgnoreCase),
-            a = false,
-        });
+            ["c"] = peek.Contains("Ctrl", StringComparison.OrdinalIgnoreCase),
+            ["s"] = peek.Contains("Shift", StringComparison.OrdinalIgnoreCase),
+            ["a"] = false,
+        }.ToJsonString();
         return $$"""
             (() => {
               if (window.top !== window || !window.chrome || !chrome.webview) return;
@@ -1700,7 +1701,7 @@ public sealed class Pages
                 if (root.TryGetProperty("hide", out var hide) && hide.GetString() is { } selector)
                     HidePicked?.Invoke(tab, selector);
                 else if (root.TryGetProperty("reader", out var reader)
-                         && reader.Deserialize<ReaderPrefs>(JsonStore.Options) is { } prefs)
+                         && reader.Deserialize(StoreJson.Default.ReaderPrefs) is { } prefs)
                     ReaderPrefsChanged?.Invoke(prefs);
             }
         }
@@ -1724,13 +1725,13 @@ public sealed class Pages
     /// userGesture lets the script do what needs a click (picture-in-picture).
     static async Task<string> EvaluateAsync(CoreWebView2 core, string expression, bool userGesture = false)
     {
-        var request = JsonSerializer.Serialize(new
+        var request = new JsonObject
         {
-            expression,
-            userGesture,
-            awaitPromise = true,
-            returnByValue = true,
-        });
+            ["expression"] = expression,
+            ["userGesture"] = userGesture,
+            ["awaitPromise"] = true,
+            ["returnByValue"] = true,
+        }.ToJsonString();
         string reply;
         try { reply = await core.CallDevToolsProtocolMethodAsync("Runtime.evaluate", request); }
         catch (Exception e) { return "error: " + e.Message; }
@@ -1753,7 +1754,7 @@ public sealed class Pages
         if (CoreOf(tab) is not { } core) return "";
         var reader = PageScripts.Get("reader.js")
             .Replace("__TOKEN__", _actionNonce)
-            .Replace("__PREFS__", JsonSerializer.Serialize(prefs, JsonStore.Options));
+            .Replace("__PREFS__", JsonSerializer.Serialize(prefs, StoreJson.Default.ReaderPrefs));
         return await EvaluateAsync(core, Guarded(PageScripts.Get("Readability.js"), reader));
     }
 

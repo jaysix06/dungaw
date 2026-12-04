@@ -336,7 +336,7 @@ public sealed partial class MainWindow
                     """);
             }
             catch (Exception) { return; } // closed meanwhile
-            var size = System.Text.Json.JsonSerializer.Deserialize<double[]>(json);
+            var size = System.Text.Json.JsonSerializer.Deserialize(json, Store.ScriptJson.Default.DoubleArray);
             if (size is not { Length: 2 } || size[0] < 200) return;
             double moreW = Math.Ceiling(size[0] - view.ActualWidth), moreH = Math.Ceiling(size[1] - view.ActualHeight);
             double width = double.IsNaN(box.Width) ? box.ActualWidth : box.Width;

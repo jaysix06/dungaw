@@ -11,7 +11,7 @@ namespace Dungaw.Look;
 /// and in it each connection's piece filling from where it starts, so the
 /// connections show working side by side. Each fill grows smoothly on the
 /// composition thread between updates; a paused download's fills dim.
-public sealed class PieceBar : Grid
+public sealed partial class PieceBar : Grid
 {
     const double Thickness = 3;
     static readonly TimeSpan Glide = TimeSpan.FromMilliseconds(300);

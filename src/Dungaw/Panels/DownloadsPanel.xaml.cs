@@ -17,7 +17,7 @@ public static class Ui
 }
 
 /// One day of downloads, under its heading.
-public sealed class DownloadDay(string name, IEnumerable<DownloadItem> items) : ObservableCollection<DownloadItem>(items)
+public sealed partial class DownloadDay(string name, IEnumerable<DownloadItem> items) : ObservableCollection<DownloadItem>(items)
 {
     public string Name { get; } = name;
 }

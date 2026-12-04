@@ -10,7 +10,7 @@ using Microsoft.Windows.Storage.Pickers;
 namespace Dungaw;
 
 /// One style in Settings › Blank tab, with its live preview.
-public sealed class WallChoice : Observable
+public sealed partial class WallChoice : Observable
 {
     public Effect Effect { get; init; }
     public string Name { get; init; } = "";
@@ -42,6 +42,8 @@ public sealed partial class SettingsPanel
         ("#FFD3A5", "#FD6585"), ("#232526", "#414345"), ("#4568DC", "#B06AB3"),
     ];
 
+    SourceChoice? Chosen => WallSourceBox.SelectedIndex is >= 0 and var i ? SourceChoices[i] : null;
+
     readonly List<WallChoice> _wallChoices = Effects.All.Select(e => new WallChoice { Effect = e.Effect, Name = e.Name }).ToList();
     bool _wallLoading;
 
@@ -50,10 +52,10 @@ public sealed partial class SettingsPanel
     void OpenWall()
     {
         _wallLoading = true;
-        WallSourceBox.ItemsSource = SourceChoices;
+        WallSourceBox.ItemsSource = SourceChoices.Select(c => c.Name).ToList();
         WallEffects.ItemsSource = _wallChoices;
         var kind = Wall.Photo is { } photo ? WallPrefs.PhotoSource(photo.Id) : Wall.Source.Split(':')[0];
-        WallSourceBox.SelectedItem = SourceChoices.FirstOrDefault(c => c.Id == kind) ?? SourceChoices[0];
+        WallSourceBox.SelectedIndex = Math.Max(0, Array.FindIndex(SourceChoices, c => c.Id == kind));
         WallEffects.SelectedItem = _wallChoices.FirstOrDefault(c => c.Effect == Wall.Effect);
         WallSizeSlider.Value = Wall.Size;
         WallContrastSlider.Value = Wall.Contrast;
@@ -66,7 +68,7 @@ public sealed partial class SettingsPanel
 
     void ShowWallParts()
     {
-        var kind = (WallSourceBox.SelectedItem as SourceChoice)?.Id ?? "none";
+        var kind = Chosen?.Id ?? "none";
         WallStylePanel.Visibility = Wall.IsOn ? Visibility.Visible : Visibility.Collapsed;
         WallPictureRow.Visibility = kind == "picture" ? Visibility.Visible : Visibility.Collapsed;
         // The photographer, as each photo's licence asks.
@@ -138,7 +140,7 @@ public sealed partial class SettingsPanel
 
     void OnWallSourceChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_state is null || _wallLoading || WallSourceBox.SelectedItem is not SourceChoice choice) return;
+        if (_state is null || _wallLoading || Chosen is not { } choice) return;
         switch (choice.Id)
         {
             case "none": SetWallSource("none"); break;
