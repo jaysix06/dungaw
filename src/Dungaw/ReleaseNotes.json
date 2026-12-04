@@ -4,6 +4,13 @@
 // any of the three lists may be left out.
 [
   {
+    "version": "1.1.8",
+    "date": "2026-12-05",
+    "changed": [
+      "Panels and flyouts are glass again on a frosted or clear ground; 1.1.7 drew them solid."
+    ]
+  },
+  {
     "version": "1.1.7",
     "date": "2026-12-05",
     "added": [
