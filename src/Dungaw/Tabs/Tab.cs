@@ -91,7 +91,14 @@ public sealed class Tab : Observable
     }
 
     bool _selected;
-    public bool IsSelected { get => _selected; set => Set(ref _selected, value); }
+    public bool IsSelected { get => _selected; set { if (Set(ref _selected, value)) Notify(nameof(ShowClose)); } }
+
+    /// The pointer is over its row in the list.
+    bool _hovered;
+    public bool IsHovered { get => _hovered; set { if (Set(ref _hovered, value)) Notify(nameof(ShowClose)); } }
+
+    /// The close button shows on the tab you're on, and on any tab the pointer is over.
+    public bool ShowClose => _selected || _hovered;
 
     bool _loading;
     public bool IsLoading { get => _loading; set => Set(ref _loading, value); }

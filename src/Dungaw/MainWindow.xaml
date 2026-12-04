@@ -101,9 +101,9 @@
                                 ToolTipService.ToolTip="{x:Bind SpeakerTip, Mode=OneWay}"
                                 Visibility="{x:Bind ShowSpeaker, Mode=OneWay}" />
                         <Button Grid.Column="3" Style="{StaticResource QuietButton}" Width="24" Height="24"
-                                Content="&#xE711;" FontSize="10" Click="OnCloseTabClick"
+                                Content="&#xE711;" FontSize="10" Click="OnCloseTabClick" Tag="close"
                                 ToolTipService.ToolTip="{x:Bind local:KeyHints.With('Close', 'close')}"
-                                Visibility="{x:Bind IsSelected, Mode=OneWay}" />
+                                Visibility="{x:Bind ShowClose, Mode=OneWay}" />
                     </Grid>
                 </Grid>
             </DataTemplate>

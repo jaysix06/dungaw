@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Dungaw.Store;
+using Dungaw.Tabs;
 
 namespace Dungaw;
 
@@ -242,6 +243,39 @@ public sealed partial class MainWindow
             row.ColumnSpacing = iconsOnly ? 0 : 8;
         }
         Look.Selection.Mark(item, item.IsSelected);
+        HookTabHover(list, item);
+    }
+
+    readonly HashSet<ListViewItem> _hoverHooked = [];
+    Tab? _hoveredTab;
+
+    /// A row under the pointer shows its close button, so a tab can be closed
+    /// without choosing it first. One tab at a time: rows are reused as the list
+    /// scrolls, so the tab hovered is kept here, not by the row.
+    void HookTabHover(ListViewBase list, ListViewItem item)
+    {
+        if (!_hoverHooked.Add(item)) return;
+        item.PointerEntered += (_, _) =>
+        {
+            // Not in the strip of icons: no room for it there.
+            if (item.Content is not Tab tab || (_iconsOnly && list == TabsView)) return;
+            if (_hoveredTab is { } before && before != tab) before.IsHovered = false;
+            _hoveredTab = tab;
+            bool wasShown = tab.ShowClose;
+            tab.IsHovered = true;
+            if (!wasShown && item.ContentTemplateRoot is FrameworkElement row
+                && Look.VisualTree.FindChild<Button>(row, b => b.Tag is "close") is { } close)
+                _ = Look.Motion.FadeIn(close, Look.Motion.Quick);
+        };
+        void Left(object sender, PointerRoutedEventArgs e)
+        {
+            if (_hoveredTab is null) return;
+            _hoveredTab.IsHovered = false;
+            _hoveredTab = null;
+        }
+        item.PointerExited += Left;
+        item.PointerCanceled += Left;
+        item.PointerCaptureLost += Left;
     }
 
     void RestyleTabRows()
