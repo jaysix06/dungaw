@@ -22,6 +22,10 @@ public sealed partial class GlassBrush : XamlCompositionBrushBase
     /// The effects couldn't be built on this machine: opaque panels instead.
     static bool _noEffects;
     static readonly Dictionary<(GlassKind, bool), CompositionEffectFactory> Factories = [];
+    /// What can change on a made brush. Arrays, not [...] at the call: the app is
+    /// compiled ahead of time, and Windows can only be handed a list whose type
+    /// is known when it is built (a collection expression's isn't).
+    static readonly string[] GlassLive = ["Sheet.Color", "Grain.Opacity"];
 
     /// Set in the dark dictionary: the dark sheet.
     public bool Dark { get; set; }
@@ -121,7 +125,7 @@ public sealed partial class GlassBrush : XamlCompositionBrushBase
                         Glass.Matrix(Glass.Saturation(Dark), scale, offset)),
                     new FloodEffect(Microsoft.UI.Colors.Transparent) { Name = "Sheet" },
                     GrainBrush.Layer());
-                Factories[(_kind, Dark)] = factory = compositor.CreateEffectFactory(graph, ["Sheet.Color", "Grain.Opacity"]);
+                Factories[(_kind, Dark)] = factory = compositor.CreateEffectFactory(graph, GlassLive);
             }
             var brush = factory.CreateBrush();
             brush.SetSourceParameter("Backdrop", compositor.CreateBackdropBrush());
@@ -150,6 +154,7 @@ public sealed partial class GrainBrush : XamlCompositionBrushBase
     static readonly List<WeakReference<GrainBrush>> Live = [];
     static double _grain;
     static CompositionEffectFactory? _factory;
+    static readonly string[] GrainLive = ["Grain.Opacity"];
     static CompositionSurfaceBrush? _noise;
     static bool _broken;
 
@@ -193,7 +198,7 @@ public sealed partial class GrainBrush : XamlCompositionBrushBase
         var compositor = CompositionTarget.GetCompositorForCurrentThread();
         try
         {
-            _factory ??= compositor.CreateEffectFactory(Layer(), ["Grain.Opacity"]);
+            _factory ??= compositor.CreateEffectFactory(Layer(), GrainLive);
             var brush = _factory.CreateBrush();
             brush.SetSourceParameter("Noise", Noise(compositor));
             CompositionBrush = brush;
