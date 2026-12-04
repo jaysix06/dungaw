@@ -45,8 +45,10 @@ Write-Host "Building Dungaw $Version"
 # The version's notes in src\Dungaw\ReleaseNotes.json are the "What's new" card shown
 # after the update; unless -Notes is given, they're the release's notes on GitHub too.
 $notesJson = Join-Path $root 'src\Dungaw\ReleaseNotes.json'
-$entry = (Get-Content $notesJson -Encoding utf8 | Where-Object { $_ -notmatch '^\s*//' }) -join "`n" |
-    ConvertFrom-Json | Where-Object { $_.version -eq $Version } | Select-Object -First 1
+# In brackets: Windows PowerShell's ConvertFrom-Json passes the whole array on as
+# one item, which let every version's notes through to the release.
+$entry = ((Get-Content $notesJson -Encoding utf8 | Where-Object { $_ -notmatch '^\s*//' }) -join "`n" |
+    ConvertFrom-Json) | Where-Object { $_.version -eq $Version } | Select-Object -First 1
 if (-not $entry) {
     Write-Warning "No notes for $Version in src\Dungaw\ReleaseNotes.json: nothing will show in What's new after this update."
 } elseif (-not $Notes) {
