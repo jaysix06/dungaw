@@ -4,7 +4,7 @@
 // any of the three lists may be left out.
 [
   {
-    "version": "1.2.0",
+    "version": "1.1.5",
     "date": "2026-12-04",
     "added": [
       "Spaces can have their own sign-ins, be private, or sit behind a PIN or password. A locked space locks again when you leave it.",
@@ -17,6 +17,7 @@
       "This card, after each update."
     ],
     "changed": [
+      "A tab's close button shows when you point at it, not only on the tab you're on.",
       "Panels, menus and fields are frosted glass that follows the window's ground, with its grain.",
       "Private tabs take their space's colour.",
       "Pages are round in their card, with smooth corners in light and dark.",
