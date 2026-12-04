@@ -100,6 +100,7 @@ public sealed partial class SettingsPanel : UserControl
         ShowRules();
         OpenWall();
         OpenShortcuts();
+        OpenDownloads();
         _loading = false;
         SearchBox.Text = "";
         BuildIndex();
@@ -158,6 +159,66 @@ public sealed partial class SettingsPanel : UserControl
         AppearanceChanged?.Invoke();
     }
 
+    // ------------------------------------------------------------ downloads
+
+    void OpenDownloads()
+    {
+        var d = _state.Settings.Downloads;
+        if (ConnectionsBox.Items.Count == 0)
+            for (int n = DownloadPrefs.FewestConnections; n <= DownloadPrefs.MostConnections; n++) ConnectionsBox.Items.Add(n);
+        FasterDownloadsToggle.IsOn = d.Faster;
+        DownloadsForBox.SelectedIndex = d.OnlyOver ? 1 : 0;
+        OverMegabytesBox.Value = Math.Max(1, d.OverMegabytes);
+        ConnectionsBox.SelectedItem = d.ConnectionsNow;
+        LimitSpeedToggle.IsOn = d.LimitSpeed;
+        LimitSpeedBox.Value = d.LimitMegabytesPerSecond;
+        ShowDownloadParts(animate: false);
+    }
+
+    void ShowDownloadParts(bool animate)
+    {
+        var d = _state.Settings.Downloads;
+        Reveal(FasterDownloadsOptions, d.Faster, animate);
+        Reveal(LimitSpeedOptions, d.LimitSpeed, animate);
+        OverMegabytesParts.Visibility = d.OnlyOver ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    void OnDownloadsChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        var d = _state.Settings.Downloads;
+        d.Faster = FasterDownloadsToggle.IsOn;
+        d.OnlyOver = DownloadsForBox.SelectedIndex == 1;
+        if (ConnectionsBox.SelectedItem is int connections) d.Connections = connections;
+        d.LimitSpeed = LimitSpeedToggle.IsOn;
+        ShowDownloadParts(animate: true);
+        DownloadsChanged();
+    }
+
+    void OnDownloadsChanged(object sender, SelectionChangedEventArgs e) => OnDownloadsChanged(sender, (RoutedEventArgs)e);
+
+    void OnDownloadsNumberChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
+    {
+        if (_loading) return;
+        var d = _state.Settings.Downloads;
+        // Cleared or nonsense: back to what it was.
+        if (double.IsNaN(sender.Value))
+        {
+            sender.Value = sender == OverMegabytesBox ? d.OverMegabytes : d.LimitMegabytesPerSecond;
+            return;
+        }
+        if (sender == OverMegabytesBox) d.OverMegabytes = (int)Math.Round(sender.Value);
+        else d.LimitMegabytesPerSecond = Math.Round(sender.Value, 1);
+        DownloadsChanged();
+    }
+
+    void DownloadsChanged()
+    {
+        Changed();
+        // A new limit holds downloads already running at once.
+        _pages.Downloads.ApplySettings();
+    }
+
     // ------------------------------------------------------------ sections
 
     string _section = "General";
@@ -173,6 +234,7 @@ public sealed partial class SettingsPanel : UserControl
         new("Page", "Page", "How pages sit in the window."),
         new("Bookmarks", "Bookmarks bar", "A row of bookmarks above the page."),
         new("Wall", "Blank tab", "The wall a blank tab shows."),
+        new("Downloads", "Downloads", "How files come down, and how fast."),
         new("Privacy", "Privacy and blocking", "Ads and trackers, and what sites keep."),
         new("Shortcuts", "Shortcuts", "Keys for every command."),
         new("About", "About and updates", "Version, updates and what Dungaw sends."),
@@ -182,7 +244,7 @@ public sealed partial class SettingsPanel : UserControl
     [
         ("General", GeneralSection), ("Appearance", AppearanceSection), ("Tabs", TabsSection),
         ("Address", AddressSection), ("Page", PageSection), ("Bookmarks", BookmarksSection),
-        ("Wall", WallSection), ("Privacy", PrivacySection), ("Shortcuts", ShortcutsSection),
+        ("Wall", WallSection), ("Downloads", DownloadsSection), ("Privacy", PrivacySection), ("Shortcuts", ShortcutsSection),
         ("About", AboutSection),
     ];
 

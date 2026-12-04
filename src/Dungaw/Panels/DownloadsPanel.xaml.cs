@@ -14,8 +14,6 @@ namespace Dungaw;
 public static class Ui
 {
     public static bool Not(bool value) => !value;
-    /// A progress bar with no size to go by, while it's still coming.
-    public static bool Indeterminate(bool hasTotal, bool running) => !hasTotal && running;
 }
 
 /// One day of downloads, under its heading.
@@ -105,14 +103,14 @@ public sealed partial class DownloadsPanel : UserControl
     }
 
     void OnShowClick(object sender, RoutedEventArgs e) { if (ItemOf(sender) is { } i) Downloads.ShowInFolder(i); }
-    void OnCancelClick(object sender, RoutedEventArgs e) { if (ItemOf(sender) is { } i) Downloads.Cancel(i); }
-    void OnPauseClick(object sender, RoutedEventArgs e) { if (ItemOf(sender) is { } i) Downloads.TogglePause(i); }
+    void OnCancelClick(object sender, RoutedEventArgs e) { if (ItemOf(sender) is { } i) _downloads?.Cancel(i); }
+    void OnPauseClick(object sender, RoutedEventArgs e) { if (ItemOf(sender) is { } i) _downloads?.TogglePause(i); }
     void OnRetryClick(object sender, RoutedEventArgs e) { if (ItemOf(sender) is { } i) Retry(i); }
     void OnRemoveClick(object sender, RoutedEventArgs e) { if (ItemOf(sender) is { } i) Remove(i); }
 
     void Retry(DownloadItem item)
     {
-        if (!Downloads.TryResume(item)) RestartRequested?.Invoke(item.Url);
+        if (_downloads?.TryResume(item) != true) RestartRequested?.Invoke(item.Url);
     }
 
     /// The row slides away, then leaves the list (the file stays).
@@ -142,7 +140,7 @@ public sealed partial class DownloadsPanel : UserControl
             package.SetText(item.Url);
             Clipboard.SetContent(package);
         });
-        if (item.IsActive) Item(item.PauseTip, item.PauseGlyph, () => Downloads.TogglePause(item));
+        if (item.IsActive) Item(item.PauseTip, item.PauseGlyph, () => _downloads?.TogglePause(item));
         if (item.CanRetry) Item("Retry", "", () => Retry(item));
         if (!item.IsActive)
         {

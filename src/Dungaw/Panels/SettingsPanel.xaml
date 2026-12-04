@@ -114,6 +114,12 @@
                             <TextBlock Text="Blank tab" VerticalAlignment="Center" />
                         </StackPanel>
                     </ListViewItem>
+                    <ListViewItem Tag="Downloads">
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <FontIcon Glyph="&#xE896;" FontSize="15" Foreground="{ThemeResource IconBrush}" />
+                            <TextBlock Text="Downloads" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ListViewItem>
                     <ListViewItem Tag="Privacy">
                         <StackPanel Orientation="Horizontal" Spacing="12">
                             <FontIcon Glyph="&#xEA18;" FontSize="15" Foreground="{ThemeResource IconBrush}" />
@@ -359,6 +365,50 @@
                                 </ComboBox>
                             </local:SettingCard>
                         </StackPanel>
+                    </StackPanel>
+
+                    <!-- Downloads -->
+                    <StackPanel x:Name="DownloadsSection" Style="{StaticResource Section}" Visibility="Collapsed">
+                        <local:SettingCard Glyph="&#xE896;" Header="Faster downloads"
+                                           Keywords="download manager connections accelerate resume pause"
+                                           Description="Dungaw fetches a file over several connections at once, and can carry on with it after you close Dungaw. Where the server doesn't allow that, the page engine downloads it as before.">
+                            <ToggleSwitch x:Name="FasterDownloadsToggle" Toggled="OnDownloadsChanged" />
+                        </local:SettingCard>
+                        <StackPanel x:Name="FasterDownloadsOptions" Style="{StaticResource Nested}">
+                            <local:SettingCard Header="Use for" Keywords="download size large files small"
+                                               Description="Which downloads Dungaw fetches itself.">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <ComboBox x:Name="DownloadsForBox" MinWidth="130" SelectionChanged="OnDownloadsChanged">
+                                        <x:String>All files</x:String>
+                                        <x:String>Files over</x:String>
+                                    </ComboBox>
+                                    <StackPanel x:Name="OverMegabytesParts" Orientation="Horizontal" Spacing="8">
+                                        <NumberBox x:Name="OverMegabytesBox" Minimum="1" Maximum="100000" Width="96"
+                                                   SpinButtonPlacementMode="Hidden" ValueChanged="OnDownloadsNumberChanged" />
+                                        <TextBlock Text="MB" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </local:SettingCard>
+                            <local:SettingCard Header="Connections per download" Keywords="download threads parallel segments"
+                                               Description="More is often faster. Some servers allow only a few; Dungaw drops the ones they turn away.">
+                                <ComboBox x:Name="ConnectionsBox" MinWidth="90" SelectionChanged="OnDownloadsChanged" />
+                            </local:SettingCard>
+                        </StackPanel>
+                        <local:SettingCard Glyph="&#xEC4A;" Header="Limit download speed" Keywords="bandwidth throttle cap slow"
+                                           Description="Keeps downloads below a speed, so the rest of the connection stays quick.">
+                            <ToggleSwitch x:Name="LimitSpeedToggle" Toggled="OnDownloadsChanged" />
+                        </local:SettingCard>
+                        <StackPanel x:Name="LimitSpeedOptions" Style="{StaticResource Nested}">
+                            <local:SettingCard Header="At most" Keywords="download speed megabytes per second">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <NumberBox x:Name="LimitSpeedBox" Minimum="0.1" Maximum="10000" Width="96"
+                                               SpinButtonPlacementMode="Hidden" ValueChanged="OnDownloadsNumberChanged" />
+                                    <TextBlock Text="MB/s" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </local:SettingCard>
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource SectionLead}" Margin="2,12,0,0"
+                                   Text="The limit applies to the downloads Dungaw fetches itself, and changes them at once. Downloads left to the page engine aren't held to it." />
                     </StackPanel>
 
                     <!-- Privacy and blocking -->

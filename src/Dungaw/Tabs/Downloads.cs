@@ -15,12 +15,22 @@ public sealed class DownloadRecord
     public long Total { get; set; }
     public DateTime Started { get; set; }
     public DownloadState State { get; set; }
+    /// The profile it was fetched in, for its cookies when it carries on.
+    public string? Profile { get; set; }
+    /// A download Dungaw fetches itself: where it got to, to carry on after a restart.
+    public Dungaw.Transfers.ResumeState? Resume { get; set; }
 }
 
 /// One download, live while it runs, then a record.
 public sealed class DownloadItem : Observable
 {
     internal CoreWebView2DownloadOperation? Operation { get; set; }
+    /// Set when Dungaw fetches it itself (FastDownloads.cs); Operation is then null.
+    internal Dungaw.Transfers.SegmentedDownload? Job { get; set; }
+    /// Where Dungaw's own fetch got to, saved to carry on after a restart.
+    internal Dungaw.Transfers.ResumeState? Resume { get; set; }
+    /// The profile it was fetched in, for its cookies.
+    public string? Profile { get; init; }
     public string Url { get; init; } = "";
     public string Path { get; set; } = "";
     public DateTime Started { get; init; }
@@ -39,7 +49,11 @@ public sealed class DownloadItem : Observable
             Notify(nameof(Status), nameof(Progress));
         }
     }
-    public long Total { get => _total; set { if (Set(ref _total, value)) Notify(nameof(Status), nameof(Progress), nameof(HasTotal)); } }
+    public long Total
+    {
+        get => _total;
+        set { if (Set(ref _total, value)) Notify(nameof(Status), nameof(Progress), nameof(HasTotal), nameof(IsIndeterminate), nameof(HasPieces), nameof(ShowsBar)); }
+    }
 
     DownloadState _state;
     public DownloadState State
@@ -50,7 +64,8 @@ public sealed class DownloadItem : Observable
             if (!Set(ref _state, value)) return;
             if (value != DownloadState.InProgress) { _speed = 0; _sampleAt = null; }
             Notify(nameof(Status), nameof(IsActive), nameof(IsRunning), nameof(IsPaused), nameof(IsDone), nameof(CanOpen),
-                nameof(CanRetry), nameof(CanCancel), nameof(PauseGlyph), nameof(PauseTip));
+                nameof(CanRetry), nameof(CanCancel), nameof(CanPause), nameof(PauseGlyph), nameof(PauseTip),
+                nameof(ShowsBar), nameof(IsIndeterminate), nameof(HasPieces));
         }
     }
 
@@ -61,21 +76,62 @@ public sealed class DownloadItem : Observable
     public bool IsDone => !IsActive;
     public string PauseGlyph => IsPaused ? "" : ""; // play : pause
     public string PauseTip => IsPaused ? "Resume" : "Pause";
-    public bool CanCancel => IsActive;
+    public bool CanCancel => IsActive && !Starting;
+    public bool CanPause => IsActive && !Starting;
     public bool CanOpen => State == DownloadState.Completed && File.Exists(Path);
     public bool CanRetry => State is DownloadState.Interrupted or DownloadState.Canceled;
     public bool HasTotal => Total > 0;
+
+    bool _starting;
+    /// Shown the moment it was clicked, while Dungaw asks the server whether it
+    /// can fetch the file itself; the engine or Dungaw then carries on in this row.
+    public bool Starting
+    {
+        get => _starting;
+        set
+        {
+            if (Set(ref _starting, value))
+                Notify(nameof(Status), nameof(IsIndeterminate), nameof(CanCancel), nameof(CanPause), nameof(ShowsBar));
+        }
+    }
+
+    IReadOnlyList<Dungaw.Transfers.PieceView>? _pieces;
+    /// Dungaw's own fetch: each connection's piece and how far it got, for the piece map.
+    public IReadOnlyList<Dungaw.Transfers.PieceView>? Pieces
+    {
+        get => _pieces;
+        set
+        {
+            bool had = HasPieces;
+            _pieces = value;
+            Notify(nameof(Pieces));
+            if (had != HasPieces) Notify(nameof(HasPieces), nameof(ShowsBar));
+        }
+    }
+    /// The piece map shows instead of the plain bar.
+    public bool HasPieces => _pieces is { Count: > 0 } && Total > 0;
+    public bool ShowsBar => IsActive && !HasPieces;
+    public bool IsIndeterminate => IsRunning && (Starting || !HasTotal);
+
+    int _connections;
+    /// Connections open for it right now (Dungaw's own fetch only).
+    public int Connections { get => _connections; set { if (Set(ref _connections, value)) Notify(nameof(Status)); } }
+
+    string? _problem;
+    /// Why it stopped, in a few plain words ("not enough space on D:").
+    public string? Problem { get => _problem; set { if (Set(ref _problem, value)) Notify(nameof(Status)); } }
     public double Progress => Total > 0 ? Math.Min(100, Received * 100.0 / Total) : 0;
 
     public string Status => State switch
     {
+        DownloadState.InProgress when Starting => "Starting…",
         DownloadState.InProgress => (Total > 0 ? $"{Size(Received)} of {Size(Total)}" : Size(Received) + " so far")
-                                    + Pace(),
+                                    + Pace() + (Connections > 0 ? " · " + Words.Count(Connections, "connection") : ""),
         DownloadState.Paused => "Paused · " + (Total > 0 ? $"{Size(Received)} of {Size(Total)}" : Size(Received)),
         DownloadState.Completed => (Total > 0 ? Size(Total) + " · " : "") + Site +
                                    (File.Exists(Path) ? " · " + Words.Ago(Started, DateTime.UtcNow) : " · deleted"),
         DownloadState.Canceled => "Cancelled · " + Site,
-        _ => "Stopped before finishing · " + Site,
+        _ => (Problem is { Length: > 0 } p ? char.ToUpperInvariant(p[0]) + p[1..] : "Stopped before finishing") + " · " + Site,
     };
 
     string Site => Domains.WithoutWww(Domains.HostOf(Url));
@@ -159,12 +215,13 @@ public sealed class DownloadItem : Observable
     };
 
     public DownloadRecord ToRecord() =>
-        new() { Url = Url, Path = Path, Total = Total, Started = Started, State = State };
+        new() { Url = Url, Path = Path, Total = Total, Started = Started, State = State, Profile = Profile,
+                Resume = State is DownloadState.Completed or DownloadState.Canceled ? null : Resume };
 
 }
 
 /// Every download, newest first: Dungaw's own list in place of Edge's pop-up.
-public sealed class Downloads
+public sealed partial class Downloads
 {
     public const int Kept = 100;
     static readonly string FilePath = AppInfo.PathFor("downloads.json");
@@ -183,36 +240,39 @@ public sealed class Downloads
     public void Load()
     {
         foreach (var r in JsonStore.Load<List<DownloadRecord>>(FilePath).Take(Kept))
-            Items.Add(new DownloadItem
+            Items.Add(LoadedItem(r) ?? new DownloadItem
             {
-                Url = r.Url, Path = r.Path, Started = r.Started,
+                Url = r.Url, Path = r.Path, Started = r.Started, Profile = r.Profile,
                 Total = r.Total, Received = r.Total,
                 State = r.State is DownloadState.InProgress or DownloadState.Paused ? DownloadState.Interrupted : r.State,
             });
     }
 
-    void Save()
+    internal void Save()
     {
         try { JsonStore.Save(FilePath, Items.Where(i => !i.IsPrivate).Take(Kept).Select(i => i.ToRecord()).ToList()); }
         catch (IOException) { }
     }
 
     /// From a page's DownloadStarting: keep it here instead of Edge's pop-up.
-    public void Track(CoreWebView2DownloadStartingEventArgs e, bool isPrivate)
+    /// shown: the row already up for it while Dungaw asked the server, which the
+    /// engine's download now carries on in.
+    public void Track(CoreWebView2DownloadStartingEventArgs e, bool isPrivate, DownloadItem? shown = null)
     {
         e.Handled = true;
         var op = e.DownloadOperation;
-        var item = new DownloadItem
+        var item = shown ?? new DownloadItem
         {
-            Operation = op,
             Url = op.Uri,
-            Path = e.ResultFilePath,
             Started = DateTime.UtcNow,
             IsPrivate = isPrivate,
-            // 0 or less when the server doesn't say how big it is.
-            Total = Math.Max(0, op.TotalBytesToReceive),
         };
-        Items.Insert(0, item);
+        item.Operation = op;
+        item.Path = e.ResultFilePath;
+        // 0 or less when the server doesn't say how big it is.
+        item.Total = Math.Max(0, op.TotalBytesToReceive);
+        item.Starting = false;
+        if (shown is null) Items.Insert(0, item);
         op.BytesReceivedChanged += (_, _) => item.Received = op.BytesReceived;
         op.StateChanged += (_, _) => OnStateChanged(item, op);
         ActivityChanged?.Invoke();
@@ -241,7 +301,11 @@ public sealed class Downloads
         ActivityChanged?.Invoke();
     }
 
-    public static void Cancel(DownloadItem item) => item.Operation?.Cancel();
+    public void Cancel(DownloadItem item)
+    {
+        if (IsOwn(item)) CancelOwn(item);
+        else item.Operation?.Cancel();
+    }
 
     /// A pause the engine can resume from (it reports a paused download as interrupted).
     public static bool IsPaused(CoreWebView2DownloadOperation op) =>
@@ -249,8 +313,9 @@ public sealed class Downloads
         && op.InterruptReason is CoreWebView2DownloadInterruptReason.UserPaused or CoreWebView2DownloadInterruptReason.UserCanceled;
 
     /// Pauses a running download, or carries on with a paused one.
-    public static void TogglePause(DownloadItem item)
+    public void TogglePause(DownloadItem item)
     {
+        if (IsOwn(item)) { ToggleOwn(item); return; }
         if (item.Operation is not { } op) return;
         try
         {
@@ -275,8 +340,9 @@ public sealed class Downloads
     }
 
     /// Resumes where it stopped if the server allows it; false means start again.
-    public static bool TryResume(DownloadItem item)
+    public bool TryResume(DownloadItem item)
     {
+        if (IsOwn(item)) return TryResumeOwn(item);
         if (item.Operation is not { CanResume: true } op) return false;
         op.Resume();
         return true;

@@ -302,6 +302,30 @@ public sealed class ReaderPrefs
     public string Width { get; set; } = "medium";
 }
 
+/// Settings › Downloads: which downloads Dungaw fetches itself, over several
+/// connections, instead of leaving them to the page engine.
+public sealed class DownloadPrefs
+{
+    public const int FewestConnections = 1, MostConnections = 16;
+
+    /// Dungaw takes over downloads it can fetch faster.
+    public bool Faster { get; set; } = true;
+    /// Only files over OverMegabytes; off, all files.
+    public bool OnlyOver { get; set; }
+    public int OverMegabytes { get; set; } = 20;
+    public int Connections { get; set; } = 8;
+    public bool LimitSpeed { get; set; }
+    public double LimitMegabytesPerSecond { get; set; } = 5;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int ConnectionsNow => Math.Clamp(Connections, FewestConnections, MostConnections);
+    [System.Text.Json.Serialization.JsonIgnore]
+    public long OverBytes => Math.Max(0, OverMegabytes) * 1024L * 1024;
+    /// Bytes a second, or null for no limit.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double? LimitBytesPerSecond => LimitSpeed && LimitMegabytesPerSecond > 0 ? LimitMegabytesPerSecond * 1024 * 1024 : null;
+}
+
 public sealed class WindowPlacement
 {
     public int X { get; set; }
@@ -328,6 +352,9 @@ public sealed class Settings
 
     /// Reading mode: "serif" or "sans", text size in pixels, "narrow" | "medium" | "wide".
     public ReaderPrefs Reader { get; set; } = new();
+
+    /// Settings › Downloads.
+    public DownloadPrefs Downloads { get; set; } = new();
 
     /// Extensions with their own button at the foot of the sidebar (by id), in order.
     public List<string> PinnedExtensions { get; set; } = [];

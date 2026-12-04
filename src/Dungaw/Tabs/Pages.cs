@@ -276,7 +276,28 @@ public sealed class Pages
         _shield = shield;
         _shield.Updated += OnRulesUpdated;
         _state.Sites.Changed += () => _host.DispatcherQueue.TryEnqueue(ApplyMuteAll);
+        Downloads.Initialize(() => _state.Settings.Downloads, _host.DispatcherQueue, CookiesForAsync);
         SetUpSplit();
+    }
+
+    /// The cookies a profile sends to an address, as a Cookie header (null for
+    /// none), for downloads Dungaw fetches itself. From a page open in that
+    /// profile, else from the profile on disk; a private profile with no page
+    /// open has nothing left to give.
+    public async Task<string?> CookiesForAsync(string profile, Uri uri)
+    {
+        static string? Header(IEnumerable<CoreWebView2Cookie> cookies)
+        {
+            var header = string.Join("; ", cookies.Select(c => c.Name + "=" + c.Value));
+            return header.Length > 0 ? header : null;
+        }
+        CoreWebView2? live = _views.Where(v => v.Key.ProfileName == profile).Select(v => v.Value.CoreWebView2).FirstOrDefault(c => c is not null);
+        if (live is null && profile == Store.SessionState.SharedProfile) live = _profileView?.CoreWebView2;
+        if (live is not null) return Header(await live.CookieManager.GetCookiesAsync(uri.AbsoluteUri));
+        if (profile.StartsWith("private", StringComparison.Ordinal)) return null;
+        string? found = null;
+        await WithProfileAsync(profile, async p => found = Header(await p.CookieManager.GetCookiesAsync(uri.AbsoluteUri)));
+        return found;
     }
 
     // ------------------------------------------------------------ split view
@@ -1110,10 +1131,36 @@ public sealed class Pages
             AudioChanged?.Invoke(tab, core.IsDocumentPlayingAudio);
         };
         core.ContentLoading += (_, _) => tab.HasContent = true;
-        core.DownloadStarting += (_, e) =>
+        core.DownloadStarting += async (_, e) =>
         {
             var op = e.DownloadOperation;
-            Downloads.Track(e, tab.IsPrivate);
+            // Fetched by Dungaw itself over several connections when the server
+            // allows it (FastDownloads.cs); otherwise by the engine, as before.
+            if (Downloads.MayTakeOver(op))
+            {
+                var deferral = e.GetDeferral();
+                bool taken = false;
+                DownloadItem? shown = null;
+                try
+                {
+                    (taken, shown) = await Downloads.TryTakeOverAsync(e, tab.IsPrivate, tab.ProfileName,
+                        core.Source, core.Settings.UserAgent);
+                }
+                catch (Exception ex) { App.Debug("download takeover: " + ex.Message); }
+                finally
+                {
+                    if (!taken) LeaveToEngine(e, op, shown);
+                    deferral.Complete();
+                }
+                // It doesn't need the page, so a tab opened only for it simply goes.
+                if (taken && !tab.HasContent) DownloadOnlyTab?.Invoke(tab);
+                return;
+            }
+            LeaveToEngine(e, op, null);
+        };
+        void LeaveToEngine(CoreWebView2DownloadStartingEventArgs e, CoreWebView2DownloadOperation op, DownloadItem? shown)
+        {
+            Downloads.Track(e, tab.IsPrivate, shown);
             if (tab.HasContent) return;
             // A tab opened just for this download would stay empty, so it leaves the
             // row; its page view lives on, hidden, until the download is done (closing
@@ -1126,7 +1173,7 @@ public sealed class Pages
                 if (_closedWhileDownloading.Remove(tab)) Remove(tab);
             };
             DownloadOnlyTab?.Invoke(tab);
-        };
+        }
         core.WebMessageReceived += (_, e) => OnMessage(tab, core, e);
         if (App.DebuggingAlso("PAGES"))
             MirrorConsole(core, () => "page [" + Domains.HostOf(core.Source) + "]");

@@ -71,6 +71,8 @@ public sealed partial class MainWindow : Window
 
     void SaveEverything()
     {
+        // Dungaw's own downloads pause and are saved, to carry on next time.
+        _pages.Downloads.Shutdown();
         SaveWindowPlacement();
         _state.SessionChanged();
         _state.Flush();
