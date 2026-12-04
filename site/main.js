@@ -23,6 +23,24 @@
     }
     if (us.updateMB) $$('[data-stat-text="update"]').forEach(el => { el.textContent = `${us.updateMB} MB`; });
   }
+
+  /* ---------- The latest release ---------- */
+  // The download links always fetch the newest release (GitHub's /releases/latest/download),
+  // and its version and installer size come from GitHub too, so the page never names an
+  // old one. Offline or rate-limited, the figures written in the page stay.
+  fetch('https://api.github.com/repos/jaysix06/dungaw/releases/latest', { headers: { Accept: 'application/vnd.github+json' } })
+    .then(r => (r.ok ? r.json() : null))
+    .then(release => {
+      if (!release || !release.tag_name) return;
+      const version = release.tag_name.replace(/^v/i, '');
+      $$('[data-version]').forEach(el => { el.textContent = version; });
+      const setup = (release.assets || []).find(a => a.name === 'DungawBrowser-win-Setup.exe');
+      if (setup && setup.size) {
+        const mb = Math.round(setup.size / (1024 * 1024));
+        $$('[data-download-size]').forEach(el => { el.textContent = `${mb} MB`; });
+      }
+    })
+    .catch(() => {});
   const fmt = (v, decimals = 0) => Number(v).toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 
   function countUp(el, duration = 1200) {

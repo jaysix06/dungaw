@@ -138,7 +138,7 @@ To try an update before publishing it, build two versions into `artifacts/releas
 
 ## The website
 
-`site/` is the project's web page: plain HTML, CSS and JavaScript, with no build step. Preview it with `python -m http.server 4321 --directory site`. It loads its fonts, Phosphor icons and Lenis (smooth scrolling) from CDNs, and has no analytics or cookies.
+`site/` is the project's web page: plain HTML, CSS and JavaScript, with no build step. Preview it with `python -m http.server 4321 --directory site`. It loads its fonts, Phosphor icons and Lenis (smooth scrolling) from CDNs, and has no analytics or cookies. Its download links always fetch the latest release, and it asks GitHub's API for that release's version and installer size; the version written in `index.html` shows only if that fails.
 
 The comparison's figures come from `tools/bench.ps1`. It opens the same 10 sites in Dungaw and in each other browser installed (Chrome, Brave, Helium, Edge), each in a fresh, temporary profile, and measures memory, idle CPU and installed size. It writes `site/data/bench.json` and `bench.js`. Run it with nothing else busy; it takes about 45 minutes.
 
