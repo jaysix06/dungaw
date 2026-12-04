@@ -153,6 +153,15 @@ public class TakeoverRulesTests
     }
 
     [Fact]
+    public void Connections_go_from_1_to_32()
+    {
+        Assert.Equal(32, new DownloadPrefs { Connections = 32 }.ConnectionsNow);
+        Assert.Equal(32, new DownloadPrefs { Connections = 99 }.ConnectionsNow);
+        Assert.Equal(1, new DownloadPrefs { Connections = 0 }.ConnectionsNow);
+        Assert.Equal(8, new DownloadPrefs().ConnectionsNow);
+    }
+
+    [Fact]
     public void Files_over_n_mb_leaves_small_known_files_to_the_browser()
     {
         var prefs = new DownloadPrefs { OnlyOver = true, OverMegabytes = 20 };

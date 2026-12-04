@@ -55,7 +55,7 @@ In `core.DownloadStarting` (`src/Dungaw/Tabs/Pages.cs:1113`):
 - **`src/Dungaw.Core/Store/Session.cs`**: a new `DownloadPrefs Downloads` on `Settings`, following the `ReaderPrefs` pattern:
   - `Faster` = true;
   - `OnlyOver` = false (All files), with `OverMegabytes` = 20;
-  - `Connections` = 8 (1–16);
+  - `Connections` = 8 (1–32);
   - `LimitSpeed` = false, with `LimitMegabytesPerSecond` = 5.
 - **`Panels/SettingsPanel.xaml(.cs)`**: a **Downloads** section, wired the usual way (SectionList item, `DownloadsSection`, `SectionInfos`/`Sections`, load in `Open()`, `Changed()`). It has these `SettingCard`s:
   - Faster downloads (toggle);

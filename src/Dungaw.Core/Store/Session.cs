@@ -306,7 +306,7 @@ public sealed class ReaderPrefs
 /// connections, instead of leaving them to the page engine.
 public sealed class DownloadPrefs
 {
-    public const int FewestConnections = 1, MostConnections = 16;
+    public const int FewestConnections = 1, MostConnections = 32;
 
     /// Dungaw takes over downloads it can fetch faster.
     public bool Faster { get; set; } = true;
