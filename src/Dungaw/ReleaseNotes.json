@@ -4,6 +4,21 @@
 // any of the three lists may be left out.
 [
   {
+    "version": "1.1.7",
+    "date": "2026-12-05",
+    "added": [
+      "The blocker runs the filter lists' scriptlets: small fixes that stop ads and anti-adblock scripts on the sites that need them.",
+      "Tracking parameters such as fbclid and utm_source are taken out of addresses before the page loads."
+    ],
+    "changed": [
+      "Address suggestions no longer stay open after you leave the address field."
+    ],
+    "optimized": [
+      "Dungaw opens in about half the time, and the download is about half the size.",
+      "The blocker's rules take half the memory, and hidden tabs hold less."
+    ]
+  },
+  {
     "version": "1.1.6",
     "date": "2026-12-04",
     "added": [
