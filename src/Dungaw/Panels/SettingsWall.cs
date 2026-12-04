@@ -74,6 +74,8 @@ public sealed partial class SettingsPanel
         WallCreditText.Visibility = photo ? Visibility.Visible : Visibility.Collapsed;
         if (photo) WallCreditText.Text = Sources.PhotoFor(WallPrefs.ArgumentOf(kind)).CreditLine;
         WallPictureText.Text = Wall.Kind == WallKind.Picture ? Path.GetFileName(WallPrefs.ArgumentOf(Wall.Source)) : "None chosen yet";
+        WallFrameButton.Visibility = Wall.Kind == WallKind.Picture ? Visibility.Visible : Visibility.Collapsed;
+        if (kind != "picture" || Wall.Kind != WallKind.Picture) ShowFramer(false);
         WallSwatches.Children.Clear();
         WallSwatches.Visibility = kind is "color" or "gradient" ? Visibility.Visible : Visibility.Collapsed;
         if (kind == "color")
@@ -94,6 +96,7 @@ public sealed partial class SettingsPanel
             : Wall.Effect == Effect.Scanlines ? "Line spacing" : "Dot size";
         WallSourceExtras.Visibility = WallCreditText.Visibility == Visibility.Visible
             || WallSwatches.Visibility == Visibility.Visible || WallPictureRow.Visibility == Visibility.Visible
+            || Look.Motion.IsShown(WallFramer)
             ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -112,6 +115,7 @@ public sealed partial class SettingsPanel
 
     void SetWallSource(string source)
     {
+        if (source != Wall.Source && WallPrefs.KindOf(source) == WallKind.Picture) Wall.ResetFraming();
         Wall.Source = source;
         WallSaved();
         ShowWallParts();
@@ -160,6 +164,8 @@ public sealed partial class SettingsPanel
         var file = await picker.PickSingleFileAsync();
         if (file is null) return;
         SetWallSource("picture:" + file.Path);
+        // Framed straight away, while you're looking at it.
+        ShowFramer(true);
     }
 
     void OnWallEffectChanged(object sender, SelectionChangedEventArgs e)

@@ -112,6 +112,49 @@ public sealed class TabList
         Changed?.Invoke();
     }
 
+    /// Takes a tab out of the row without closing it (it's going to another space):
+    /// its page view stays, and it isn't offered for reopening.
+    public void Detach(Tab tab)
+    {
+        var list = tab.IsPinned ? Pinned : Normal;
+        int index = list.IndexOf(tab);
+        if (index < 0) return;
+        if (tab == _selected) Select(Neighbour(tab));
+        Unsplit(tab);
+        list.RemoveAt(index);
+        tab.PropertyChanged -= OnTabChanged;
+        Changed?.Invoke();
+    }
+
+    /// Puts a tab at a place in the row, pinned or not, and brings it to the front:
+    /// one already here moves (a dragged tab after its space was left and come
+    /// back to), one from another space comes in as it is, page and all.
+    public void Attach(Tab tab, bool pinned, int at)
+    {
+        var from = tab.IsPinned ? Pinned : Normal;
+        int was = from.IndexOf(tab);
+        var list = pinned ? Pinned : Normal;
+        if (was >= 0)
+        {
+            from.RemoveAt(was);
+            if (from == list && was < at) at--;
+        }
+        else
+        {
+            tab.PropertyChanged += OnTabChanged;
+            Added?.Invoke(tab);
+        }
+        tab.IsPinned = pinned;
+        list.Insert(Math.Clamp(at, 0, list.Count), tab);
+        if (!pinned && tab.Partner is { IsPinned: false } other)
+        {
+            var (left, right) = tab.IsSplitLeft ? (tab, other) : (other, tab);
+            KeepTogether(Normal, left, right);
+        }
+        Select(tab);
+        Changed?.Invoke();
+    }
+
     public Tab? ReopenClosed()
     {
         if (_closed.Count == 0) return null;
@@ -137,6 +180,12 @@ public sealed class TabList
         int index = at >= 0 ? Math.Min(at, list.Count) : pinned ? list.Count : 0;
         Added?.Invoke(tab);
         list.Insert(index, tab);
+        // Half of a split back in the list beside its other half: one box again.
+        if (!pinned && tab.Partner is { IsPinned: false } other)
+        {
+            var (left, right) = tab.IsSplitLeft ? (tab, other) : (other, tab);
+            KeepTogether(Normal, left, right);
+        }
         Changed?.Invoke();
     }
 

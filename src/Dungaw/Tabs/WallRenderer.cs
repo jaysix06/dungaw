@@ -32,7 +32,7 @@ public static class WallRenderer
                 var parts = argument.Split(',');
                 return Sources.Gradient(parts[0], parts.Length > 1 ? parts[1] : parts[0], width, height);
             case WallKind.Picture:
-                return (await PictureAsync(argument))?.Cover(width, height);
+                return (await PictureAsync(argument))?.Cover(width, height, prefs.PictureX, prefs.PictureY, prefs.PictureZoom);
             default:
                 return null;
         }
@@ -47,6 +47,18 @@ public static class WallRenderer
             _pictureKey = path;
         }
         return _picture;
+    }
+
+    /// Your picture small enough to drag about smoothly in Settings' framer, upright
+    /// as the wall shows it; null if it can't be read.
+    public static async Task<WriteableBitmap?> FramingPreviewAsync(string path, int maxSide = 1400)
+    {
+        var picture = await PictureAsync(path);
+        if (picture is null) return null;
+        double s = Math.Min(1, (double)maxSide / Math.Max(picture.Width, picture.Height));
+        int w = Math.Max(1, (int)Math.Round(picture.Width * s)), h = Math.Max(1, (int)Math.Round(picture.Height * s));
+        var small = s < 1 ? await Task.Run(() => picture.Cover(w, h)) : picture;
+        return ToBitmap(small);
     }
 
     /// The finished wall, cached for the same settings, size and theme.

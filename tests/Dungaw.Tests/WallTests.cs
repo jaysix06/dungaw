@@ -103,4 +103,58 @@ public class WallTests
         Assert.Equal(Pixels.Rgb(0, 255, 0), square[0, 0]);
         Assert.Equal(Pixels.Rgb(0, 0, 255), square[1, 1]);
     }
+
+    static Pixels Columns(int w) =>
+        new(w, 1, Enumerable.Range(0, w).Select(i => Pixels.Rgb(i * 10, 0, 0)).ToArray());
+
+    [Fact]
+    public void Framing_by_default_is_the_centred_cover()
+    {
+        var wide = Columns(8);
+        var (scale, offX, offY) = Framing.Place(8, 1, 2, 2);
+        Assert.Equal(2, scale);
+        Assert.Equal(7, offX);
+        Assert.Equal(0, offY);
+        Assert.Equal(wide.Cover(2, 2).Data, wide.Cover(2, 2, 0.5, 0.5, 1).Data);
+    }
+
+    [Fact]
+    public void Framing_moves_to_a_point_but_never_past_the_edge()
+    {
+        var wide = Columns(8);
+        // All the way left: the frame starts at the picture's left edge.
+        var left = wide.Cover(2, 2, 0, 0.5);
+        Assert.Equal(Pixels.Rgb(0, 0, 0), left[0, 0]);
+        // All the way right: it ends at the right edge.
+        var right = wide.Cover(2, 2, 1, 0.5);
+        Assert.Equal(Pixels.Rgb(70, 0, 0), right[1, 0]);
+        // A focus past the edge comes back inside.
+        var (scale, offX, offY) = Framing.Place(8, 1, 2, 2, 0, 0.5);
+        var (fx, _) = Framing.Focus(8, 1, 2, 2, scale, offX, offY);
+        Assert.Equal(1 / 16.0, fx, 6);
+    }
+
+    [Fact]
+    public void Zooming_in_twice_shows_half_as_much()
+    {
+        var (one, _, _) = Framing.Place(100, 50, 40, 40);
+        var (two, _, _) = Framing.Place(100, 50, 40, 40, zoom: 2);
+        Assert.Equal(40 / one / 2, 40 / two, 6);
+        // And no further than the most there is.
+        var (most, _, _) = Framing.Place(100, 50, 40, 40, zoom: 99);
+        Assert.Equal(one * Framing.MaxZoom, most, 6);
+    }
+
+    [Fact]
+    public void Framing_changes_the_cache_key_only_for_your_picture()
+    {
+        var prefs = new Dungaw.Store.WallPrefs { Source = "picture:C:\a.jpg" };
+        var before = prefs.CacheKey(false);
+        prefs.PictureX = 0.2;
+        Assert.NotEqual(before, prefs.CacheKey(false));
+        var photo = new Dungaw.Store.WallPrefs { Source = "color:#112233" };
+        var key = photo.CacheKey(false);
+        photo.PictureZoom = 2;
+        Assert.Equal(key, photo.CacheKey(false));
+    }
 }

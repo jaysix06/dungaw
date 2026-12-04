@@ -29,7 +29,8 @@ public sealed partial class MainWindow
         // share one middle.
         Sidebar.Padding = _iconsOnly ? new Thickness(8, 0, 8, 8) : new Thickness(8, 0, 6, 8);
         var full = _iconsOnly ? Visibility.Collapsed : Visibility.Visible;
-        NavButtons.Visibility = SidebarFoot.Visibility = full;
+        // Back, forward and reload have moved out to the window's top left (ApplyLayout).
+        SidebarFoot.Visibility = full;
         SideAddressSlot.Visibility = _iconsOnly || look.AddressAbovePage && !top ? Visibility.Collapsed : Visibility.Visible;
         // The space's name stays above its pinned tabs, in the middle of a strip.
         SpaceNameText.TextAlignment = _iconsOnly ? TextAlignment.Center : TextAlignment.Left;

@@ -11,8 +11,10 @@ namespace Dungaw;
 public sealed partial class MainWindow
 {
     /// Whether the dragged tab can go beside the tab in front.
+    /// Pinned tabs too: a pinned half stays pinned, in its tile.
+    /// A tab from another space too (scrolled to mid-drag): it moves here first.
     bool CanDropToSplit =>
-        _draggedTab is { IsPinned: false } dragged && _tabs.Selected is { IsPinned: false } front
+        _draggedTab is { } dragged && !_space.IsLocked && _tabs.Selected is { } front
         && dragged != front && dragged != front.Partner;
 
     void ShowSplitDropZones(bool dragging)
@@ -53,11 +55,17 @@ public sealed partial class MainWindow
         bool left = (sender as FrameworkElement)?.Tag as string == "left";
         var dragged = _draggedTab;
         bool ok = CanDropToSplit;
-        _draggedTab = null;
-        ShowSplitDropZones(false);
-        ShowPinDropZone(false);
+        EndTabDrag();
         e.Handled = true;
         if (!ok || dragged is null || _tabs.Selected is not { } front) return;
+        if (HomeOf(dragged) != _space)
+        {
+            // From another space: into this one's list beside the tab in front, then split.
+            int at = _tabs.Normal.IndexOf(front.Partner is { IsSplitLeft: false } right ? right : front);
+            dragged = BringHere(dragged, false, at < 0 ? _tabs.Normal.Count : at + 1);
+            if (dragged is null) return;
+            _tabs.Select(front);
+        }
         // In a split already, the tab takes the place of the half it's dropped on.
         var keep = front.Partner is { } partner ? (left == front.IsSplitLeft ? partner : front) : front;
         if (keep == dragged) return;

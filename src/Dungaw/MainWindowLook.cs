@@ -277,6 +277,7 @@ public sealed partial class MainWindow
         Sidebar.Width = _state.Settings.SidebarWidth;
         Sidebar.HorizontalAlignment = HorizontalAlignment.Left;
         Canvas.SetZIndex(Sidebar, 15);
+        Canvas.SetZIndex(FoldedNavSlot, 16); // back, forward and reload stay put, over it
         SidebarGround.Visibility = Visibility.Visible;
         Sidebar.Visibility = Visibility.Visible;
         // The drag area above the page starts past it, so its buttons take clicks.
@@ -338,6 +339,7 @@ public sealed partial class MainWindow
         Sidebar.Width = double.NaN;
         Sidebar.HorizontalAlignment = HorizontalAlignment.Stretch;
         Canvas.SetZIndex(Sidebar, 0);
+        Canvas.SetZIndex(FoldedNavSlot, 0);
         SidebarGround.Visibility = Visibility.Collapsed;
         if (!Look.Motion.IsShown(Scrim)) DropStills();
         TitleStrip.Margin = new Thickness(0);

@@ -10,7 +10,7 @@ using Windows.UI.Core;
 namespace Dungaw;
 
 /// A command's keys in Settings › Shortcuts, as keycaps. + records a new one
-/// (press the keys), clicking one records over it, Delete removes it.
+/// (press the keys), clicking one records over it, right-clicking one offers to remove it.
 public sealed partial class KeyCapture : StackPanel
 {
     /// Keys are being recorded somewhere: the window's shortcuts stand aside.
@@ -82,19 +82,42 @@ public sealed partial class KeyCapture : StackPanel
     {
         var text = _keys[index];
         var b = Bare(Keycaps(text), $"{_name}: {text}");
-        ToolTipService.SetToolTip(b, "Click to change · Delete to remove");
+        ToolTipService.SetToolTip(b, "Click to change · Right-click to remove");
         b.Click += (_, _) => StartRecording(index);
+        // Right-click: change these keys, or remove them.
+        b.ContextRequested += (_, e) =>
+        {
+            e.Handled = true;
+            var menu = GlassLook.Dress(new MenuFlyout());
+            var change = new MenuFlyoutItem { Text = "Change keys", Icon = new FontIcon { Glyph = "" } };
+            change.Click += (_, _) => StartRecording(index);
+            var remove = new MenuFlyoutItem { Text = "Remove " + text, Icon = new FontIcon { Glyph = "" } };
+            remove.Click += (_, _) => Remove(b, index);
+            menu.Items.Add(change);
+            menu.Items.Add(remove);
+            if (e.TryGetPosition(b, out var at)) menu.ShowAt(b, at);
+            else menu.ShowAt(b);
+        };
+        // From the keyboard, Delete still removes the focused one.
         b.KeyDown += (_, e) =>
         {
             if (e.Key is not (VirtualKey.Delete or VirtualKey.Back)) return;
             e.Handled = true;
-            var keys = _keys.ToList();
-            keys.RemoveAt(index);
-            KeysChanged?.Invoke(keys);
-            // Keep the keyboard nearby: the next chip, or +.
-            FocusAfter(index);
+            Remove(b, index);
         };
         return b;
+    }
+
+    /// One binding goes: its keycaps fade and shrink away, then the row closes up.
+    async void Remove(UIElement chip, int index)
+    {
+        if (index >= _keys.Count) return;
+        var keys = _keys.ToList();
+        keys.RemoveAt(index);
+        await Motion.FadeOut(chip, Motion.Exit);
+        KeysChanged?.Invoke(keys);
+        // Keep the keyboard nearby: the next chip, or +.
+        FocusAfter(index);
     }
 
     Button AddButton()

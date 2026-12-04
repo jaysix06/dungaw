@@ -86,8 +86,8 @@ Everything it keeps is in `%LOCALAPPDATA%\Dungaw\`: history, open tabs, bookmark
 | Ctrl+L address · Ctrl+K switch tab · Ctrl+T new tab · Ctrl+W close · Ctrl+Shift+T reopen | Alt+← / Alt+→ back, forward · Ctrl+Tab / Ctrl+Shift+Tab next, previous tab · Ctrl+1 to Ctrl+8 jump · Ctrl+9 last tab |
 | Ctrl+Shift+N private tab · Ctrl+Shift+D duplicate · Ctrl+Shift+C copy address | Ctrl+Shift+S tabs in the sidebar or across the top · Ctrl+S fold the sidebar away |
 | Ctrl+Y / Ctrl+H history · Ctrl+, settings · Ctrl+F find · Ctrl+R / F5 reload | Esc puts away whatever is open · middle-click a tab to close it |
-| Ctrl+Alt+R / Ctrl+Shift+R reading mode · Ctrl+Shift+P float the video | Ctrl+Shift+H hide something · Ctrl+Shift+U what's hidden here |
-| Ctrl+Shift+V paste and go · Ctrl+F5 / Shift+F5 reload without the cache | Ctrl+[ / Ctrl+] back, forward |
+| Ctrl+Alt+R reading mode · Ctrl+Shift+P float the video | Ctrl+Shift+H hide something · Ctrl+Shift+U what's hidden here |
+| Ctrl+Shift+V paste and go · Ctrl+Shift+R / Ctrl+F5 reload without the cache | Ctrl+[ / Ctrl+] back, forward |
 | Ctrl+D / Ctrl+Shift+B bookmark · Ctrl+Shift+O bookmarks · Ctrl+J / Ctrl+Shift+J downloads | Alt+1 to Alt+9 spaces · Ctrl+Alt+PageUp/PageDown previous, next space · Ctrl+Alt+Shift+N new space |
 | Ctrl+Alt+\ / Ctrl+Alt+N split · Ctrl+Alt+←/→ other half · Ctrl+Alt+Shift+U separate | Shift+click a link to peek · Ctrl+Enter keep it as a tab |
 

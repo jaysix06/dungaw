@@ -199,7 +199,11 @@ public sealed partial class MainWindow : Window
         bool folded = _state.Settings.SidebarFolded && !top;
 
         PlaceAddressField();
-        MoveNavButtons(top ? TopNavSlot : NavButtons);
+        // Folded away or a strip of icons, the side would take them along: they stay
+        // at the window's top left instead.
+        bool keepNav = folded && !top;
+        MoveNavButtons(top ? TopNavSlot : keepNav ? FoldedNavButtons : NavButtons);
+        FoldedNavSlot.Visibility = keepNav ? Visibility.Visible : Visibility.Collapsed;
 
         TopBar.Visibility = top ? Visibility.Visible : Visibility.Collapsed;
         Sidebar.Visibility = top || folded ? Visibility.Collapsed : Visibility.Visible;
@@ -421,37 +425,39 @@ public sealed partial class MainWindow : Window
     void OnTitleAddressSizeChanged(object sender, SizeChangedEventArgs e) => UpdateTitleDragRegion();
 
     /// The strip above the page is where the window is dragged from; the field in
-    /// it takes clicks instead.
+    /// it, and back, forward and reload while the side is folded, take clicks instead.
     void UpdateTitleDragRegion()
     {
         if (Root.XamlRoot is not { } xamlRoot) return;
         var source = InputNonClientPointerSource.GetForWindowId(AppWindow.Id);
-        if (_addressPlace != AddressPlace.Title || TitleStrip.Visibility != Visibility.Visible
-            || TitleAddressSlot.ActualWidth <= 0)
-        {
-            source.ClearRegionRects(NonClientRegionKind.Passthrough);
-            return;
-        }
         double scale = xamlRoot.RasterizationScale;
-        var bounds = TitleAddressSlot.TransformToVisual(null)
-            .TransformBounds(new Windows.Foundation.Rect(0, 0, TitleAddressSlot.ActualWidth, TitleAddressSlot.ActualHeight));
-        source.SetRegionRects(NonClientRegionKind.Passthrough,
-        [
-            new RectInt32((int)Math.Floor(bounds.X * scale), (int)Math.Floor(bounds.Y * scale),
-                (int)Math.Ceiling(bounds.Width * scale), (int)Math.Ceiling(bounds.Height * scale)),
-        ]);
+        var rects = new List<RectInt32>();
+        void Add(FrameworkElement e)
+        {
+            if (e.ActualWidth <= 0 || e.ActualHeight <= 0) return;
+            var bounds = e.TransformToVisual(null).TransformBounds(new Windows.Foundation.Rect(0, 0, e.ActualWidth, e.ActualHeight));
+            rects.Add(new RectInt32((int)Math.Floor(bounds.X * scale), (int)Math.Floor(bounds.Y * scale),
+                (int)Math.Ceiling(bounds.Width * scale), (int)Math.Ceiling(bounds.Height * scale)));
+        }
+        if (_addressPlace == AddressPlace.Title && TitleStrip.Visibility == Visibility.Visible) Add(TitleAddressSlot);
+        if (FoldedNavSlot.Visibility == Visibility.Visible && FoldedNavButtons.Children.Count > 0) Add(FoldedNavButtons);
+        if (rects.Count == 0) source.ClearRegionRects(NonClientRegionKind.Passthrough);
+        else source.SetRegionRects(NonClientRegionKind.Passthrough, [.. rects]);
     }
 
     void MoveNavButtons(Panel slot)
     {
-        var other = slot == TopNavSlot ? (Panel)NavButtons : TopNavSlot;
         foreach (var b in new[] { BackButton, ForwardButton, ReloadButton })
         {
             if (slot.Children.Contains(b)) continue;
-            other.Children.Remove(b);
+            foreach (var other in new Panel[] { NavButtons, TopNavSlot, FoldedNavButtons })
+                other.Children.Remove(b);
             slot.Children.Add(b);
         }
+        DispatcherQueue.TryEnqueue(UpdateTitleDragRegion);
     }
+
+    void OnFoldedNavSizeChanged(object sender, SizeChangedEventArgs e) => UpdateTitleDragRegion();
 
     ListViewBase TabsList => _state.Settings.TabsOnTop ? TopTabsView : TabsView;
 
@@ -534,8 +540,7 @@ public sealed partial class MainWindow : Window
             space.Selected = all.Count > 0 ? all[Math.Clamp(saved.SelectedIndex, 0, all.Count - 1)] : null;
             foreach (var split in saved.Splits)
                 if (split.Left >= 0 && split.Left < all.Count && split.Right >= 0 && split.Right < all.Count)
-                    if (split.Left != split.Right && !all[split.Left].IsSplit && !all[split.Right].IsSplit
-                        && !all[split.Left].IsPinned && !all[split.Right].IsPinned)
+                    if (split.Left != split.Right && !all[split.Left].IsSplit && !all[split.Right].IsSplit)
                     {
                         TabList.Pair(all[split.Left], all[split.Right], split.Ratio);
                         TabList.KeepTogether(space.Normal, all[split.Left], all[split.Right]);
@@ -706,7 +711,7 @@ public sealed partial class MainWindow : Window
     void SplitWithNewTab(Tab? tab = null)
     {
         tab ??= _tabs.Selected;
-        if (tab is null || tab.IsPinned) return;
+        if (tab is null) return;
         var fresh = _tabs.Add(new Tab("", isPrivate: tab.IsPrivate, profileName: tab.ProfileName), after: tab, select: false);
         SplitPair(tab, fresh, front: fresh);
         FocusAddress();
@@ -715,7 +720,7 @@ public sealed partial class MainWindow : Window
     /// Shows left and right side by side, with front (one of them) in front.
     void SplitPair(Tab left, Tab right, Tab front)
     {
-        if (left == right || left.IsPinned || right.IsPinned) return;
+        if (left == right) return;
         _tabs.Split(left, right);
         if (_tabs.Selected != front) _tabs.Select(front);
         else
@@ -845,6 +850,7 @@ public sealed partial class MainWindow : Window
     void OnTabDragStarting(object sender, DragItemsStartingEventArgs e)
     {
         _draggedTab = e.Items.FirstOrDefault() as Tab;
+        StartTabDrag();
         ShowPinDropZone(true);
         ShowSplitDropZones(true);
         e.Data.SetText(_draggedTab?.Url ?? "");
@@ -1061,9 +1067,7 @@ public sealed partial class MainWindow : Window
     void OnTabsReordered(ListViewBase sender, DragItemsCompletedEventArgs args)
     {
         var moved = args.Items.FirstOrDefault() as Tab;
-        _draggedTab = null;
-        ShowPinDropZone(false);
-        ShowSplitDropZones(false);
+        EndTabDrag();
         // The two halves of a split stay together in the list, once the list has settled.
         DispatcherQueue.TryEnqueue(() => { _tabs.Regroup(moved); SyncSelection(); });
     }
@@ -1125,8 +1129,9 @@ public sealed partial class MainWindow : Window
         AppWindow.SetPresenter(on ? AppWindowPresenterKind.FullScreen : AppWindowPresenterKind.Default);
         if (on)
         {
-            Sidebar.Visibility = TopBar.Visibility = TitleStrip.Visibility = Visibility.Collapsed;
+            Sidebar.Visibility = TopBar.Visibility = TitleStrip.Visibility = FoldedNavSlot.Visibility = Visibility.Collapsed;
             SidebarColumn.Width = new GridLength(0);
+            UpdateTitleDragRegion();
             PageFrame.Margin = new Thickness(0);
             ClipPage();
             ShowBookmarksBar();
@@ -1959,6 +1964,7 @@ public sealed partial class MainWindow : Window
         SettingsView.GlassChanged += ApplyBackdrop;
         SettingsView.WallChanged += UpdateWall;
         SettingsView.WindowHandle = () => WinRT.Interop.WindowNative.GetWindowHandle(this);
+        SettingsView.PageSize = () => new Windows.Foundation.Size(PageFrame.ActualWidth, PageFrame.ActualHeight);
         SettingsView.ShortcutsChanged += () => { SetUpShortcuts(); Run(_pages.RefreshShortcutsAsync()); };
         SettingsView.WelcomeRequested += OpenWelcome;
 

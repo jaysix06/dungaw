@@ -280,6 +280,15 @@ public sealed class WallPrefs
     /// Characters and halftone in the picture's colours (true) or ink on paper.
     public bool Colored { get; set; } = true;
     public string Ramp { get; set; } = "classic";
+    /// Your picture's framing (Settings › Blank tab): the point of it in the middle
+    /// of the page, 0..1 across and down, and how far it's zoomed in (1 fills the page).
+    public double PictureX { get; set; } = 0.5;
+    public double PictureY { get; set; } = 0.5;
+    public double PictureZoom { get; set; } = 1;
+
+    /// A new picture starts centred and filling the page.
+    public void ResetFraming() => (PictureX, PictureY, PictureZoom) = (0.5, 0.5, 1);
+
     public string InkLight { get; set; } = "#2A2A2E";
     public string PaperLight { get; set; } = "#F4F1EA";
     public string InkDark { get; set; } = "#E8E6DF";
@@ -292,7 +301,8 @@ public sealed class WallPrefs
 
     /// A key that changes whenever the picture would.
     public string CacheKey(bool dark) =>
-        $"{Source}|{Effect}|{Size}|{Contrast:0.00}|{Colored}|{Ramp}|{(dark ? InkDark + PaperDark : InkLight + PaperLight)}";
+        $"{Source}|{Effect}|{Size}|{Contrast:0.00}|{Colored}|{Ramp}|{(dark ? InkDark + PaperDark : InkLight + PaperLight)}"
+        + (Kind == WallKind.Picture ? $"|{PictureX:0.0000},{PictureY:0.0000},{PictureZoom:0.000}" : "");
 }
 
 public sealed class ReaderPrefs

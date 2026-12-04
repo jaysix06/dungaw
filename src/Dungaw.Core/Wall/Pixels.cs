@@ -50,23 +50,27 @@ public sealed class Pixels
     }
 
     /// The colour at (x, y) in a picture of another size, stretched to cover this one
-    /// (cropped, never squashed), nearest pixel.
-    public uint SampleCover(double u, double v, int targetWidth, int targetHeight)
+    /// (cropped, never squashed), nearest pixel; centred unless framed otherwise (Framing).
+    public uint SampleCover(double u, double v, int targetWidth, int targetHeight,
+        double focusX = 0.5, double focusY = 0.5, double zoom = 1)
     {
-        double scale = Math.Max((double)targetWidth / Width, (double)targetHeight / Height);
-        double offX = (Width * scale - targetWidth) / 2, offY = (Height * scale - targetHeight) / 2;
+        var (scale, offX, offY) = Framing.Place(Width, Height, targetWidth, targetHeight, focusX, focusY, zoom);
         int sx = Math.Clamp((int)((u + offX) / scale), 0, Width - 1);
         int sy = Math.Clamp((int)((v + offY) / scale), 0, Height - 1);
         return this[sx, sy];
     }
 
-    /// This picture redrawn at another size (cover, centred).
-    public Pixels Cover(int width, int height)
+    /// This picture redrawn at another size (cover; centred, or framed by a focus and zoom).
+    public Pixels Cover(int width, int height, double focusX = 0.5, double focusY = 0.5, double zoom = 1)
     {
+        var (scale, offX, offY) = Framing.Place(Width, Height, width, height, focusX, focusY, zoom);
         var result = new Pixels(width, height);
         for (int y = 0; y < height; y++)
+        {
+            int sy = Math.Clamp((int)((y + 0.5 + offY) / scale), 0, Height - 1);
             for (int x = 0; x < width; x++)
-                result[x, y] = SampleCover(x + 0.5, y + 0.5, width, height);
+                result[x, y] = this[Math.Clamp((int)((x + 0.5 + offX) / scale), 0, Width - 1), sy];
+        }
         return result;
     }
 

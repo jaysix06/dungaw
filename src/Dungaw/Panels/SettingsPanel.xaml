@@ -322,9 +322,42 @@
                             <StackPanel x:Name="WallPictureRow" Orientation="Horizontal" Spacing="10" Margin="0,4,0,4"
                                         Visibility="Collapsed">
                                 <Button Content="Choose a picture…" Click="OnWallPictureClick" />
+                                <Button x:Name="WallFrameButton" Content="Crop or move…" Click="OnWallFrameClick" Visibility="Collapsed" />
                                 <TextBlock x:Name="WallPictureText" VerticalAlignment="Center" FontSize="12"
-                                           TextTrimming="CharacterEllipsis" MaxWidth="300"
+                                           TextTrimming="CharacterEllipsis" MaxWidth="240"
                                            Foreground="{ThemeResource MutedTextBrush}" />
+                            </StackPanel>
+                            <!-- Your picture framed as a blank tab shows it: drag it, zoom it. -->
+                            <StackPanel x:Name="WallFramer" Spacing="8" Margin="0,2,0,6" HorizontalAlignment="Left"
+                                        Visibility="Collapsed">
+                                <Border x:Name="WallFrameBox" Width="440" Height="275" CornerRadius="{StaticResource CardCorner}"
+                                        BorderThickness="1" BorderBrush="{ThemeResource PanelBorderBrush}"
+                                        Background="{ThemeResource PinTileBrush}">
+                                    <Canvas x:Name="WallFrameCanvas" Background="Transparent"
+                                            PointerPressed="OnWallFramePressed" PointerMoved="OnWallFrameMoved"
+                                            PointerReleased="OnWallFrameReleased" PointerCaptureLost="OnWallFrameReleased"
+                                            PointerWheelChanged="OnWallFrameWheel" SizeChanged="OnWallFrameSizeChanged">
+                                        <Image x:Name="WallFrameImage" Stretch="Fill" IsHitTestVisible="False" />
+                                    </Canvas>
+                                </Border>
+                                <Grid ColumnSpacing="10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <FontIcon Glyph="&#xE71F;" FontSize="12" Foreground="{ThemeResource IconBrush}" />
+                                    <Slider x:Name="WallZoomSlider" Grid.Column="1" Minimum="1" Maximum="4" StepFrequency="0.01"
+                                            VerticalAlignment="Center" ValueChanged="OnWallZoomChanged"
+                                            ToolTipService.ToolTip="Zoom" />
+                                    <FontIcon Grid.Column="2" Glyph="&#xE8A3;" FontSize="12" Foreground="{ThemeResource IconBrush}" />
+                                    <Button Grid.Column="3" Content="Reset" Click="OnWallFrameResetClick" />
+                                    <Button Grid.Column="4" Content="Done" Style="{StaticResource AccentButtonStyle}" Click="OnWallFrameDoneClick" />
+                                </Grid>
+                                <TextBlock Text="Drag the picture to move it; scroll or use the slider to zoom."
+                                           FontSize="11" Foreground="{ThemeResource MutedTextBrush}" />
                             </StackPanel>
                         </StackPanel>
                         <StackPanel x:Name="WallStylePanel" Spacing="4">

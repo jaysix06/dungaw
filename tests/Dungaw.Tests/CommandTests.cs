@@ -96,6 +96,14 @@ public class CommandTests
     }
 
     [Fact]
+    public void Ctrl_shift_r_reloads_without_the_cache()
+    {
+        var bound = CommandTable.Bindings().Where(b => b.Keys.ToString() == "Ctrl+Shift+R").Select(b => b.Command.Id);
+        Assert.Equal(new[] { "reloadorigin" }, bound);
+        Assert.Equal("Ctrl+Alt+R", CommandTable.KeyFor("reader"));
+    }
+
+    [Fact]
     public void Overrides_replace_defaults_and_conflicts_are_found()
     {
         var overrides = new Dictionary<string, List<string>> { ["hide"] = ["Ctrl+K"] };

@@ -34,6 +34,12 @@
                     <TextBlock Text="{x:Bind Letter, Mode=OneWay}" FontWeight="SemiBold"
                                HorizontalAlignment="Center" VerticalAlignment="Center"
                                Visibility="{x:Bind ShowLetter, Mode=OneWay}" />
+                    <!-- Half of a split view: which side, small in the corner. -->
+                    <FontIcon Glyph="{x:Bind SplitSideGlyph, Mode=OneWay}" FontSize="9" Margin="4,0,0,3"
+                              HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                              Foreground="{ThemeResource IconBrush}" IsHitTestVisible="False"
+                              ToolTipService.ToolTip="{x:Bind SplitSideTip, Mode=OneWay}"
+                              Visibility="{x:Bind IsSplit, Mode=OneWay}" />
                     <!-- Playing or muted: a small speaker in the corner. -->
                     <FontIcon Glyph="{x:Bind SpeakerGlyph, Mode=OneWay}" FontSize="9" Margin="0,3,4,0"
                               HorizontalAlignment="Right" VerticalAlignment="Top"
@@ -450,7 +456,9 @@
                                     Background="{x:Bind BackBrush, Mode=OneWay}"
                                     ToolTipService.ToolTip="{x:Bind Tip, Mode=OneWay}"
                                     AutomationProperties.Name="{x:Bind Tip, Mode=OneWay}"
-                                    Click="OnSpaceClick" RightTapped="OnSpaceRightTapped">
+                                    Click="OnSpaceClick" RightTapped="OnSpaceRightTapped"
+                                    AllowDrop="True" DragEnter="OnSpaceDragEnter" DragOver="OnSpaceDragOver"
+                                    DragLeave="OnSpaceDragLeave" Drop="OnSpaceDrop">
                                 <Grid Width="28" Height="28">
                                     <FontIcon Glyph="{x:Bind Icon, Mode=OneWay}" FontSize="13" />
                                     <!-- Locked: a small lock at its corner. -->
@@ -650,6 +658,15 @@
                         Click="OnUnlockClick" />
             </StackPanel>
         </Grid>
+
+        <!-- Back, forward and reload while the side is folded away or a strip of icons:
+             where they always are, at the window's top left, and over the side when it
+             comes out at the edge. -->
+        <StackPanel x:Name="FoldedNavSlot" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="2"
+                    Height="36" Padding="8,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Top"
+                    Visibility="Collapsed" SizeChanged="OnFoldedNavSizeChanged">
+            <StackPanel x:Name="FoldedNavButtons" Orientation="Horizontal" Spacing="2" VerticalAlignment="Bottom" />
+        </StackPanel>
 
         <!-- With the side folded away: the pointer at the window's left edge brings it out. -->
         <Border x:Name="EdgeStrip" Grid.Column="1" Grid.RowSpan="2" Width="8" HorizontalAlignment="Left"

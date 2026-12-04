@@ -78,7 +78,17 @@ public sealed class Tab : Observable
     public void RefreshGlyph() => Notify(nameof(HasIcon), nameof(ShowLetter));
 
     bool _pinned;
-    public bool IsPinned { get => _pinned; set => Set(ref _pinned, value); }
+    public bool IsPinned
+    {
+        get => _pinned;
+        set
+        {
+            if (!Set(ref _pinned, value)) return;
+            // A pair shares one box in the list only while both halves are in it.
+            NotifySplit();
+            _partner?.NotifySplit();
+        }
+    }
 
     bool _selected;
     public bool IsSelected { get => _selected; set => Set(ref _selected, value); }
@@ -139,13 +149,15 @@ public sealed class Tab : Observable
         set { if (Set(ref _splitLeft, value)) NotifySplit(); }
     }
     /// In the sidebar a pair sits together in one box: the left half on top, the right below.
-    public bool IsSplitTop => IsSplit && _splitLeft;
-    public bool IsSplitBottom => IsSplit && !_splitLeft;
+    /// With one half pinned, the other has a box of its own in the list.
+    bool Boxed => _partner is { } p && !_pinned && !p._pinned;
+    public bool IsSplitTop => Boxed && _splitLeft;
+    public bool IsSplitBottom => Boxed && !_splitLeft;
     /// Which side of the page it's on: the left or right half of a square.
     public string SplitSideGlyph => _splitLeft ? "" : ""; // dock left : dock right
     public string SplitSideTip => _splitLeft ? "Left side of the split view" : "Right side of the split view";
-    public Microsoft.UI.Xaml.CornerRadius SplitCorners => !IsSplit ? new(6) : _splitLeft ? new(8, 8, 0, 0) : new(0, 0, 8, 8);
-    public Microsoft.UI.Xaml.Thickness SplitEdges => !IsSplit ? new(0) : _splitLeft ? new(1, 1, 1, 0) : new(1, 0, 1, 1);
+    public Microsoft.UI.Xaml.CornerRadius SplitCorners => !IsSplit ? new(6) : !Boxed ? new(8) : _splitLeft ? new(8, 8, 0, 0) : new(0, 0, 8, 8);
+    public Microsoft.UI.Xaml.Thickness SplitEdges => !IsSplit ? new(0) : !Boxed ? new(1) : _splitLeft ? new(1, 1, 1, 0) : new(1, 0, 1, 1);
     void NotifySplit() => Notify(nameof(IsSplit), nameof(IsSplitTop), nameof(IsSplitBottom), nameof(SplitSideGlyph),
         nameof(SplitSideTip), nameof(SplitCorners), nameof(SplitEdges));
     /// The left pane's share of the width, kept the same on both tabs of a pair.

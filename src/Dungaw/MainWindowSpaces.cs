@@ -1,13 +1,15 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Dungaw.Tabs;
 using Windows.ApplicationModel.DataTransfer;
 
 namespace Dungaw;
 
-/// Two things the column does as Search has it: a sideways swipe over the tabs
-/// goes to the next or previous space, and a tab dragged among the pinned ones is
-/// pinned (one dragged back down among the tabs, unpinned).
+/// What the column does as Search has it: a sideways swipe over the tabs goes to
+/// the next or previous space, a tab dragged among the pinned ones is pinned (one
+/// dragged back down among the tabs, unpinned), and a tab dropped on a space's
+/// button moves to that space.
 public sealed partial class MainWindow
 {
     // ------------------------------------------------------------ swipe between spaces
@@ -113,11 +115,13 @@ public sealed partial class MainWindow
 
     /// While a tab is dragged: somewhere to drop it to pin it, even with nothing pinned yet.
     void ShowPinDropZone(bool dragging) =>
-        Look.Motion.Toggle(PinDropZone, dragging && _draggedTab is { IsPinned: false } && _tabs.Pinned.Count == 0,
+        Look.Motion.Toggle(PinDropZone, dragging && !_space.IsLocked && _tabs.Pinned.Count == 0
+            && _draggedTab is { } t && (!t.IsPinned || HomeOf(t) != _space),
             e => Look.Motion.FadeUp(e, 0, -6, 260), 160);
 
     void OnPinDragOver(object sender, DragEventArgs e)
     {
+        if (_dragSwitched) { AcceptHere(e); return; }
         if (_draggedTab is not { IsPinned: false }) return;
         e.AcceptedOperation = DataPackageOperation.Move;
         e.DragUIOverride.Caption = "Pin";
@@ -126,8 +130,9 @@ public sealed partial class MainWindow
 
     void OnPinDrop(object sender, DragEventArgs e)
     {
-        if (_draggedTab is not { IsPinned: false } tab) return;
         int at = ReferenceEquals(sender, PinnedView) ? DropIndex(PinnedView, e, across: true) : _tabs.Pinned.Count;
+        if (_dragSwitched) { DropHere(e, pinned: true, at); return; }
+        if (_draggedTab is not { IsPinned: false } tab) return;
         _draggedTab = null;
         ShowPinDropZone(false);
         _tabs.SetPinned(tab, true, at);
@@ -137,6 +142,7 @@ public sealed partial class MainWindow
 
     void OnTabsDragOver(object sender, DragEventArgs e)
     {
+        if (_dragSwitched) { AcceptHere(e); return; }
         if (_draggedTab is not { IsPinned: true }) return;
         e.AcceptedOperation = DataPackageOperation.Move;
         e.DragUIOverride.Caption = "Unpin";
@@ -145,8 +151,9 @@ public sealed partial class MainWindow
 
     void OnTabsDrop(object sender, DragEventArgs e)
     {
-        if (_draggedTab is not { IsPinned: true } tab) return;
         int at = DropIndex(TabsView, e, across: false);
+        if (_dragSwitched) { DropHere(e, pinned: false, at); return; }
+        if (_draggedTab is not { IsPinned: true } tab) return;
         _draggedTab = null;
         _tabs.SetPinned(tab, false, at);
         SyncSelection();
@@ -166,5 +173,153 @@ public sealed partial class MainWindow
             if (across ? p.Y < item.ActualHeight && p.X < item.ActualWidth / 2 : p.Y < item.ActualHeight / 2) return i;
         }
         return count;
+    }
+
+    // ------------------------------------------------------------ move to another space
+
+    // Three ways: drop a tab on a space's button; "Move to space ›" in its menu; or
+    // while dragging it, scroll over the side to go to another space (MainWindowDragWheel)
+    // and drop it among that space's tabs, its pins, or on its page to split.
+
+    /// The space a tab is in: the one in front if it's in the column, else the one
+    /// out of sight that keeps it (the front space's own lists are stale until it's left).
+    Space? HomeOf(Tab tab) =>
+        _tabs.All.Contains(tab) ? _space : _spaces.FirstOrDefault(s => s != _space && s.All.Contains(tab));
+
+    static Space? SpaceOf(object sender) => (sender as FrameworkElement)?.DataContext as Space;
+
+    bool CanMoveTo(Space? space) =>
+        _draggedTab is { } tab && space is not null && HomeOf(tab) is { } home && space != home;
+
+    void OnSpaceDragEnter(object sender, DragEventArgs e)
+    {
+        if (sender is not Button button || !CanMoveTo(SpaceOf(sender))) return;
+        button.Background = Look.Palette.Brush("ListViewItemBackgroundSelected");
+        _ = Look.Motion.Pop(button, 0, 0.9f);
+    }
+
+    void OnSpaceDragLeave(object sender, DragEventArgs e)
+    {
+        if (sender is Button button && SpaceOf(sender) is { } space) button.Background = space.BackBrush;
+    }
+
+    void OnSpaceDragOver(object sender, DragEventArgs e)
+    {
+        if (SpaceOf(sender) is not { } space || !CanMoveTo(space)) return;
+        e.AcceptedOperation = DataPackageOperation.Move;
+        e.DragUIOverride.Caption = "Move to " + space.Name;
+        e.DragUIOverride.IsGlyphVisible = false;
+        e.Handled = true;
+    }
+
+    void OnSpaceDrop(object sender, DragEventArgs e)
+    {
+        var space = SpaceOf(sender);
+        if (space is null || !CanMoveTo(space) || _draggedTab is not { } tab) return;
+        EndTabDrag();
+        if (sender is Button button) button.Background = space.BackBrush;
+        e.Handled = true;
+        MoveTabToSpace(tab, space);
+    }
+
+    /// After scrolling to another space mid-drag, the column takes the tab wherever it
+    /// lands (the list's own reordering is off: it would move the wrong row).
+    void AcceptHere(DragEventArgs e)
+    {
+        if (_draggedTab is not { } tab || _space.IsLocked) return;
+        e.AcceptedOperation = DataPackageOperation.Move;
+        e.DragUIOverride.Caption = HomeOf(tab) == _space ? "Move here" : "Move to " + _space.Name;
+        e.DragUIOverride.IsGlyphVisible = false;
+        e.Handled = true;
+    }
+
+    void DropHere(DragEventArgs e, bool pinned, int at)
+    {
+        e.Handled = true;
+        if (_draggedTab is not { } tab || _space.IsLocked) return;
+        EndTabDrag();
+        BringHere(tab, pinned, at);
+    }
+
+    /// The tab into the column of the space in front, pinned or not, at a place in
+    /// it (from its own space if it's elsewhere); the tab as it now lives here.
+    Tab? BringHere(Tab tab, bool pinned, int at)
+    {
+        if (_space.IsLocked || HomeOf(tab) is not { } home) return null;
+        if (home == _space)
+        {
+            _tabs.Attach(tab, pinned, at);
+            SyncSelection();
+            return tab;
+        }
+        var (moved, same) = Uproot(tab, home, _space);
+        _tabs.Attach(moved, pinned, at);
+        SyncSelection();
+        ShowNotice(same ? $"Moved to {_space.Name}." : $"Moved to {_space.Name}. It opens here with this space's sign-ins.");
+        _state.SessionChanged();
+        return moved;
+    }
+
+    /// Takes a tab out of its space for target: the tab itself, or (when target
+    /// has sign-ins of its own) its address afresh in target's profile, as a page
+    /// can't change profile once it's made.
+    (Tab Tab, bool Same) Uproot(Tab tab, Space home, Space target)
+    {
+        if (home == _space && _tabs.All.Contains(tab)) _tabs.Detach(tab);
+        else
+        {
+            if (tab.Partner is { } partner) { partner.Partner = null; tab.Partner = null; }
+            home.Normal.Remove(tab);
+            home.Pinned.Remove(tab);
+            if (home.Selected == tab) home.Selected = home.All.FirstOrDefault();
+        }
+        // A private tab of its own (not a private space's) keeps its own profile,
+        // anywhere but in a private space.
+        bool ownPrivate = tab.IsPrivate && tab.ProfileName != home.Profile && !target.Private;
+        bool same = ownPrivate || tab.ProfileName == target.Profile && tab.IsPrivate == target.Private;
+        if (same) return (tab, true);
+        _pages.Remove(tab);
+        return (new Tab(tab.Url, tab.Title, tab.IsPinned, target.Private, target.Profile) { Icon = tab.Icon }, false);
+    }
+
+    /// A tab into another space: its button or the menu. Its row slides out first
+    /// when it's in the column.
+    async void MoveTabToSpace(Tab tab, Space target)
+    {
+        if (HomeOf(tab) is not { } home || home == target || !_leaving.Add(tab)) return;
+        try
+        {
+            if (home == _space)
+            {
+                if (tab.IsSplit) _tabs.Unsplit(tab);
+                _tabs.SelectAway(tab);
+                if (Look.Motion.On && !tab.IsPinned && TabsList.ContainerFromItem(tab) is SelectorItem { ContentTemplateRoot: UIElement row })
+                    await Look.Motion.SlideOut(row, _state.Settings.TabsOnTop ? 0 : -16, _state.Settings.TabsOnTop ? -8 : 0, 150);
+            }
+            if (HomeOf(tab) != home || !_spaces.Contains(target)) return;
+            var (moved, same) = Uproot(tab, home, target);
+            if (target == _space && !_space.IsLocked)
+            {
+                _tabs.Attach(moved, moved.IsPinned, moved.IsPinned ? _tabs.Pinned.Count : _tabs.Normal.Count);
+                SyncSelection();
+            }
+            else
+            {
+                (moved.IsPinned ? target.Pinned : target.Normal).Add(moved);
+                target.Selected ??= moved;
+            }
+
+            if (SpacesView.ContainerFromItem(target) is ContentPresenter { Content: not null } holder
+                && Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(holder) > 0
+                && Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(holder, 0) is UIElement button)
+                _ = Look.Motion.Pop(button, 0, 0.8f);
+            ShowNotice(same ? $"Moved to {target.Name}." : $"Moved to {target.Name}. It opens there with that space's sign-ins.");
+            if (_tabs.Count == 0 && !_space.IsLocked) NewTab();
+            _state.SessionChanged();
+        }
+        finally
+        {
+            _leaving.Remove(tab);
+        }
     }
 }

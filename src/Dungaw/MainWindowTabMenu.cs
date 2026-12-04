@@ -40,8 +40,7 @@ public sealed partial class MainWindow
                 () => _pages.SetSiteMuted(tab, !siteMuted));
         }
 
-        // Split view: never for pinned tabs, which can't be half of one.
-        if (!tab.IsPinned)
+        // Split view (a pinned tab stays pinned as half of one).
         {
             Line();
             if (tab.Partner is { } partner)
@@ -52,7 +51,7 @@ public sealed partial class MainWindow
             }
             else
             {
-                if (_tabs.Selected is { IsPinned: false, Partner: { } other } inSplit && inSplit != tab)
+                if (_tabs.Selected is { Partner: { } other } inSplit && inSplit != tab)
                 {
                     // The tab in front is already half of a split: this one takes the other half's place.
                     bool otherLeft = other.IsSplitLeft;
@@ -60,13 +59,31 @@ public sealed partial class MainWindow
                         () => SplitPair(otherLeft ? tab : inSplit, otherLeft ? inSplit : tab, front: inSplit));
                     ToolTipService.SetToolTip(swapIn, $"This tab goes where \"{Short(other.DisplayTitle)}\" is; that tab stays open");
                 }
-                else if (_tabs.Selected is { IsPinned: false } current && current != tab)
+                else if (_tabs.Selected is { } current && current != tab)
                 {
                     var with = Item("Split view with current tab", "", () => SplitPair(current, tab, front: current));
                     ToolTipService.SetToolTip(with, $"\"{Short(current.DisplayTitle)}\" on the left, this tab on the right");
                 }
                 menu.Items.Add(SplitWithMenu(tab));
             }
+        }
+
+        // Another space: "Move to space ›", one item each.
+        if (_spaces.Count > 1)
+        {
+            Line();
+            var move = new MenuFlyoutSubItem { Text = "Move to space", Icon = new FontIcon { Glyph = "" } };
+            foreach (var space in _spaces.Where(s => s != _space))
+            {
+                var item = new MenuFlyoutItem
+                {
+                    Text = space.Tip,
+                    Icon = new FontIcon { Glyph = space.Icon, Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Look.Palette.Parse(space.Accent)) },
+                };
+                item.Click += (_, _) => MoveTabToSpace(tab, space);
+                move.Items.Add(item);
+            }
+            menu.Items.Add(move);
         }
 
         Line();
@@ -83,7 +100,7 @@ public sealed partial class MainWindow
         var fresh = new MenuFlyoutItem { Text = "A new tab", Icon = new FontIcon { Glyph = "" } };
         fresh.Click += (_, _) => SplitWithNewTab(tab);
         sub.Items.Add(fresh);
-        var others = _tabs.Normal.Where(t => t != tab && !t.IsSplit).ToList();
+        var others = _tabs.All.Where(t => t != tab && !t.IsSplit).ToList();
         if (others.Count > 0) sub.Items.Add(new MenuFlyoutSeparator());
         foreach (var other in others.Take(20))
         {
