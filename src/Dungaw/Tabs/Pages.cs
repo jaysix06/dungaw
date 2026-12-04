@@ -304,7 +304,7 @@ public sealed class Pages
 
     // In a split, each half has a slim header above its page (its icon and title,
     // swap and close), the half you're not in is softly dimmed, and a grip in the
-    // gap resizes them. A private tab's page has a dashed violet edge round it.
+    // gap resizes them.
 
     readonly Border _divider = new()
     {
@@ -324,7 +324,6 @@ public sealed class Pages
         Visibility = Visibility.Collapsed,
     };
     readonly Pane[] _panes = [new(), new()];
-    readonly Microsoft.UI.Xaml.Shapes.Rectangle[] _privateEdges = [PrivateEdge(), PrivateEdge()];
     Tab? _shown;
     bool _dragging;
 
@@ -358,11 +357,85 @@ public sealed class Pages
         return b;
     }
 
-    static Microsoft.UI.Xaml.Shapes.Rectangle PrivateEdge() => new()
+    /// Behind each half of a split, its page's own colour (see "the page's colour").
+    readonly Border[] _paneGrounds = [new() { IsHitTestVisible = false }, new() { IsHitTestVisible = false }];
+
+    bool _card = true;
+
+    /// The page as a card has round corners, and so does the page in it. The engine's
+    /// picture of the page comes in on a visual of its own (the view's child visual,
+    /// where it joins the window's drawing): a clip on the view, or on anything round
+    /// it, doesn't reach that one, but a clip on it does. Clipped there, a corner of
+    /// the page never shows square, not even in the frame or two a resized page is
+    /// drawn late. Square edge to edge.
+    ///
+    /// That cut is hard, pixel by pixel, where XAML's round corners are smoothed.
+    /// So once the page's colour is known, the page is cut on a wider curve, and over
+    /// the sliver between that and the card's curve lies a band in the page's colour
+    /// (_bands, drawn by XAML, so smooth): the curve you see is the band's, and the
+    /// page's rough cut is under it. Under the page there is nothing of XAML's to
+    /// show instead (where the page is, the window leaves a hole for it), so the
+    /// band has to lie over it.
+    void Round(WebView2 view)
     {
-        StrokeThickness = 2, StrokeDashArray = [3, 2], RadiusX = 8, RadiusY = 8, Margin = new Thickness(1),
-        IsHitTestVisible = false, Visibility = Visibility.Collapsed,
-    };
+        if (Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementChildVisual(view) is not { } picture) return;
+        var tab = _views.FirstOrDefault(v => v.Value == view).Key;
+        float radius = !_card ? 0 : GroundOf(tab) is not null ? BandRadius - 1 : CardRadius;
+        Look.RoundClip.Set(picture, (float)view.ActualWidth, (float)view.ActualHeight, radius);
+    }
+
+    /// The card's corners (PageCorner in Design.xaml), and the inner curve of the
+    /// bands over them: a pixel past where the page is cut, so the band's own soft
+    /// inner edge lies on the page, not on the hole beside it.
+    const float CardRadius = 8, BandRadius = 12;
+
+    /// Over each page (one alone, or each half of a split), the bands that round
+    /// its corners smoothly, in its own colour.
+    readonly Grid[] _bands = [CornerBands(), CornerBands()];
+
+    static Grid CornerBands()
+    {
+        var bands = new Grid { IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+        // The top left one; the others are it turned about.
+        string band = $"M0,{BandRadius} L0,{CardRadius} A{CardRadius},{CardRadius} 0 0 1 {CardRadius},0 L{BandRadius},0 "
+            + $"A{BandRadius},{BandRadius} 0 0 0 0,{BandRadius} Z";
+        foreach (var (h, v, sx, sy) in new[]
+        {
+            (HorizontalAlignment.Left, VerticalAlignment.Top, 1, 1), (HorizontalAlignment.Right, VerticalAlignment.Top, -1, 1),
+            (HorizontalAlignment.Left, VerticalAlignment.Bottom, 1, -1), (HorizontalAlignment.Right, VerticalAlignment.Bottom, -1, -1),
+        })
+            bands.Children.Add(new Microsoft.UI.Xaml.Shapes.Path
+            {
+                Data = (Microsoft.UI.Xaml.Media.Geometry)Microsoft.UI.Xaml.Markup.XamlBindingHelper.ConvertValue(
+                    typeof(Microsoft.UI.Xaml.Media.Geometry), band),
+                Width = BandRadius, Height = BandRadius, HorizontalAlignment = h, VerticalAlignment = v,
+                RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5),
+                RenderTransform = new Microsoft.UI.Xaml.Media.ScaleTransform { ScaleX = sx, ScaleY = sy },
+            });
+        return bands;
+    }
+
+    /// A page's bands: in its colour over its corners, or away (edge to edge, or
+    /// its colour not known yet, when the page is cut on the card's curve itself).
+    void Band(Grid bands, Tab? tab, int column, int span)
+    {
+        Grid.SetColumn(bands, column);
+        Grid.SetColumnSpan(bands, span);
+        var ground = _card ? GroundOf(tab) : null;
+        foreach (var path in bands.Children.OfType<Microsoft.UI.Xaml.Shapes.Path>()) path.Fill = ground;
+        bands.Visibility = ground is null ? Visibility.Collapsed : Visibility.Visible;
+        if (tab is not null && _views.TryGetValue(tab, out var view)) Round(view);
+    }
+
+    /// The page as a card (round corners) or edge to edge (square).
+    public void SetCard(bool card)
+    {
+        _card = card;
+        foreach (var view in _views.Values) Round(view);
+        PaintGround();
+        // Behind a split's halves their colours round the same, for the same reason.
+        foreach (var ground in _paneGrounds) ground.CornerRadius = new CornerRadius(card ? CardRadius : 0);
+    }
 
     void SetUpSplit()
     {
@@ -372,6 +445,16 @@ public sealed class Pages
         // The headers' row (nothing in it outside a split), then the pages.
         _host.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _host.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        for (int i = 0; i < 2; i++)
+        {
+            Grid.SetRow(_paneGrounds[i], 1);
+            Grid.SetColumn(_paneGrounds[i], i * 2);
+            Canvas.SetZIndex(_paneGrounds[i], -1);
+            _host.Children.Add(_paneGrounds[i]);
+            Grid.SetRow(_bands[i], 1);
+            Canvas.SetZIndex(_bands[i], 7); // over the page, under the veil of the half you're not in
+            _host.Children.Add(_bands[i]);
+        }
         Grid.SetColumn(_divider, 1);
         Grid.SetRowSpan(_divider, 2);
         Grid.SetRowSpan(_outline, 2);
@@ -380,12 +463,6 @@ public sealed class Pages
         Canvas.SetZIndex(_divider, 11);
         _host.Children.Add(_divider);
         _host.Children.Add(_outline);
-        foreach (var edge in _privateEdges)
-        {
-            edge.Stroke = Look.Palette.Brush("PrivateStrokeBrush");
-            Canvas.SetZIndex(edge, 9);
-            _host.Children.Add(edge);
-        }
         for (int i = 0; i < 2; i++) SetUpPane(_panes[i], i * 2);
 
         // The gap: a faint line down it and a grip in the middle that firms up under the pointer.
@@ -477,11 +554,15 @@ public sealed class Pages
         return a + b > 0 ? a / (a + b) : 0.5;
     }
 
-    void ApplyRatio(double ratio)
+    void ApplyRatio(double ratio) =>
+        SetColumns(new GridLength(ratio, GridUnitType.Star), new GridLength(10), new GridLength(1 - ratio, GridUnitType.Star));
+
+    /// The halves and the gap between them.
+    void SetColumns(GridLength left, GridLength gap, GridLength right)
     {
-        _host.ColumnDefinitions[0].Width = new GridLength(ratio, GridUnitType.Star);
-        _host.ColumnDefinitions[1].Width = new GridLength(10);
-        _host.ColumnDefinitions[2].Width = new GridLength(1 - ratio, GridUnitType.Star);
+        _host.ColumnDefinitions[0].Width = left;
+        _host.ColumnDefinitions[1].Width = gap;
+        _host.ColumnDefinitions[2].Width = right;
     }
 
     /// Lays the page area out for tab: alone across the whole width, or beside
@@ -498,19 +579,16 @@ public sealed class Pages
             v.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
             if (!visible) continue;
             if (_madeHidden.Remove(v)) Nudge(v);
+            Round(v);
             Grid.SetRow(v, 1);
             if (partner is null) { Grid.SetColumn(v, 0); Grid.SetColumnSpan(v, 3); }
             else { Grid.SetColumn(v, t.IsSplitLeft ? 0 : 2); Grid.SetColumnSpan(v, 1); }
         }
         if (tab is null || partner is null)
         {
-            _host.ColumnDefinitions[0].Width = new GridLength(1, GridUnitType.Star);
-            _host.ColumnDefinitions[1].Width = new GridLength(0);
-            _host.ColumnDefinitions[2].Width = new GridLength(0);
+            SetColumns(new GridLength(1, GridUnitType.Star), new GridLength(0), new GridLength(0));
             _divider.Visibility = _outline.Visibility = Visibility.Collapsed;
             foreach (var pane in _panes) ShowPane(pane, null, false);
-            EdgePrivate(_privateEdges[0], tab is { IsPrivate: true }, 0, 3);
-            EdgePrivate(_privateEdges[1], false, 2, 1);
             return;
         }
         ApplyRatio(tab.SplitRatio);
@@ -524,18 +602,7 @@ public sealed class Pages
         var (left, right) = tab.IsSplitLeft ? (tab, partner) : (partner, tab);
         ShowPane(_panes[0], left, left == tab);
         ShowPane(_panes[1], right, right == tab);
-        EdgePrivate(_privateEdges[0], left.IsPrivate, 0, 1);
-        EdgePrivate(_privateEdges[1], right.IsPrivate, 2, 1);
         ResyncSoon();
-    }
-
-    void EdgePrivate(Microsoft.UI.Xaml.Shapes.Rectangle edge, bool on, int column, int span)
-    {
-        Grid.SetColumn(edge, column);
-        Grid.SetColumnSpan(edge, span);
-        Grid.SetRow(edge, span == 3 ? 1 : 0);
-        Grid.SetRowSpan(edge, span == 3 ? 1 : 2);
-        Look.Motion.Toggle(edge, on, e => Look.Motion.FadeIn(e, 240), 160);
     }
 
     /// A half's header: its tab, full strength on the one in front; the veil on the other.
@@ -606,6 +673,7 @@ public sealed class Pages
             foreach (var t in new[] { _shown, _shown?.Partner })
                 if (t is not null && _views.TryGetValue(t, out var view)) await ResyncAsync(view);
             if (_shown is { } shown) ReadGround(shown);
+            if (_shown?.Partner is { } partner) ReadGround(partner);
         });
         _resync.Poke();
     }
@@ -659,26 +727,65 @@ public sealed class Pages
         })()
         """;
 
+    /// The colour on screen at a point in the window (in its own units); null when
+    /// it can't be looked at (the window isn't in front, so something else may be over it).
+    public Func<Windows.Foundation.Point, Windows.UI.Color?>? ScreenColour { get; set; }
+
     async void ReadGround(Tab tab)
     {
-        if (_darkened || !_views.TryGetValue(tab, out var view) || view.CoreWebView2 is not { } core) return;
-        string answer;
-        try { answer = await core.ExecuteScriptAsync(GroundScript); }
-        catch (Exception) { return; }
-        var parts = answer.Trim('"').Split(' ');
-        if (parts.Length != 3 || !byte.TryParse(parts[0], out var r) || !byte.TryParse(parts[1], out var g)
-            || !byte.TryParse(parts[2], out var b)) return;
-        var colour = Windows.UI.Color.FromArgb(255, r, g, b);
+        if (!_views.TryGetValue(tab, out var view) || view.CoreWebView2 is not { } core) return;
+        Windows.UI.Color colour;
+        if (_darkened)
+        {
+            // The engine darkens the page after its own colours are set, so what
+            // shows is only on screen: just inside its foot, at the left (the
+            // scroll bar is on the right). Not the half behind the veil, which tints it.
+            if (tab != _shown || view.Visibility != Visibility.Visible || view.ActualWidth < 40 || view.ActualHeight < 40
+                || ScreenColour is null) return;
+            var at = view.TransformToVisual(null).TransformPoint(new Windows.Foundation.Point(12, view.ActualHeight - 12));
+            if (ScreenColour(at) is not { } seen) return;
+            colour = seen;
+        }
+        else
+        {
+            string answer;
+            try { answer = await core.ExecuteScriptAsync(GroundScript); }
+            catch (Exception) { return; }
+            var parts = answer.Trim('"').Split(' ');
+            if (parts.Length != 3 || !byte.TryParse(parts[0], out var r) || !byte.TryParse(parts[1], out var g)
+                || !byte.TryParse(parts[2], out var b)) return;
+            colour = Windows.UI.Color.FromArgb(255, r, g, b);
+        }
         if (_grounds.TryGetValue(tab, out var known) && known.Color == colour) return;
         _grounds.AddOrUpdate(tab, new Microsoft.UI.Xaml.Media.SolidColorBrush(colour));
-        if (tab == _shown) PaintGround();
+        if (tab == _shown || tab == _shown?.Partner) PaintGround();
     }
 
     /// Behind the page in front, its colour; nothing behind a blank tab (its wall
-    /// shows there) or a split (the gap between the halves is the window's).
-    void PaintGround() =>
-        _host.Background = _shown is { Partner: null, Url.Length: > 0 } tab && _views.ContainsKey(tab)
-            && _grounds.TryGetValue(tab, out var ground) ? ground : null;
+    /// shows there). In a split, behind each half its own, and the gap between
+    /// them stays the window's.
+    void PaintGround()
+    {
+        bool split = _shown?.Partner is not null;
+        _host.Background = split ? null : GroundOf(_shown);
+        if (split && _shown is { Partner: { } partner } shown)
+        {
+            var (left, right) = shown.IsSplitLeft ? (shown, partner) : (partner, shown);
+            _paneGrounds[0].Background = GroundOf(left);
+            _paneGrounds[1].Background = GroundOf(right);
+            Band(_bands[0], left, 0, 1);
+            Band(_bands[1], right, 2, 1);
+        }
+        else
+        {
+            _paneGrounds[0].Background = _paneGrounds[1].Background = null;
+            Band(_bands[0], _shown, 0, 3);
+            Band(_bands[1], null, 2, 1);
+        }
+    }
+
+    Microsoft.UI.Xaml.Media.Brush? GroundOf(Tab? tab) =>
+        tab is { Url.Length: > 0 } && _views.ContainsKey(tab) && _grounds.TryGetValue(tab, out var ground) ? ground : null;
 
     public Task<CoreWebView2Environment> EnvironmentAsync() =>
         _environment ??= CoreWebView2Environment.CreateWithOptionsAsync(
@@ -911,10 +1018,13 @@ public sealed class Pages
         var environment = await EnvironmentAsync();
         var view = new WebView2 { Visibility = visible ? Visibility.Visible : Visibility.Collapsed };
         parent.Children.Add(view);
+        view.SizeChanged += (_, _) => Round(view);
         var options = environment.CreateCoreWebView2ControllerOptions();
         options.ProfileName = tab.ProfileName;
         options.IsInPrivateModeEnabled = tab.IsPrivate;
         await view.EnsureCoreWebView2Async(environment, options);
+        // The page's picture exists now: round it (the view's size came before it did).
+        Round(view);
         await ConfigureAsync(tab, view.CoreWebView2, environment);
         _built.AddOrUpdate(tab, view);
         return view;

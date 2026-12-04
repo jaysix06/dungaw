@@ -39,7 +39,7 @@ public sealed partial class MainWindow : Window
         _shield = new ShieldService(_state, DispatcherQueue);
         // Before any page view starts the engine, which loads the extensions.
         ExtensionManager.PrepareInstalled();
-        _pages = new Pages(PageHost, _state, _shield);
+        _pages = new Pages(PageHost, _state, _shield) { ScreenColour = ScreenColourAt };
         _updater = new Updates.Updater(_state, DispatcherQueue);
         _state.CaptureSession = CaptureSession;
 
@@ -103,7 +103,7 @@ public sealed partial class MainWindow : Window
             UpdateCaptionColors(); UpdateWall(); ApplyBackdrop(); StyleAddressField(); UpdateStar();
         };
         TabsView.ContainerContentChanging += (list, args) => StyleTabRow(list, args.ItemContainer as ListViewItem);
-        PageFrame.SizeChanged += (_, _) => UpdateWallSoon();
+        PageFrame.SizeChanged += (_, _) => { UpdateWallSoon(); RoundFrameParts(); };
 
         if (_state.Settings.Window is { } w && w.Width > 200 && w.Height > 200 && IsOnScreen(w))
         {

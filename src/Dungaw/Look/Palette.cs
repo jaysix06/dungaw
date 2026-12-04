@@ -67,6 +67,28 @@ public static class Palette
         Tint(ElementTheme.Dark, "MutedTextBrush", accent, 0.16);
     }
 
+    // ------------------------------------------------------------ private
+
+    /// A private tab's marks (its wash, its dashed edge, its lock) in the space's
+    /// colour: as it is on light, a little lighter on dark so it still reads.
+    /// Each keeps its own strength (the wash faint, the edge firmer).
+    public static void TintPrivate(Color accent)
+    {
+        var light = accent;
+        var dark = Grounds.Mix(accent, Microsoft.UI.Colors.White, 0.3);
+        foreach (var key in new[] { "PrivateBrush", "PrivateTintBrush", "PrivateStrokeBrush" })
+        {
+            Recolour(ElementTheme.Light, key, light);
+            Recolour(ElementTheme.Dark, key, dark);
+        }
+    }
+
+    static void Recolour(ElementTheme theme, string key, Color colour)
+    {
+        if (Dictionary(theme) is not { } dict || !dict.TryGetValue(key, out var value) || value is not SolidColorBrush brush) return;
+        brush.Color = Color.FromArgb(brush.Color.A, colour.R, colour.G, colour.B);
+    }
+
     static void Tint(ElementTheme theme, string key, Color accent, double amount)
     {
         if (Dictionary(theme) is not { } dict || !dict.TryGetValue(key, out var value) || value is not SolidColorBrush brush) return;

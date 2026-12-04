@@ -45,8 +45,8 @@ public sealed partial class MainWindow
         // Panels, fields, flyouts and the dim behind a panel follow the ground.
         Look.GlassLook.Apply(look.GroundNow, accent, look.GlassClear, LookPrefs.GrainOpacity(look.GlassGrain));
         StyleAddressField();
-        PaintCorners(look.GroundNow, accent, dark);
         Look.Palette.TintText(accent);
+        Look.Palette.TintPrivate(accent);
         foreach (var space in _spaces) space.RefreshLook();
         FollowGround();
         Grain.Opacity = LookPrefs.GrainOpacity(look.GlassGrain);
@@ -83,55 +83,39 @@ public sealed partial class MainWindow
 
     // ------------------------------------------------------------ round corners
 
-    /// The page as a card has round corners: its outline, and over the page's own
-    /// square corners a cap each in the colour around the card (PageCorners in
-    /// MainWindow.xaml says why). Square in full screen.
+    /// The page as a card has round corners: the card, its outline, and the page
+    /// itself (Pages clips the page's own picture to them). Square in full screen.
     void ClipPage()
     {
         bool round = LookNow.PageCard && AppWindow.Presenter.Kind != Microsoft.UI.Windowing.AppWindowPresenterKind.FullScreen;
-        PageEdge.Visibility = PageCorners.Visibility = round ? Visibility.Visible : Visibility.Collapsed;
-        if (round) DispatcherQueue.TryEnqueue(SampleGround);
+        PageEdge.Visibility = round ? Visibility.Visible : Visibility.Collapsed;
+        _pages.SetCard(round);
+        PageFrame.CornerRadius = PageHost.CornerRadius = new CornerRadius(round ? 8 : 0);
+        RoundFrameParts();
     }
 
-    /// The caps' colour, to begin with: exact for a solid ground; for Mica and
-    /// glass a first guess, until SampleCorners has looked at what is really there.
-    void PaintCorners(string ground, Windows.UI.Color accent, bool dark)
+    /// What the card shows of its own over its whole area (the picture behind a
+    /// blank tab, the stills of the page, the loading bar along its top) is cut
+    /// to its corners too; the card's round background doesn't cut what is on it.
+    void RoundFrameParts()
     {
-        var colour = ground switch
-        {
-            "solid" => Look.Grounds.Solid(accent, dark),
-            "frosted" or "clear" => Look.Grounds.Mix(Look.Grounds.Base(dark), accent, dark ? 0.3 : 0.2),
-            _ => Look.Grounds.Mica(dark),
-        };
-        foreach (var cap in new[] { CornerTopLeft, CornerTopRight, CornerBottomLeft, CornerBottomRight })
-            cap.Fill = new SolidColorBrush(colour);
+        float w = (float)PageFrame.ActualWidth, h = (float)PageFrame.ActualHeight;
+        float r = (float)PageFrame.CornerRadius.TopLeft;
+        foreach (var part in new UIElement[] { WallImage, PageStills, LoadingBar })
+            Look.RoundClip.Set(Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(part), w, h, r);
     }
 
-    /// Mica and glass aren't one colour (what is behind the window shows through),
-    /// so each cap takes the colour on screen just outside its corner, in the
-    /// margin around the card, where there is only the ground.
-    void SampleCorners(nint hwnd, double scale)
+    /// The colour on screen at a point in the window, for Pages (a darkened page's
+    /// own colour): only while the window is in front, so nothing over it is read.
+    Windows.UI.Color? ScreenColourAt(Windows.Foundation.Point at)
     {
-        if (PageCorners.Visibility != Visibility.Visible || PageFrame.ActualWidth <= 16) return;
-        var frame = PageFrame.TransformToVisual(null)
-            .TransformBounds(new Windows.Foundation.Rect(0, 0, PageFrame.ActualWidth, PageFrame.ActualHeight));
+        if (Root.XamlRoot is not { } xamlRoot) return null;
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        if (GetForegroundWindow() != hwnd) return null;
+        double scale = xamlRoot.RasterizationScale;
         var origin = new NativePoint();
         ClientToScreen(hwnd, ref origin);
-        double l = frame.Left, t = frame.Top, r = frame.Right, b = frame.Bottom;
-        // Above the top corners is the strip above the page (or the gap under the
-        // tabs); to the right and below, the card's margin.
-        Sample(CornerTopLeft, l + 4, t - 2);
-        Sample(CornerTopRight, r + 3, t + 4);
-        Sample(CornerBottomLeft, l + 4, b + 3);
-        Sample(CornerBottomRight, r - 4, b + 3);
-
-        void Sample(Microsoft.UI.Xaml.Shapes.Path cap, double x, double y)
-        {
-            var colour = Look.GroundSampler.Colour(origin.X + (int)Math.Round(x * scale), origin.Y + (int)Math.Round(y * scale), 2, 2);
-            if (colour is not { } c) return;
-            if (cap.Fill is SolidColorBrush { Color: var now } && now == c) return;
-            cap.Fill = new SolidColorBrush(c);
-        }
+        return Look.GroundSampler.Colour(origin.X + (int)Math.Round(at.X * scale), origin.Y + (int)Math.Round(at.Y * scale), 2, 2);
     }
 
     // ------------------------------------------------------------ text that suits the ground
@@ -145,14 +129,14 @@ public sealed partial class MainWindow
 
     ElementTheme ChromeTheme => _chromeTheme == ElementTheme.Default ? Root.ActualTheme : _chromeTheme;
 
-    /// On Mica and glass, looks at the ground now and then (only while the window
-    /// is in front, so nothing on top of it is mistaken for it), for the corners'
-    /// caps and, on glass, the column's text. On a solid ground there's no need.
+    /// On glass, looks at the ground now and then (only while the window is in
+    /// front, so nothing on top of it is mistaken for it), for the column's text.
+    /// On a solid ground or Mica there's no need.
     void FollowGround()
     {
-        if (!LookNow.IsGlass) SetChromeTheme(Root.ActualTheme);
-        if (LookNow.GroundNow == "solid")
+        if (!LookNow.IsGlass)
         {
+            SetChromeTheme(Root.ActualTheme);
             _groundTimer?.Stop();
             return;
         }
@@ -178,12 +162,10 @@ public sealed partial class MainWindow
 
     void SampleGround()
     {
-        if (LookNow.GroundNow == "solid" || Root.XamlRoot is not { } xamlRoot) return;
+        if (!LookNow.IsGlass || Root.XamlRoot is not { } xamlRoot) return;
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         if (GetForegroundWindow() != hwnd) return;
         double scale = xamlRoot.RasterizationScale;
-        SampleCorners(hwnd, scale);
-        if (!LookNow.IsGlass) return;
         // The column if it's out, else the strip above the page: where the text is.
         FrameworkElement area = Sidebar.Visibility == Visibility.Visible && Sidebar.ActualWidth > 0 ? Sidebar
             : TopBar.Visibility == Visibility.Visible ? TopBar : TitleStrip;
