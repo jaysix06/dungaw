@@ -170,6 +170,7 @@ public sealed partial class SettingsPanel : UserControl
         var d = _state.Settings.Downloads;
         if (ConnectionsBox.Items.Count == 0)
             for (int n = DownloadPrefs.FewestConnections; n <= DownloadPrefs.MostConnections; n++) ConnectionsBox.Items.Add(n);
+        AskWhereToggle.IsOn = d.AskWhere;
         FasterDownloadsToggle.IsOn = d.Faster;
         DownloadsForBox.SelectedIndex = d.OnlyOver ? 1 : 0;
         OverMegabytesBox.Value = Math.Max(1, d.OverMegabytes);
@@ -191,6 +192,7 @@ public sealed partial class SettingsPanel : UserControl
     {
         if (_loading) return;
         var d = _state.Settings.Downloads;
+        d.AskWhere = AskWhereToggle.IsOn;
         d.Faster = FasterDownloadsToggle.IsOn;
         d.OnlyOver = DownloadsForBox.SelectedIndex == 1;
         if (ConnectionsBox.SelectedItem is int connections) d.Connections = connections;

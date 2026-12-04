@@ -103,7 +103,7 @@ public sealed partial class MainWindow : Window
         Root.ActualThemeChanged += (_, _) =>
         {
             Palette.Theme = Root.ActualTheme;
-            UpdateCaptionColors(); UpdateWall(); ApplyBackdrop(); StyleAddressField(); UpdateStar();
+            UpdateCaptionColors(); UpdateWall(); ApplyBackdrop(); StyleAddressField(); UpdateStar(); UpdateZoomChip();
         };
         TabsView.ContainerContentChanging += (list, args) => StyleTabRow(list, args.ItemContainer as ListViewItem);
         PageFrame.SizeChanged += (_, _) => { UpdateWallSoon(); RoundFrameParts(); };
@@ -421,6 +421,8 @@ public sealed partial class MainWindow : Window
             TitleAddressSlot.Margin = new Thickness(0);
             TitleAddressSlot.Width = Math.Max(160, room > 0 ? Math.Min(wanted, room) : wanted);
         }
+        // The glow follows the field even when it only moved (the side folded).
+        foreach (var glow in _addressGlows) glow.FitAfterLayout();
         UpdateTitleDragRegion();
     }
 
@@ -501,6 +503,7 @@ public sealed partial class MainWindow : Window
         _pages.SwapRequested += SwapSplit;
         _pages.UnsplitRequested += Unsplit;
         _pages.PeekRequested += (opener, url) => Run(Peek(opener, url));
+        _pages.ZoomChanged += (tab, percent, first) => { if (!first && tab == _tabs.Selected) ShowZoomBubble(percent); };
         _pages.PermissionAsked += OnPermissionAsked;
         _pages.ExtensionWindowRequested += OnExtensionWindowRequested;
         _pages.IsExtensionPopupPage = address => Extensions.IsPopupPage(address);
@@ -961,6 +964,7 @@ public sealed partial class MainWindow : Window
         }
         UpdateShield();
         UpdateStar();
+        UpdateZoomChip();
         PrivateChip.Visibility = tab?.IsPrivate == true ? Visibility.Visible : Visibility.Collapsed;
         UpdatePrivateNote();
         PlaceAddressField();
@@ -1103,7 +1107,7 @@ public sealed partial class MainWindow : Window
     void Duplicate(Tab tab)
     {
         if (tab.Url.Length == 0) return;
-        _tabs.Add(new Tab(tab.Url, tab.Title, false, tab.IsPrivate, tab.ProfileName) { Icon = tab.Icon }, after: tab);
+        _tabs.Add(new Tab(tab.Url, tab.Title, false, tab.IsPrivate, tab.ProfileName) { Icon = tab.Icon, Sound = tab.Sound }, after: tab);
     }
 
     static void CopyAddress(Tab tab)
@@ -1910,6 +1914,85 @@ public sealed partial class MainWindow : Window
 
     Debounce? _noticeAway;
 
+    // ================================================================ zoom
+
+    int _chipZoom = 100;
+
+    /// The chip in the field shows the page's zoom while it isn't 100%.
+    void UpdateZoomChip()
+    {
+        // The field's own text colour, on a faint tint of it: readable on the glass up
+        // top in either theme, where the window's light keycap washed it out.
+        var theme = _addressPlace == AddressPlace.Center ? Root.ActualTheme : ChromeTheme;
+        bool dark = theme == ElementTheme.Dark;
+        ZoomChipText.Foreground = Palette.Brush("TextBrush", theme);
+        ZoomChip.Background = new SolidColorBrush(dark ? Windows.UI.Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF)
+                                                       : Windows.UI.Color.FromArgb(0x12, 0x00, 0x00, 0x00));
+        int zoom = _tabs.Selected is { } t && Domains.IsWeb(t.Url) ? t.Zoom : 100;
+        if (zoom == _chipZoom) return;
+        bool was = _chipZoom != 100;
+        _chipZoom = zoom;
+        if (zoom == 100)
+        {
+            if (was) _ = Motion.Close(ZoomChip, e => Motion.Unpop(e));
+            return;
+        }
+        if (!was)
+        {
+            ZoomChipText.Text = zoom + "%";
+            _ = Motion.Open(ZoomChip, e => Motion.Pop(e, 0, 0.6f));
+            return;
+        }
+        // Another level: the number changes over a quick cross-fade.
+        _ = SwapText(ZoomChipText, zoom + "%");
+    }
+
+    static async Task SwapText(TextBlock text, string to)
+    {
+        if (!Motion.On) { text.Text = to; return; }
+        await Motion.FadeIn(text, 90, 0, 1, 0);
+        text.Text = to;
+        await Motion.FadeIn(text, 160, 0, 0, 1);
+    }
+
+    Debounce? _zoomBubbleAway;
+    CancellationTokenSource? _zoomCount;
+    int _bubbleZoom = 100;
+
+    /// For a moment, the zoom in large type near the top of the page, counting to the new level.
+    void ShowZoomBubble(int percent)
+    {
+        ZoomBubbleIcon.Glyph = percent >= _bubbleZoom ? "" : ""; // zoom in : zoom out
+        int from = Motion.IsShown(ZoomBubble) ? _bubbleZoom : percent;
+        _bubbleZoom = percent;
+        if (!Motion.IsShown(ZoomBubble))
+        {
+            ZoomBubbleText.Text = percent + "%";
+            _ = Motion.Open(ZoomBubble, e => Motion.FadeUp(e, 0, -10, 300));
+        }
+        else
+        {
+            Motion.Pulse(ZoomBubbleText, 1.08f);
+            _ = CountTo(from, percent);
+        }
+        _zoomBubbleAway ??= new Debounce(DispatcherQueue, 1200, () => _ = Motion.Close(ZoomBubble, e => Motion.FadeOut(e, 260)));
+        _zoomBubbleAway.Poke();
+    }
+
+    async Task CountTo(int from, int to)
+    {
+        _zoomCount?.Cancel();
+        var cancel = (_zoomCount = new CancellationTokenSource()).Token;
+        if (!Motion.On || from == to) { ZoomBubbleText.Text = to + "%"; return; }
+        const int Steps = 8;
+        for (int i = 1; i <= Steps && !cancel.IsCancellationRequested; i++)
+        {
+            double t = 1 - Math.Pow(1 - i / (double)Steps, 3); // ease out
+            ZoomBubbleText.Text = (int)Math.Round(from + (to - from) * t) + "%";
+            await Task.Delay(18);
+        }
+    }
+
     void ShowNotice(string text)
     {
         NoticeText.Text = text;
@@ -1947,6 +2030,7 @@ public sealed partial class MainWindow : Window
             DispatcherQueue.TryEnqueue(() => _tabs.Close(tab));
         };
         DownloadCard.Attach(_pages.Downloads);
+        SetUpDownloadAsk();
         DownloadCard.ListRequested += OpenDownloads;
         DownloadCard.RestartRequested += item => { if (CurrentCore() is { } core) core.Navigate(item.Url); };
         // The card says so itself where it can be seen.

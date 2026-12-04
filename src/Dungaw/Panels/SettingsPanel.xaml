@@ -402,6 +402,11 @@
 
                     <!-- Downloads -->
                     <StackPanel x:Name="DownloadsSection" Style="{StaticResource Section}" Visibility="Collapsed">
+                        <local:SettingCard Glyph="&#xE8B7;" Header="Ask where to save each download"
+                                           Keywords="download folder location save as ask prompt"
+                                           Description="Before a download starts, Dungaw shows its name, size and folder, so you can change them. Off, files go straight to Downloads; right-click a picture, video or link and choose Download using Dungaw to ask for one file.">
+                            <ToggleSwitch x:Name="AskWhereToggle" Toggled="OnDownloadsChanged" />
+                        </local:SettingCard>
                         <local:SettingCard Glyph="&#xE896;" Header="Faster downloads"
                                            Keywords="download manager connections accelerate resume pause"
                                            Description="Dungaw fetches a file over several connections at once, and can carry on with it after you close Dungaw. Where the server doesn't allow that, the page engine downloads it as before.">

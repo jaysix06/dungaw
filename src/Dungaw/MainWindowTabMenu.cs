@@ -39,6 +39,13 @@ public sealed partial class MainWindow
             Item(siteMuted ? $"Unmute {site}" : $"Mute {site}", siteMuted ? "" : "",
                 () => _pages.SetSiteMuted(tab, !siteMuted));
         }
+        if (menu.Target is FrameworkElement anchor)
+        {
+            // Opens its own flyout beside the tab (a menu can't hold a slider).
+            var volume = Item(tab.Sound.IsPlain ? "Control volume" : $"Control volume ({tab.Sound.Tip})", "",
+                () => ShowSoundFlyout(tab, anchor));
+            volume.KeyboardAcceleratorTextOverride = "›";
+        }
 
         // Split view (a pinned tab stays pinned as half of one).
         {

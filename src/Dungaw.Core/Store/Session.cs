@@ -326,6 +326,22 @@ public sealed class DownloadPrefs
     public int Connections { get; set; } = 8;
     public bool LimitSpeed { get; set; }
     public double LimitMegabytesPerSecond { get; set; } = 5;
+    /// Every download asks where to save it first (the panel "Download using Dungaw" opens).
+    public bool AskWhere { get; set; } = true;
+    /// Where each kind of file is saved (Transfers.FileKind's name → folder), as
+    /// "Always save … here" chose; a kind not in it goes to Downloads.
+    public Dictionary<string, string> Folders { get; set; } = [];
+    /// The last few folders saved to, newest first.
+    public List<string> RecentFolders { get; set; } = [];
+    public const int RecentKept = 5;
+
+    /// A folder was saved to: it comes first in the list.
+    public void Used(string folder)
+    {
+        RecentFolders.RemoveAll(f => string.Equals(f, folder, StringComparison.OrdinalIgnoreCase));
+        RecentFolders.Insert(0, folder);
+        if (RecentFolders.Count > RecentKept) RecentFolders.RemoveRange(RecentKept, RecentFolders.Count - RecentKept);
+    }
 
     [System.Text.Json.Serialization.JsonIgnore]
     public int ConnectionsNow => Math.Clamp(Connections, FewestConnections, MostConnections);

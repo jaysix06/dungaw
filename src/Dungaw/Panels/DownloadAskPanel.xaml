@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Download using Dungaw: a card over the window with the file, its size, and
+     where it will be saved, before it starts. -->
+<UserControl
+    x:Class="Dungaw.DownloadAskPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    IsTabStop="False">
+
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <Style x:Key="AskEyebrow" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="11" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="CharacterSpacing" Value="140" />
+                <Setter Property="Foreground" Value="{ThemeResource MutedTextBrush}" />
+            </Style>
+            <Style x:Key="AskLabel" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Foreground" Value="{ThemeResource MutedTextBrush}" />
+            </Style>
+            <Style x:Key="AskGoButton" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
+                <Setter Property="CornerRadius" Value="20" />
+                <Setter Property="Height" Value="40" />
+                <Setter Property="Padding" Value="22,0,24,0" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="FontSize" Value="14" />
+            </Style>
+            <Style x:Key="AskQuietButton" TargetType="Button" BasedOn="{StaticResource QuietTextButton}">
+                <Setter Property="CornerRadius" Value="20" />
+                <Setter Property="Height" Value="40" />
+                <Setter Property="Padding" Value="18,0" />
+                <Setter Property="FontSize" Value="13" />
+                <Setter Property="Foreground" Value="{ThemeResource MutedTextBrush}" />
+            </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <Grid x:Name="Shade" KeyDown="OnKeyDown">
+        <Border x:Name="ShadeFill" Background="{ThemeResource ScrimBrush}" Tapped="OnShadeTapped" />
+        <Grid x:Name="ShadowCatcher" IsHitTestVisible="False" />
+
+        <Grid x:Name="CardHost" Width="500" Margin="32,48,32,36" VerticalAlignment="Center">
+            <Grid x:Name="Card" CornerRadius="20" Background="{ThemeResource PanelBrush}"
+                  BorderBrush="{ThemeResource PanelBorderBrush}" BorderThickness="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <StackPanel Padding="32,30,32,22" Spacing="0">
+                    <!-- The file: its icon in a soft glow, its name (which can be changed), and what it is. -->
+                    <Grid x:Name="Header" ColumnSpacing="18">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="60" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid x:Name="IconHost" Width="60" Height="60" VerticalAlignment="Top">
+                            <Ellipse x:Name="IconGlow" Fill="{ThemeResource SettingGlowBrush}" Margin="-30" IsHitTestVisible="False" />
+                            <Border x:Name="IconTile" CornerRadius="18" Background="{ThemeResource SettingIconBrush}"
+                                    BorderBrush="{ThemeResource SettingCardLineBrush}" BorderThickness="1">
+                                <Grid>
+                                    <FontIcon x:Name="KindIcon" Glyph="&#xE8A5;" FontSize="24" Foreground="{ThemeResource IconBrush}" />
+                                    <Image x:Name="FileIcon" Width="32" Height="32" Visibility="Collapsed" />
+                                </Grid>
+                            </Border>
+                        </Grid>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock x:Name="Eyebrow" Text="DOWNLOAD" Style="{StaticResource AskEyebrow}" />
+                            <TextBox x:Name="NameBox" Margin="-10,2,0,0" FontSize="20" FontWeight="SemiBold"
+                                     BorderThickness="0" Background="Transparent" Padding="10,4,10,5"
+                                     IsSpellCheckEnabled="False" TextChanged="OnNameChanged" KeyDown="OnNameKeyDown"
+                                     ToolTipService.ToolTip="The file's name. Click to change it.">
+                                <TextBox.Resources>
+                                    <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
+                                    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+                                    <SolidColorBrush x:Key="TextControlBorderBrush" Color="Transparent" />
+                                    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent" />
+                                </TextBox.Resources>
+                            </TextBox>
+                            <StackPanel x:Name="DetailsLine" Orientation="Horizontal" Spacing="7" Margin="0,2,0,0">
+                                <TextBlock x:Name="SiteText" Style="{StaticResource CaptionText}" TextWrapping="NoWrap" />
+                                <TextBlock Text="·" Style="{StaticResource CaptionText}" />
+                                <TextBlock x:Name="SizeText" Style="{StaticResource CaptionText}" TextWrapping="NoWrap" />
+                                <TextBlock x:Name="KindDot" Text="·" Style="{StaticResource CaptionText}" />
+                                <TextBlock x:Name="KindText" Style="{StaticResource CaptionText}" TextWrapping="NoWrap" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Where it goes. -->
+                    <TextBlock x:Name="SaveLabel" Text="Save to" Style="{StaticResource AskLabel}" Margin="0,26,0,8" />
+                    <Grid x:Name="FolderRow" ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ComboBox x:Name="FolderBox" HorizontalAlignment="Stretch" Height="38" CornerRadius="10"
+                                  SelectionChanged="OnFolderChanged" />
+                        <Button x:Name="BrowseButton" Grid.Column="1" Width="38" Height="38" CornerRadius="10" Padding="0"
+                                Click="OnBrowseClick" ToolTipService.ToolTip="Choose another folder">
+                            <FontIcon Glyph="&#xE8DA;" FontSize="14" />
+                        </Button>
+                    </Grid>
+                    <Grid x:Name="PathLine" Margin="2,10,0,0" ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Glyph="&#xE8B7;" FontSize="12" Foreground="{ThemeResource MutedTextBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
+                        <TextBlock x:Name="PathText" Grid.Column="1" Style="{StaticResource CaptionText}" TextWrapping="Wrap"
+                                   IsTextSelectionEnabled="True" />
+                    </Grid>
+                    <TextBlock x:Name="TakenText" Style="{StaticResource CaptionText}" Margin="22,4,0,0" Visibility="Collapsed" />
+                    <CheckBox x:Name="RememberBox" Margin="0,14,0,0" FontSize="13" />
+
+                    <!-- How it will be fetched. -->
+                    <Border x:Name="HowLine" Margin="0,16,0,0" Padding="12,9" CornerRadius="10"
+                            Background="{ThemeResource SettingIconBrush}">
+                        <Grid ColumnSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon x:Name="HowIcon" Glyph="&#xE945;" FontSize="13" Foreground="{ThemeResource IconBrush}" VerticalAlignment="Center" />
+                            <TextBlock x:Name="HowText" Grid.Column="1" Style="{StaticResource CaptionText}" VerticalAlignment="Center" />
+                        </Grid>
+                    </Border>
+                </StackPanel>
+
+                <Border Grid.Row="1" Height="1" VerticalAlignment="Top" Background="{ThemeResource SettingCardLineBrush}" />
+                <Grid x:Name="Footer" Grid.Row="1" Padding="24,16,24,20">
+                    <Button x:Name="CancelButton" Content="Cancel" Style="{StaticResource AskQuietButton}"
+                            HorizontalAlignment="Left" Click="OnCancelClick" />
+                    <Button x:Name="GoButton" Style="{StaticResource AskGoButton}" HorizontalAlignment="Right" Click="OnGoClick">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <FontIcon x:Name="GoIcon" Glyph="&#xE896;" FontSize="14" />
+                            <TextBlock Text="Download" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+            </Grid>
+        </Grid>
+    </Grid>
+</UserControl>

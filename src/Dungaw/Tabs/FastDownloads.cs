@@ -31,7 +31,103 @@ public sealed partial class Downloads
         if (_prefs is not null) _limiter.SetLimit(_prefs().LimitBytesPerSecond);
     }
 
-    static bool IsOwn(DownloadItem item) => item.Job is not null || item.Resume is not null;
+    static bool IsOwn(DownloadItem item) => item.Job is not null || item.Resume is not null || item.Whole is not null;
+
+    TransferRequest RequestFor(Uri url, bool isPrivate, string? profile, string? referrer, string? userAgent) => new()
+    {
+        Url = url,
+        Referrer = referrer is { Length: > 0 } && referrer.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? referrer : null,
+        UserAgent = userAgent,
+        Cookies = CookiesIn(profile),
+        Connections = _prefs?.Invoke().ConnectionsNow ?? 8,
+        Limiter = _limiter,
+        IsPrivate = isPrivate,
+    };
+
+    /// "Download using Dungaw": what the server says about the file, with the page's cookies.
+    public Task<RemoteFile> InspectAsync(DownloadAsk ask, CancellationToken cancel = default)
+    {
+        if (!Uri.TryCreate(ask.Url, UriKind.Absolute, out var url)) throw new TransferProblem("that isn't an address Dungaw can fetch");
+        return RemoteFile.InspectAsync(RequestFor(url, ask.Tab.IsPrivate, ask.Tab.ProfileName, ask.Referrer, ask.UserAgent), cancel);
+    }
+
+    /// "Download using Dungaw", once a place is chosen: fetched here, over several
+    /// connections if the server gives ranges, else over one. Its row shows at once.
+    public async Task<DownloadItem?> StartAsync(DownloadAsk ask, string path)
+    {
+        if (!Uri.TryCreate(ask.Url, UriKind.Absolute, out var url)) return null;
+        var item = new DownloadItem
+        {
+            Url = ask.Url,
+            Path = path,
+            Started = DateTime.UtcNow,
+            IsPrivate = ask.Tab.IsPrivate,
+            Profile = ask.Tab.ProfileName,
+            Total = ask.Size,
+            Starting = true,
+        };
+        Items.Insert(0, item);
+        ActivityChanged?.Invoke();
+        var request = RequestFor(url, ask.Tab.IsPrivate, ask.Tab.ProfileName, ask.Referrer, ask.UserAgent);
+        ProbeResult result;
+        try { result = await SegmentedDownload.ProbeAsync(request, 0, null); }
+        catch (Exception ex) { result = new ProbeResult(null, ex.Message); }
+        if (result.Probe is { } probe)
+        {
+            var job = new SegmentedDownload(probe, path);
+            item.Total = probe.Size;
+            Attach(item, job);
+            item.Pieces = job.Pieces();
+            item.Starting = false;
+            _ = job.Start();
+            App.Debug($"download using Dungaw: {probe.Size:N0} bytes in ranges, from {probe.FinalUrl.Host}");
+        }
+        else
+        {
+            App.Debug($"download using Dungaw, one connection: {result.Refusal}");
+            var whole = new WholeDownload(request, path);
+            AttachWhole(item, whole);
+            item.Starting = false;
+            _ = whole.Start();
+        }
+        ActivityChanged?.Invoke();
+        return item;
+    }
+
+    void AttachWhole(DownloadItem item, WholeDownload whole)
+    {
+        item.Whole = whole;
+        whole.Progress += p => OnUi(() =>
+        {
+            if (p.Size > 0) item.Total = p.Size;
+            item.Received = p.Received;
+        });
+        whole.StateChanged += _ => OnUi(() => OnWholeChanged(item, whole));
+    }
+
+    void OnWholeChanged(DownloadItem item, WholeDownload whole)
+    {
+        var state = whole.State;
+        item.Problem = state == TransferState.Failed ? whole.Problem : null;
+        if (state == TransferState.Completed && whole.CompletedPath is { } path)
+        {
+            item.Path = path;
+            item.Notify(nameof(DownloadItem.FileName));
+            if (whole.Size > 0) item.Total = whole.Size;
+            item.Received = item.Total;
+        }
+        item.State = state switch
+        {
+            TransferState.Running => DownloadState.InProgress,
+            TransferState.Completed => DownloadState.Completed,
+            TransferState.Canceled => DownloadState.Canceled,
+            _ => DownloadState.Interrupted,
+        };
+        if (state == TransferState.Completed) item.LoadIconAsync();
+        if (state != TransferState.Running) Save();
+        if (state == TransferState.Completed) Finished?.Invoke(item);
+        ActivityChanged?.Invoke();
+    }
 
     /// Whether to ask the server before letting the page engine have it.
     public bool MayTakeOver(CoreWebView2DownloadOperation op) =>
@@ -203,6 +299,7 @@ public sealed partial class Downloads
 
     void ToggleOwn(DownloadItem item)
     {
+        if (item.Whole is not null) return; // one connection: no pause
         if (item.State == DownloadState.InProgress)
         {
             item.State = DownloadState.Paused;
@@ -217,6 +314,7 @@ public sealed partial class Downloads
 
     void CancelOwn(DownloadItem item)
     {
+        if (item.Whole is { } whole) { _ = whole.CancelAsync(); return; }
         if (item.Job is { } job) { _ = job.CancelAsync(); return; }
         // Paused since last time, with no job yet: only its part file to remove.
         if (item.Resume is { } resume)
@@ -229,6 +327,16 @@ public sealed partial class Downloads
 
     bool TryResumeOwn(DownloadItem item)
     {
+        // One connection: it starts again from the beginning.
+        if (item.Whole is { State: TransferState.Failed } whole)
+        {
+            item.Problem = null;
+            item.Received = 0;
+            item.State = DownloadState.InProgress;
+            _ = whole.Start();
+            return true;
+        }
+        if (item.Whole is not null) return false;
         if (item.State == DownloadState.Canceled || JobFor(item) is not { CanResume: true } job) return false;
         item.Problem = null;
         item.State = DownloadState.InProgress;
@@ -246,6 +354,9 @@ public sealed partial class Downloads
             stopping.Add(item.IsPrivate ? item.Job!.CancelAsync() : item.Job!.PauseAsync());
         foreach (var item in Items.Where(i => i.IsPrivate && i.Job is { State: TransferState.Paused or TransferState.Failed or TransferState.Ready }))
             stopping.Add(item.Job!.CancelAsync());
+        // One connection can't carry on later: it stops, and its part file goes.
+        foreach (var item in Items.Where(i => i.Whole is { State: TransferState.Running }))
+            stopping.Add(item.Whole!.CancelAsync());
         // A connection waiting on this thread for cookies can't finish while it
         // waits here, so not for long.
         try { Task.WhenAll(stopping).Wait(TimeSpan.FromSeconds(3)); }

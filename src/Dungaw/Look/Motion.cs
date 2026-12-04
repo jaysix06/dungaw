@@ -193,9 +193,15 @@ public static class Motion
     /// Where an element rests: fully shown, in place, at its size.
     public static void Rest(UIElement e)
     {
-        e.StartAnimation(Scalar("Opacity", 1, 1, 1, 0, Out()));
-        e.StartAnimation(Vector("Translation", Vector3.Zero, Vector3.Zero, 1, 0, Out()));
-        e.StartAnimation(Vector("Scale", Vector3.One, Vector3.One, 1, 0, Out()));
+        // An element whose composition visual was handed out (the page card's parts,
+        // cut to its corners) refuses these; it was never moved by them either.
+        try
+        {
+            e.StartAnimation(Scalar("Opacity", 1, 1, 1, 0, Out()));
+            e.StartAnimation(Vector("Translation", Vector3.Zero, Vector3.Zero, 1, 0, Out()));
+            e.StartAnimation(Vector("Scale", Vector3.One, Vector3.One, 1, 0, Out()));
+        }
+        catch (UnauthorizedAccessException) { }
     }
 
     /// Hidden, ready for an entrance.
@@ -357,6 +363,45 @@ public static class Motion
         a.Duration = TimeSpan.FromMilliseconds(ms);
         a.IterationBehavior = AnimationIterationBehavior.Forever;
         e.StartAnimation(a);
+    }
+
+    /// A soft breath of opacity, for ever: words standing in until the real ones
+    /// come ("Checking size…"). FadeIn or Rest ends it.
+    public static void Shimmer(UIElement e, float low = 0.4f, int ms = 1100)
+    {
+        if (!On) return;
+        var a = C.CreateScalarKeyFrameAnimation();
+        a.Target = "Opacity";
+        a.InsertKeyFrame(0, 1);
+        a.InsertKeyFrame(0.5f, low, InOut());
+        a.InsertKeyFrame(1, 1, InOut());
+        a.Duration = TimeSpan.FromMilliseconds(ms);
+        a.IterationBehavior = AnimationIterationBehavior.Forever;
+        e.StartAnimation(a);
+    }
+
+    /// Shrinks while gliding off by (dx, dy), fading at the end: a card going into
+    /// the place its result now lives (a download into the sidebar's card).
+    public static Task FlyTo(UIElement e, float dx, float dy, float scale = 0.12f, int ms = 560)
+    {
+        if (!On) return Leave(e);
+        CenterScale(e);
+        var ease = C.CreateCubicBezierEasingFunction(new(0.55f, 0f), new(0.2f, 1f));
+        var move = C.CreateVector3KeyFrameAnimation();
+        move.Target = "Translation";
+        move.InsertExpressionKeyFrame(0, "this.StartingValue");
+        move.InsertKeyFrame(1, new(dx, dy, 0), ease);
+        move.Duration = T(ms);
+        e.StartAnimation(move);
+        e.StartAnimation(Vector("Scale", Vector3.One, new(scale, scale, 1), ms, 0, ease));
+        var fade = C.CreateScalarKeyFrameAnimation();
+        fade.Target = "Opacity";
+        fade.InsertKeyFrame(0, 1);
+        fade.InsertKeyFrame(0.55f, 1);
+        fade.InsertKeyFrame(1, 0, In());
+        fade.Duration = T(ms);
+        e.StartAnimation(fade);
+        return Done(0, ms);
     }
 
     /// A text caret's blink, for ever.

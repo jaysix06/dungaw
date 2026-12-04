@@ -62,6 +62,10 @@ public sealed class GlassShadow
             _corner = corner;
             card.Loaded += (_, _) => Place();
             card.SizeChanged += (_, _) => Fit();
+            // Moved without changing size (a new margin, re-centred above the page):
+            // no SizeChanged comes, so it's fitted again once the move is laid out.
+            card.RegisterPropertyChangedCallback(FrameworkElement.MarginProperty, (_, _) => FitAfterLayout());
+            card.RegisterPropertyChangedCallback(FrameworkElement.HorizontalAlignmentProperty, (_, _) => FitAfterLayout());
             card.ActualThemeChanged += (_, _) => Paint();
             if (card.IsLoaded) Place();
         }
@@ -125,6 +129,22 @@ public sealed class GlassShadow
             _visual.Shadow = _shadow;
             ElementCompositionPreview.SetElementChildVisual(_host!, _visual);
             Paint();
+        }
+
+        bool _fitPending;
+
+        /// Fits it once the next layout pass has put the element where it now goes.
+        public void FitAfterLayout()
+        {
+            if (_fitPending) return;
+            _fitPending = true;
+            void Once(object? sender, object e)
+            {
+                _card.LayoutUpdated -= Once;
+                _fitPending = false;
+                Fit();
+            }
+            _card.LayoutUpdated += Once;
         }
 
         /// Fits it to the element again (its corners changed, say).

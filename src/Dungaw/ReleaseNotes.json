@@ -4,6 +4,16 @@
 // any of the three lists may be left out.
 [
   {
+    "version": "1.1.6",
+    "date": "2026-12-04",
+    "added": [
+      "Control volume in a tab's menu: that tab's volume from 0 to 200%, and Default, Voice Boost or Bass Boost.",
+      "Download using Dungaw: right-click a picture, a video or a link to save it with Dungaw's own downloads.",
+      "Before a download starts, a card shows its name, size and folder, with recent folders and a place to keep for each kind of file. Settings › Downloads can turn it off.",
+      "The page's zoom shows in the address field while it isn't 100%, and for a moment each time it changes."
+    ]
+  },
+  {
     "version": "1.1.5",
     "date": "2026-12-04",
     "added": [

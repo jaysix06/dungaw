@@ -27,6 +27,9 @@ public sealed class DownloadItem : Observable
     internal CoreWebView2DownloadOperation? Operation { get; set; }
     /// Set when Dungaw fetches it itself (FastDownloads.cs); Operation is then null.
     internal Dungaw.Transfers.SegmentedDownload? Job { get; set; }
+    /// Set when Dungaw fetches it itself over one connection (a server without
+    /// ranges): it can't pause, and doesn't carry on after a restart.
+    internal Dungaw.Transfers.WholeDownload? Whole { get; set; }
     /// Where Dungaw's own fetch got to, saved to carry on after a restart.
     internal Dungaw.Transfers.ResumeState? Resume { get; set; }
     /// The profile it was fetched in, for its cookies.
@@ -77,7 +80,7 @@ public sealed class DownloadItem : Observable
     public string PauseGlyph => IsPaused ? "" : ""; // play : pause
     public string PauseTip => IsPaused ? "Resume" : "Pause";
     public bool CanCancel => IsActive && !Starting;
-    public bool CanPause => IsActive && !Starting;
+    public bool CanPause => IsActive && !Starting && Whole is null;
     public bool CanOpen => State == DownloadState.Completed && File.Exists(Path);
     public bool CanRetry => State is DownloadState.Interrupted or DownloadState.Canceled;
     public bool HasTotal => Total > 0;
@@ -224,7 +227,7 @@ public sealed class DownloadItem : Observable
         catch (Exception) { /* no icon: the glyph stays */ }
     }
 
-    static string Size(long bytes) => bytes switch
+    internal static string Size(long bytes) => bytes switch
     {
         < 1024 => $"{bytes} B",
         < 1024 * 1024 => $"{bytes / 1024.0:0} KB",

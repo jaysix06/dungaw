@@ -111,6 +111,10 @@ public sealed class Tab : Observable
     /// Requests the blocker stopped on the page now showing.
     public int BlockedCount { get => _blocked; set => Set(ref _blocked, value); }
 
+    int _zoom = 100;
+    /// The page's zoom in percent (Ctrl+Plus and Ctrl+Minus), as its page reports it.
+    public int Zoom { get => _zoom; set => Set(ref _zoom, value); }
+
     // ------------------------------------------------------------ sound
 
     bool _playing, _muted, _siteMuted;
@@ -136,9 +140,17 @@ public sealed class Tab : Observable
     /// The speaker on the tab: while it plays, or while it's muted on its own.
     public bool ShowSpeaker => _playing || _muted;
     public string SpeakerGlyph => IsSilenced ? "" : ""; // mute : volume
-    public string SpeakerTip => _siteMuted && !_muted ? "Unmute " + Store.Sites.Key(Domains.HostOf(Url))
-        : IsSilenced ? "Unmute tab" : "Mute tab";
+    public string SpeakerTip => (_siteMuted && !_muted ? "Unmute " + Store.Sites.Key(Domains.HostOf(Url))
+        : IsSilenced ? "Unmute tab" : "Mute tab") + (_sound.IsPlain ? "" : " · " + _sound.Tip);
     void NotifySound() => Notify(nameof(IsSilenced), nameof(ShowSpeaker), nameof(SpeakerGlyph), nameof(SpeakerTip));
+
+    TabSound _sound = TabSound.Plain;
+    /// Its volume and tone (Control volume), for as long as the tab is open.
+    public TabSound Sound
+    {
+        get => _sound;
+        set { if (Set(ref _sound, value)) NotifySound(); }
+    }
 
     Tab? _partner;
     /// The other half of a split view, or null.
@@ -197,6 +209,7 @@ public sealed class Tab : Observable
     internal string? PageScriptId { get; set; }
     internal string? SharedScriptId { get; set; }
     internal string? BridgeScriptId { get; set; }
+    internal string? SoundScriptId { get; set; }
     /// Whether a page has ever started showing in it (false while only a download came).
     internal bool HasContent { get; set; }
 

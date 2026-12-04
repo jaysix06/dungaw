@@ -245,6 +245,13 @@
                                            Foreground="{ThemeResource PrivateBrush}" />
                             </StackPanel>
                         </Border>
+                        <!-- The page's zoom, while it isn't 100%. -->
+                        <!-- Coloured for the bar it sits on (UpdateZoomChip), not the window's theme. -->
+                        <Border x:Name="ZoomChip" Visibility="Collapsed" VerticalAlignment="Center" Margin="0,0,3,0"
+                                Padding="6,1,6,2" CornerRadius="6"
+                                ToolTipService.ToolTip="Page zoom. Ctrl+0 sets it back to 100%.">
+                            <TextBlock x:Name="ZoomChipText" FontSize="11" FontWeight="SemiBold" FontFamily="{StaticResource UiFont}" />
+                        </Border>
                         <!-- Filled when the page is bookmarked; click (or Ctrl+D) to toggle. -->
                         <Button x:Name="StarButton" Style="{StaticResource QuietButton}"
                                 Width="26" Content="&#xE734;" FontSize="12" Click="OnStarClick"
@@ -552,6 +559,16 @@
                     <Button Content="Block" Click="OnPermissionBlock" />
                 </StackPanel>
             </Border>
+            <!-- The zoom, for a moment, each time it changes (Ctrl+Plus, Ctrl+Minus, Ctrl+wheel). -->
+            <Border x:Name="ZoomBubble" Style="{StaticResource PanelBorder}" Padding="11,5,12,6" CornerRadius="14"
+                    HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,12,0,0"
+                    Visibility="Collapsed" IsHitTestVisible="False">
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                    <FontIcon x:Name="ZoomBubbleIcon" Glyph="&#xE8A3;" FontSize="11" Foreground="{ThemeResource IconBrush}" VerticalAlignment="Center" />
+                    <TextBlock x:Name="ZoomBubbleText" FontSize="13" FontWeight="SemiBold" FontFamily="{StaticResource UiFont}"
+                               VerticalAlignment="Center" />
+                </StackPanel>
+            </Border>
             <!-- A short note at the foot of the page ("Hidden on example.com", "No video here"). -->
             <Border x:Name="Notice" Style="{StaticResource PanelBorder}" Padding="14,9"
                     HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,18"
@@ -720,6 +737,9 @@
         <local:HiddenPanel x:Name="HiddenView" Grid.ColumnSpan="2" Grid.RowSpan="2" Visibility="Collapsed" />
         <local:BookmarksPanel x:Name="BookmarksView" Grid.ColumnSpan="2" Grid.RowSpan="2" Visibility="Collapsed" />
         <local:DownloadsPanel x:Name="DownloadsView" Grid.ColumnSpan="2" Grid.RowSpan="2" Visibility="Collapsed" />
+        <!-- Download using Dungaw: the file and where it goes, before it starts. -->
+        <local:DownloadAskPanel x:Name="DownloadAskView" Grid.ColumnSpan="2" Grid.RowSpan="2" Visibility="Collapsed"
+                                Canvas.ZIndex="25" />
         <!-- The welcome, over everything, on the first launch (and from Settings › About). -->
         <local:WelcomePanel x:Name="WelcomeView" Grid.ColumnSpan="2" Grid.RowSpan="2" Visibility="Collapsed"
                             Canvas.ZIndex="30" />

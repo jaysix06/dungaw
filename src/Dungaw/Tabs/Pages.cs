@@ -107,6 +107,46 @@ public sealed class Pages
         foreach (var tab in _views.Keys.ToList()) ApplyMute(tab);
     }
 
+    /// Each page view's frames (iframes of its page), for changing their sound too.
+    readonly System.Runtime.CompilerServices.ConditionalWeakTable<Tab, List<CoreWebView2Frame>> _frames = new();
+
+    /// Sets a tab's volume and tone: its page now, and the pages it goes to after.
+    public async Task SetSoundAsync(Tab tab, TabSound sound)
+    {
+        bool wasPlain = tab.Sound.IsPlain;
+        tab.Sound = sound;
+        if (CoreOf(tab) is not { } core) return; // applied when its view is made
+        await KeepSoundScriptAsync(tab, core);
+        // Never touched and still plain: the page is left as it was.
+        if (wasPlain && sound.IsPlain) return;
+        var script = SoundScript(sound);
+        // As if from a click: a page that hasn't been clicked yet may start Web Audio then.
+        await EvaluateAsync(core, script, userGesture: true);
+        if (_frames.TryGetValue(tab, out var frames))
+            foreach (var frame in frames.ToList())
+            {
+                try { await frame.ExecuteScriptAsync(script); }
+                catch (Exception) { frames.Remove(frame); } // gone meanwhile
+            }
+    }
+
+    /// The script that shapes a tab's sound, run as each of its documents is made
+    /// (while it isn't plain).
+    async Task KeepSoundScriptAsync(Tab tab, CoreWebView2 core)
+    {
+        if (!tab.Sound.IsPlain)
+            tab.SoundScriptId = await SwapScriptAsync(core, tab.SoundScriptId, SoundScript(tab.Sound));
+        else if (tab.SoundScriptId is { } id)
+        {
+            core.RemoveScriptToExecuteOnDocumentCreated(id);
+            tab.SoundScriptId = null;
+        }
+    }
+
+    string SoundScript(TabSound sound) => PageScripts.Get("sound.js")
+        .Replace("__TOKEN__", _actionNonce)
+        .Replace("__SOUND__", sound.ToJson());
+
     // ------------------------------------------------------------ sleep
 
     /// Lets a tab's page go to save memory; it reloads from its address when shown.
@@ -239,7 +279,7 @@ public sealed class Pages
     {
         tab.HasView = false;
         tab.HasContent = false;
-        tab.PageScriptId = tab.SharedScriptId = tab.BridgeScriptId = null;
+        tab.PageScriptId = tab.SharedScriptId = tab.BridgeScriptId = tab.SoundScriptId = null;
     }
 
     /// Lets a tab's page go and leaves it a blank tab.
@@ -976,6 +1016,7 @@ public sealed class Pages
         }
         if (!_views.Remove(tab, out var view)) return;
         tab.IsPlayingAudio = false;
+        _frames.Remove(tab);
         _madeHidden.Remove(view);
         // A private tab's profile ends with it.
         if (tab.IsPrivate && view.CoreWebView2?.Profile is { } profile) _profiles.Remove(profile);
@@ -1011,6 +1052,9 @@ public sealed class Pages
             tab.HasView = true;
             tab.IsAsleep = false;
             ApplyMute(tab);
+            // A new view (a tab waking, or the first time) keeps the tab's volume and tone.
+            tab.SoundScriptId = null;
+            await KeepSoundScriptAsync(tab, view.CoreWebView2);
             if (navigate && tab.Url.Length > 0) view.CoreWebView2.Navigate(tab.Url);
             return view;
         }
@@ -1157,6 +1201,13 @@ public sealed class Pages
 
         tab.BridgeScriptId = await core.AddScriptToExecuteOnDocumentCreatedAsync(BridgeScript());
         tab.SharedScriptId = await core.AddScriptToExecuteOnDocumentCreatedAsync(_shield.SharedScript());
+        // Its iframes, so a change of volume reaches a player embedded in the page.
+        core.FrameCreated += (_, e) =>
+        {
+            var frames = _frames.GetOrCreateValue(tab);
+            frames.Add(e.Frame);
+            e.Frame.Destroyed += (_, _) => frames.Remove(e.Frame);
+        };
 
         core.NavigationStarting += async (_, e) =>
         {
@@ -1241,7 +1292,11 @@ public sealed class Pages
             var popup = OpenPopupTab(tab, popupWindow || !e.IsUserInitiated);
             _ = AttachPopupAsync(tab, popup, e, deferral);
         };
-        core.ContextMenuRequested += (_, e) => ShapeLinkMenu(tab, e, environment);
+        core.ContextMenuRequested += (_, e) =>
+        {
+            ShapeLinkMenu(tab, e, environment);
+            OfferDownload(tab, core, e, environment);
+        };
         core.ContainsFullScreenElementChanged += (_, _) => FullScreenChanged?.Invoke(core.ContainsFullScreenElement);
         core.IsDocumentPlayingAudioChanged += (_, _) =>
         {
@@ -1252,29 +1307,53 @@ public sealed class Pages
         core.DownloadStarting += async (_, e) =>
         {
             var op = e.DownloadOperation;
-            // Fetched by Dungaw itself over several connections when the server
-            // allows it (FastDownloads.cs); otherwise by the engine, as before.
-            if (Downloads.MayTakeOver(op))
+            // Settings › Downloads › Ask where to save: the panel first. Then fetched by
+            // Dungaw itself over several connections when the server allows it
+            // (FastDownloads.cs); otherwise by the engine, as before.
+            bool ask = AskWhere is not null && _state.Settings.Downloads.AskWhere;
+            if (!ask && !Downloads.MayTakeOver(op))
             {
-                var deferral = e.GetDeferral();
-                bool taken = false;
-                DownloadItem? shown = null;
-                try
-                {
-                    (taken, shown) = await Downloads.TryTakeOverAsync(e, tab.IsPrivate, tab.ProfileName,
-                        core.Source, core.Settings.UserAgent);
-                }
-                catch (Exception ex) { App.Debug("download takeover: " + ex.Message); }
-                finally
-                {
-                    if (!taken) LeaveToEngine(e, op, shown);
-                    deferral.Complete();
-                }
-                // It doesn't need the page, so a tab opened only for it simply goes.
-                if (taken && !tab.HasContent) DownloadOnlyTab?.Invoke(tab);
+                LeaveToEngine(e, op, null);
                 return;
             }
-            LeaveToEngine(e, op, null);
+            var deferral = e.GetDeferral();
+            bool taken = false, cancelled = false;
+            DownloadItem? shown = null;
+            try
+            {
+                if (ask)
+                {
+                    string? path;
+                    try
+                    {
+                        path = await AskWhere!(new DownloadAsk(tab, op.Uri, core.Source, core.Settings.UserAgent)
+                        {
+                            EnginePath = e.ResultFilePath,
+                            Size = Math.Max(0, op.TotalBytesToReceive),
+                            MediaType = op.MimeType,
+                        });
+                    }
+                    catch (Exception ex) { App.Debug("download ask: " + ex.Message); path = e.ResultFilePath; }
+                    if (path is null) { e.Cancel = true; cancelled = true; return; }
+                    e.ResultFilePath = path;
+                }
+                if (Downloads.MayTakeOver(op))
+                {
+                    try
+                    {
+                        (taken, shown) = await Downloads.TryTakeOverAsync(e, tab.IsPrivate, tab.ProfileName,
+                            core.Source, core.Settings.UserAgent);
+                    }
+                    catch (Exception ex) { App.Debug("download takeover: " + ex.Message); }
+                }
+                if (!taken) LeaveToEngine(e, op, shown);
+            }
+            finally
+            {
+                deferral.Complete();
+                // It doesn't need the page, so a tab opened only for it simply goes.
+                if ((taken || cancelled) && !tab.HasContent) DownloadOnlyTab?.Invoke(tab);
+            }
         };
         void LeaveToEngine(CoreWebView2DownloadStartingEventArgs e, CoreWebView2DownloadOperation op, DownloadItem? shown)
         {
@@ -1338,6 +1417,65 @@ public sealed class Pages
     /// "Open link in new tab" (or private tab) from a page's right-click menu: the
     /// window opens it behind the page.
     public event Action<Tab, string, bool>? OpenLinkRequested;
+    /// "Download using Dungaw" on a picture, a video or a link.
+    public event Action<DownloadAsk>? DownloadRequested;
+    /// Settings › Downloads › Ask where to save: the path chosen, or null to cancel.
+    public Func<DownloadAsk, Task<string?>>? AskWhere { get; set; }
+
+    static byte[]? _menuIcon;
+
+    /// "Download using Dungaw", after the engine's own "Save … as": for a picture or a
+    /// video its source (when it's a file at an address, not a stream), else the link.
+    void OfferDownload(Tab tab, CoreWebView2 core, CoreWebView2ContextMenuRequestedEventArgs e, CoreWebView2Environment environment)
+    {
+        if (DownloadRequested is null) return;
+        var target = e.ContextMenuTarget;
+        string? url = null;
+        string[] after;
+        bool media = target.Kind is CoreWebView2ContextMenuTargetKind.Image or CoreWebView2ContextMenuTargetKind.Video
+            or CoreWebView2ContextMenuTargetKind.Audio;
+        if (media && target.HasSourceUri && Domains.IsWeb(target.SourceUri))
+        {
+            url = target.SourceUri;
+            after = target.Kind == CoreWebView2ContextMenuTargetKind.Image
+                ? ["saveImageAs", "copyImageLocation", "copyImage"]
+                : ["saveMediaAs", "saveVideoAs", "saveAudioAs", "copyMediaLocation", "copyVideoLocation", "copyAudioLocation"];
+        }
+        else if (target.HasLinkUri && Domains.IsWeb(target.LinkUri))
+        {
+            url = target.LinkUri;
+            after = ["saveLinkAs", "copyLinkLocation"];
+        }
+        else return;
+        try
+        {
+            var items = e.MenuItems;
+            int at = -1;
+            foreach (var name in after)
+            {
+                for (int i = 0; i < items.Count && at < 0; i++)
+                    if (items[i].Name == name) at = i + 1;
+                if (at >= 0) break;
+            }
+            if (at < 0) at = items.Count;
+            var item = environment.CreateContextMenuItem("Download using Dungaw", MenuIcon(), CoreWebView2ContextMenuItemKind.Command);
+            var ask = new DownloadAsk(tab, url, core.Source, core.Settings.UserAgent);
+            item.CustomItemSelected += (_, _) => _host.DispatcherQueue.TryEnqueue(() => DownloadRequested?.Invoke(ask));
+            items.Insert(at, item);
+        }
+        catch (Exception ex) { App.Debug("download menu: " + ex.Message); }
+    }
+
+    /// Dungaw's own mark beside its item.
+    static Windows.Storage.Streams.IRandomAccessStream? MenuIcon()
+    {
+        try
+        {
+            _menuIcon ??= File.ReadAllBytes(System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "Dungaw.png"));
+            return new MemoryStream(_menuIcon).AsRandomAccessStream();
+        }
+        catch (IOException) { return null; }
+    }
 
     /// Dungaw has one window, so a link's "Open link in new window" becomes "Open link
     /// in new tab" (which stays behind the page), with "Open link in private tab" after it.
@@ -1446,6 +1584,13 @@ public sealed class Pages
                 e.stopImmediatePropagation();
                 post({ dungaw: n, peek: a.href });
               }, true);
+              // Zoom changes devicePixelRatio: the window shows it (WinUI's view has no zoom API).
+              const zoom = first => {
+                const r = devicePixelRatio;
+                post({ dungaw: n, zoom: r, first });
+                matchMedia('(resolution: ' + r + 'dppx)').addEventListener('change', () => zoom(false), { once: true });
+              };
+              zoom(true);
               const check = () => { if (document.__dungawSite !== location.hostname) post({ dungaw: n, css: location.href }); };
               if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', check, { once: true });
               else check();
@@ -1467,6 +1612,8 @@ public sealed class Pages
 
     /// Something was picked to hide (Ctrl+Shift+H).
     public event Action<Tab, string>? HidePicked;
+    /// A page's zoom changed (first: as it loaded, not by a key or the wheel).
+    public event Action<Tab, int, bool>? ZoomChanged;
     /// Reading mode's text size, font or width changed.
     public event Action<ReaderPrefs>? ReaderPrefsChanged;
 
@@ -1488,6 +1635,14 @@ public sealed class Pages
                 else if (root.TryGetProperty("peek", out var peek) && peek.GetString() is { } link
                          && Domains.IsWeb(link))
                     PeekRequested?.Invoke(tab, link);
+                else if (root.TryGetProperty("zoom", out var zoom) && zoom.TryGetDouble(out var ratio))
+                {
+                    int percent = ZoomLevels.Percent(ratio, _host.XamlRoot?.RasterizationScale ?? 1);
+                    bool first = root.TryGetProperty("first", out var f) && f.ValueKind == JsonValueKind.True;
+                    if (percent == tab.Zoom && first) return;
+                    tab.Zoom = percent;
+                    ZoomChanged?.Invoke(tab, percent, first);
+                }
                 else if (root.TryGetProperty("css", out var css) && css.GetString() is { } url)
                     // The page's own rules missed it (it loaded before they were in place).
                     _ = core.ExecuteScriptAsync(_shield.PageScript(url, tab.Exemption));
