@@ -51,10 +51,10 @@ if (-not $entry) {
     Write-Warning "No notes for $Version in src\Dungaw\ReleaseNotes.json: nothing will show in What's new after this update."
 } elseif (-not $Notes) {
     $md = @()
-    foreach ($group in @(@('Added', $entry.added), @('Changed', $entry.changed), @('Optimized', $entry.optimized))) {
-        if (-not $group[1]) { continue }
-        $md += "### $($group[0])"
-        $md += @($group[1] | ForEach-Object { "- $_" })
+    foreach ($part in @(@('Added', $entry.added), @('Changed', $entry.changed), @('Optimized', $entry.optimized))) {
+        if (-not $part[1]) { continue }
+        $md += "### $($part[0])"
+        $md += @($part[1] | ForEach-Object { "- $_" })
         $md += ''
     }
     New-Item -ItemType Directory -Force (Join-Path $root 'artifacts') | Out-Null
