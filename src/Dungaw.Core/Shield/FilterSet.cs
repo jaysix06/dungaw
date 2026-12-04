@@ -1,18 +1,24 @@
 namespace Dungaw.Shield;
 
-public sealed record FilterStats(int NetworkRules, int CosmeticRules, int Unsupported, int Badfiltered);
+public sealed record FilterStats(int NetworkRules, int CosmeticRules, int Unsupported, int Badfiltered,
+    int ScriptletRules = 0, int CleaningRules = 0);
 
 /// Everything the blocker knows, built once from the enabled lists.
 public sealed class FilterSet
 {
     public NetworkMatcher Network { get; }
     public CosmeticFilters Cosmetic { get; }
+    public ScriptletFilters Scriptlets { get; }
+    public QueryCleaner Query { get; }
     public FilterStats Stats { get; }
 
-    internal FilterSet(NetworkMatcher network, CosmeticFilters cosmetic, FilterStats stats)
+    internal FilterSet(NetworkMatcher network, CosmeticFilters cosmetic, ScriptletFilters scriptlets,
+        QueryCleaner query, FilterStats stats)
     {
         Network = network;
         Cosmetic = cosmetic;
+        Scriptlets = scriptlets;
+        Query = query;
         Stats = stats;
     }
 
@@ -31,9 +37,10 @@ public sealed class FilterSetBuilder
 {
     readonly List<NetworkRule> _network = [];
     readonly CosmeticFilters.Builder _cosmetic = new();
+    readonly ScriptletFilters.Builder _scriptlets = new();
     readonly HashSet<string> _badfilters = new(StringComparer.Ordinal);
     readonly HashSet<string> _seenNetwork = new(StringComparer.Ordinal);
-    int _cosmeticCount, _unsupported;
+    int _cosmeticCount, _scriptletCount, _unsupported;
 
     public void Add(FilterParser.Line line)
     {
@@ -47,6 +54,10 @@ public sealed class FilterSetBuilder
                 _cosmetic.Add(line.Cosmetic!);
                 _cosmeticCount++;
                 break;
+            case FilterParser.LineKind.Scriptlet:
+                _scriptlets.Add(line.Scriptlet!);
+                if (!line.Scriptlet!.IsException) _scriptletCount++;
+                break;
             case FilterParser.LineKind.Unsupported:
                 _unsupported++;
                 break;
@@ -59,14 +70,21 @@ public sealed class FilterSetBuilder
     public FilterSet Build()
     {
         var network = new NetworkMatcher.Builder();
-        int badfiltered = 0, kept = 0;
+        var query = new QueryCleaner.Builder();
+        int badfiltered = 0, kept = 0, cleaning = 0, unsupported = _unsupported;
         foreach (var rule in _network)
         {
             if (_badfilters.Contains(rule.Text)) { badfiltered++; continue; }
+            if (rule.RemoveParam is not null)
+            {
+                if (!query.Add(rule)) unsupported++;
+                else if (!rule.IsException) cleaning++;
+                continue;
+            }
             network.Add(rule);
             kept++;
         }
-        return new FilterSet(network.Build(), _cosmetic.Build(),
-            new FilterStats(kept, _cosmeticCount, _unsupported, badfiltered));
+        return new FilterSet(network.Build(), _cosmetic.Build(), _scriptlets.Build(), query.Build(),
+            new FilterStats(kept, _cosmeticCount, unsupported, badfiltered, _scriptletCount, cleaning));
     }
 }

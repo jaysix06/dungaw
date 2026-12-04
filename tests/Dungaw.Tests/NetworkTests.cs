@@ -172,7 +172,7 @@ public class NetworkTests
         var set = Lists("""
             ||ads.example^$redirect=noop.js
             ||pop.example^$popup
-            ||x.example^$removeparam=utm_source
+            ||x.example^$xhr,removeparam=utm_source
             example.com##+js(nobab)
             example.com##^script:has-text(ads)
             example.com#?#div:has-text(Sponsored)

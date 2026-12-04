@@ -638,7 +638,8 @@ public sealed partial class SettingsPanel : UserControl
         var stats = _shield.Rules.Stats;
         RulesText.Text = _shield.IsBuilding
             ? "Reading lists…"
-            : $"{stats.NetworkRules:N0} blocking rules and {stats.CosmeticRules:N0} hiding rules in use. " +
+            : $"{stats.NetworkRules:N0} blocking rules, {stats.CosmeticRules:N0} hiding rules, " +
+              $"{stats.ScriptletRules:N0} scriptlets and {stats.CleaningRules:N0} rules that take tracking out of addresses in use. " +
               $"{stats.Unsupported:N0} use features this blocker doesn't have yet and are skipped.";
     }
 

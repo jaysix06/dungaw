@@ -26,6 +26,8 @@ Pages are drawn by **WebView2**, the Microsoft Edge engine that comes with Windo
   - Requests are stopped inside the engine's networking, before they are sent.
   - Ad elements are hidden with a stylesheet added before the page draws, so you never see them appear and disappear.
   - On YouTube, which serves its ads from the same servers as its videos, the ad schedule is taken out of the player's data before the player reads it; an ad that plays anyway is muted and skipped as soon as YouTube allows.
+  - Scriptlets: where the lists ask for one (`example.com##+js(...)`), a small script runs in the page before any of its own, to stop an "ad blocker detected" wall, a pop-under or ads announced in the page's own data. Each frame runs the ones for its own site. The names and arguments are uBlock's, so the lists' rules work as written; the scripts are Dungaw's own (`src/Dungaw.Core/Shield/scriptlets.js`), and they send nothing anywhere.
+  - Tracking parameters the lists name (`fbclid`, `ocid` on MSN and the like) are taken out of a page's address before it's asked for, so the site never sees them and they stay out of your history.
   - The blocker is on by default. The shield in the address bar turns it off for one site.
 - **Hide anything, for good** (Ctrl+Shift+H). Point at a cookie banner, a newsletter pop-up or a rail of "related" links and click: it's gone, and still gone on that site next time, before the page draws. ↑/↓ pick a bigger or smaller element. Ctrl+Shift+U lists what's hidden on the site, with Unhide.
 - **Reading mode** (Ctrl+Alt+R) shows the article alone, with text size, font and width you choose. It uses Mozilla's Readability.
@@ -53,14 +55,16 @@ Pages are drawn by **WebView2**, the Microsoft Edge engine that comes with Windo
 
 ### What the blocker doesn't do yet
 
-It skips rules that need more than blocking or hiding:
+It skips rules that need more than it has:
 
-- scriptlets (`##+js(...)`)
+- uBlock's "trusted" scriptlets, and the rarer scriptlets Dungaw's library hasn't got (it has 26 of the ones the lists use most)
 - procedural hiding (`:has-text()` and similar)
 - HTML filtering
-- `$redirect`, `$removeparam` and `$csp`
+- `$redirect` and `$csp`, and `$removeparam` on anything but a page's own address
 
-Settings shows how many rules were skipped. With the default lists that's about 7,600, out of roughly 140,000.
+Settings shows how many rules were skipped. With the default lists that's about 7,900, out of roughly 160,000.
+
+A scriptlet has to run before the page's own scripts. So a new page from a site that has scriptlets is asked for a moment later, once its scripts are in place; going back or forward, or sending a form, isn't held back that way, and a page that comes straight from the cache can then get there first.
 
 Like uBlock, it respects the lists' own exceptions. EasyList turns off generic hiding on `localhost` and other local addresses, so check hiding on a real host name (see Testing by hand, below).
 

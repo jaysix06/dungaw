@@ -1207,18 +1207,55 @@ public sealed class Pages
             var frames = _frames.GetOrCreateValue(tab);
             frames.Add(e.Frame);
             e.Frame.Destroyed += (_, _) => frames.Remove(e.Frame);
+            e.Frame.NavigationStarting += (_, f) => ScriptletsForFrame(tab, core, f.Uri);
         };
 
         core.NavigationStarting += async (_, e) =>
         {
+            // Tracking parameters taken out of the address before the page is
+            // asked for. Only for a new page, not a form being sent or a step
+            // back through history.
+            if (e.NavigationKind == CoreWebView2NavigationKind.NewDocument
+                && !e.RequestHeaders.Contains("Content-Type")
+                && _shield.CleanUrl(e.Uri) is { } clean)
+            {
+                e.Cancel = true;
+                _host.DispatcherQueue.TryEnqueue(() => core.Navigate(clean));
+                return;
+            }
+            bool held = tab.HeldUri == e.Uri;
+            tab.HeldUri = null;
             tab.PendingTopUri = e.Uri;
             tab.PageUrl = e.Uri;
             tab.IsLoading = true;
             if (!e.IsRedirected) tab.BlockedCount = 0;
             tab.Exemption = _shield.ExemptionsFor(e.Uri);
+            if (held) return;  // Its page script is in place already.
+            tab.FrameHosts.Clear();
+
+            // A page with scriptlets waits for its page script: they have to run
+            // before its own scripts, and an answer that comes quickly (from the
+            // cache, or from this computer) can beat the script being registered.
+            // So it's asked for again, with the same headers, once the script is
+            // in. Not a form being sent or a step through history, which can't be
+            // asked for again the same way.
+            if (e.NavigationKind == CoreWebView2NavigationKind.NewDocument
+                && !e.RequestHeaders.Contains("Content-Type")
+                && _shield.HasScriptletsFor(e.Uri))
+            {
+                e.Cancel = true;
+                var headers = string.Join(Environment.NewLine, e.RequestHeaders.Select(h => h.Key + ": " + h.Value));
+                var uri = e.Uri;
+                await SwapPageScriptAsync(tab, core);
+                if (tab.PageUrl != uri) return;  // Somewhere else was asked for meanwhile.
+                tab.HeldUri = uri;
+                core.NavigateWithWebResourceRequest(environment.CreateWebResourceRequest(uri, "GET", null, headers));
+                return;
+            }
+
             // Registered before the page's document exists (it waits on the
             // network), so its rules are there before the first frame.
-            tab.PageScriptId = await SwapScriptAsync(core, tab.PageScriptId, _shield.PageScript(e.Uri, tab.Exemption));
+            await SwapPageScriptAsync(tab, core);
         };
         core.SourceChanged += (_, _) =>
         {
@@ -1747,7 +1784,30 @@ public sealed class Pages
     public async Task RefreshPageScriptAsync(Tab tab)
     {
         if (CoreOf(tab) is not { } core || tab.PageUrl.Length == 0) return;
-        tab.PageScriptId = await SwapScriptAsync(core, tab.PageScriptId, _shield.PageScript(tab.PageUrl, tab.Exemption));
+        await SwapPageScriptAsync(tab, core);
+    }
+
+    /// Registers the tab's page script for its page as it is now, one swap at a
+    /// time: the script is built once the swap before it is done.
+    async Task SwapPageScriptAsync(Tab tab, CoreWebView2 core)
+    {
+        await tab.PageScriptLock.WaitAsync();
+        try
+        {
+            tab.PageScriptId = await SwapScriptAsync(core, tab.PageScriptId,
+                _shield.PageScript(tab.PageUrl, tab.Exemption, tab.FrameHosts));
+        }
+        finally { tab.PageScriptLock.Release(); }
+    }
+
+    /// A frame about to load from a site with scriptlets the page script doesn't
+    /// carry yet: registered again with them, while the frame waits on the network.
+    async void ScriptletsForFrame(Tab tab, CoreWebView2 core, string uri)
+    {
+        var host = Domains.HostOf(uri);
+        if (host.Length == 0 || tab.PageUrl.Length == 0 || !Domains.IsWeb(uri)) return;
+        if (!tab.FrameHosts.Add(host) || !_shield.HasScriptletsFor(uri)) return;
+        await SwapPageScriptAsync(tab, core);
     }
 
 

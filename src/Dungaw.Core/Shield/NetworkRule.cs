@@ -36,6 +36,10 @@ public sealed class NetworkRule
     /// "ads.example.com" for a rule that is only ||ads.example.com^ — filed by host.
     public string? HostKey { get; init; }
 
+    /// For a $removeparam rule, what it takes out of a page's address: a name,
+    /// a /regex/ for name=value, or "" for every parameter. Null for the rest.
+    public string? RemoveParam { get; init; }
+
     public bool AppliesTo(Request request)
     {
         if ((Types & request.Type) == 0) return false;

@@ -10,4 +10,9 @@
     <RootNamespace>Dungaw</RootNamespace>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- The scriptlets the blocker runs in pages (ScriptletFilters.Library). -->
+    <EmbeddedResource Include="Shield\scriptlets.js" LogicalName="Dungaw.Shield.scriptlets.js" />
+  </ItemGroup>
+
 </Project>

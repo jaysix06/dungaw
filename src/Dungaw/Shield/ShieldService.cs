@@ -165,8 +165,53 @@ public sealed class ShieldService
             """;
     }
 
-    /// Added when a page starts loading: what that site gets on top of the shared sheet.
-    public string PageScript(string pageUrl, PageExemption exemption)
+    // ------------------------------------------------------------ addresses
+
+    /// The page's address without the tracking parameters the lists take out
+    /// ($removeparam), or null when there are none to take.
+    public string? CleanUrl(string url) => IsOffFor(url) ? null : _set.Query.Clean(url);
+
+    // ------------------------------------------------------------ scriptlets
+
+    /// Whether a page or frame at url would run any scriptlets.
+    public bool HasScriptletsFor(string url) =>
+        IsWeb(url) && !IsOffFor(url) && _set.Scriptlets.For(Domains.HostOf(url)).Count > 0;
+
+    /// The scriptlets for a page, and for the frames in it seen so far, by host.
+    /// The script goes to every frame and each runs its own host's, before any
+    /// of the frame's own scripts. Empty when none apply.
+    string ScriptletScript(string pageUrl, PageExemption exemption, IEnumerable<string>? frameHosts)
+    {
+        if (IsOffFor(pageUrl) || !IsWeb(pageUrl) || _set.Scriptlets.IsEmpty) return "";
+        var byHost = new Dictionary<string, List<string[]>>(StringComparer.Ordinal);
+        void Add(string host, PageExemption hostExemption)
+        {
+            if (host.Length == 0 || byHost.ContainsKey(host)) return;
+            var calls = _set.Scriptlets.For(host, hostExemption);
+            if (calls.Count > 0) byHost[host] = calls.Select(c => c.Args.Prepend(c.Name).ToArray()).ToList();
+        }
+        Add(Domains.HostOf(pageUrl), exemption);
+        foreach (var host in frameHosts ?? [])
+            Add(host, _set.Network.ExemptionsFor("https://" + host + "/"));
+        if (byHost.Count == 0) return "";
+        // Concatenated, not interpolated: the library is full of braces.
+        return "(() => {\n"
+            + "  const byHost = " + JsonSerializer.Serialize(byHost) + ";\n"
+            + "  let host = location.hostname;\n"
+            + "  if (!host) try { host = parent.location.hostname; } catch (e) { }\n"
+            + "  const calls = byHost[host];\n"
+            + "  if (calls) (" + ScriptletFilters.Library + ")(calls);\n"
+            + "})();\n";
+    }
+
+    /// Added when a page starts loading: what that site gets on top of the shared
+    /// sheet, and the scriptlets for it and for the frames seen in it so far.
+    public string PageScript(string pageUrl, PageExemption exemption, IEnumerable<string>? frameHosts = null)
+    {
+        return HidingScript(pageUrl, exemption) + ScriptletScript(pageUrl, exemption, frameHosts);
+    }
+
+    string HidingScript(string pageUrl, PageExemption exemption)
     {
         var host = Domains.HostOf(pageUrl);
         var plan = IsOffFor(pageUrl) || !IsWeb(pageUrl)

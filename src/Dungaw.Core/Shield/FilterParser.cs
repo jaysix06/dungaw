@@ -14,16 +14,21 @@ public sealed record CosmeticRule(string Selector, string[]? IncludeDomains, str
 /// $elemhide, $generichide, $specifichide), element hiding (##, #@#, ~domain,
 /// entity domains like example.*), hosts-file lines and !#if/!#else/!#endif.
 ///
+/// Scriptlets (example.com##+js(...)) are read too, for the ones Dungaw's
+/// library has (ScriptletFilters), and $removeparam, for the page's own address
+/// (QueryCleaner).
+///
 /// What it skips, counted as unsupported, so nothing it can't do half-does
-/// something: scriptlets (##+js), HTML filters (##^, $$), procedural cosmetic
-/// filters (:has-text and friends), :style(), and options that rewrite rather
-/// than block ($redirect, $removeparam, $csp, $popup, ...).
+/// something: other scriptlets, HTML filters (##^, $$), procedural cosmetic
+/// filters (:has-text and friends), :style(), $removeparam on anything but
+/// pages, and options that rewrite rather than block ($redirect, $csp,
+/// $popup, ...).
 public static class FilterParser
 {
-    public enum LineKind { Ignored, Network, Cosmetic, Unsupported }
+    public enum LineKind { Ignored, Network, Cosmetic, Scriptlet, Unsupported }
 
     public readonly record struct Line(LineKind Kind, NetworkRule? Network = null,
-        CosmeticRule? Cosmetic = null, string? BadfilterTarget = null);
+        CosmeticRule? Cosmetic = null, string? BadfilterTarget = null, ScriptletRule? Scriptlet = null);
 
     /// Parses a whole list, honouring !#if blocks, into builder.
     public static void ParseList(string text, FilterSetBuilder builder)
@@ -149,8 +154,9 @@ public static class FilterParser
     {
         var selector = line[(markerIndex + markerLength)..].Trim();
         if (selector.Length == 0) return new(LineKind.Ignored);
-        if (selector.StartsWith("+js(", StringComparison.Ordinal) || selector[0] == '^')
-            return new(LineKind.Unsupported);
+        if (selector.StartsWith("+js(", StringComparison.Ordinal))
+            return ParseScriptlet(line, markerIndex, selector, exception);
+        if (selector[0] == '^') return new(LineKind.Unsupported);
         if (selector.Contains('{') || selector.Contains('}')) return new(LineKind.Unsupported);
         foreach (var marker in ProceduralMarkers)
             if (selector.Contains(marker, StringComparison.Ordinal)) return new(LineKind.Unsupported);
@@ -162,6 +168,29 @@ public static class FilterParser
                 return new(LineKind.Unsupported);
         }
         return new(LineKind.Cosmetic, Cosmetic: new CosmeticRule(selector, include, exclude, exception));
+    }
+
+    /// example.com##+js(name, args...). Each needs a site: uBlock doesn't run a
+    /// scriptlet everywhere, and neither does Dungaw. An exception for a
+    /// scriptlet the library hasn't got has nothing to turn off.
+    static Line ParseScriptlet(string line, int markerIndex, string selector, bool exception)
+    {
+        if (!ScriptletFilters.TryParse(selector, out var name, out var args))
+            return new(LineKind.Unsupported);
+        string canonical = "";
+        if (name.Length > 0)
+        {
+            if (ScriptletFilters.Canonical(name) is not { } known)
+                return new(exception ? LineKind.Ignored : LineKind.Unsupported);
+            canonical = known;
+        }
+        else if (!exception) return new(LineKind.Unsupported);
+
+        string[]? include = null, exclude = null;
+        if (markerIndex > 0 && !ParseDomainList(line[..markerIndex], ',', out include, out exclude))
+            return new(LineKind.Unsupported);
+        if (include is null && !exception) return new(LineKind.Unsupported);
+        return new(LineKind.Scriptlet, Scriptlet: new ScriptletRule(canonical, args, include, exclude, exception));
     }
 
     // ---------------------------------------------------------------- network
@@ -190,7 +219,8 @@ public static class FilterParser
         var types = ResourceType.None;
         var excludedTypes = ResourceType.None;
         var party = Party.Any;
-        bool important = false, badfilter = false;
+        bool important = false, badfilter = false, documentType = false;
+        string? removeParam = null;
         string[]? include = null, exclude = null;
         var exemption = PageExemption.None;
         var keptOptions = new List<string>();
@@ -221,6 +251,14 @@ public static class FilterParser
                         important = true; break;
                     case "match-case" or "reason":
                         break;
+                    case "removeparam" or "queryprune":
+                        // "~name" keeps only name: not supported.
+                        if (negated || value?.StartsWith('~') == true) return new(LineKind.Unsupported);
+                        removeParam = value ?? "";
+                        break;
+                    case "document" or "doc" when !exception:
+                        // Only with $removeparam: blocking a whole page isn't supported.
+                        documentType = true; break;
                     case "domain" or "from":
                         if (value is null || !ParseDomainList(value, '|', out include, out exclude))
                             return new(LineKind.Unsupported);
@@ -244,6 +282,16 @@ public static class FilterParser
             }
         }
 
+        if (removeParam is not null)
+        {
+            // Only the page's own address is cleaned: rules for other requests are skipped.
+            if (excludedTypes != ResourceType.None || (types != ResourceType.None && !documentType)
+                || exemption != PageExemption.None)
+                return new(LineKind.Unsupported);
+            types = ResourceType.Document;
+        }
+        else if (documentType) return new(LineKind.Unsupported);
+
         if (types == ResourceType.None) types = ResourceType.AllSubresources;
         types &= ~excludedTypes;
         if (types == ResourceType.None && exemption == PageExemption.None) return new(LineKind.Unsupported);
@@ -264,6 +312,7 @@ public static class FilterParser
             ExcludeDomains = exclude,
             Exemption = exemption,
             HostKey = PureHost(urlPattern),
+            RemoveParam = removeParam,
         };
         return badfilter
             ? new(LineKind.Ignored, BadfilterTarget: text)
