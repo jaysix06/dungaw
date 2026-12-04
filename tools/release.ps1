@@ -42,6 +42,27 @@ if ($Version) {
 }
 Write-Host "Building Dungaw $Version"
 
+# The version's notes in src\Dungaw\ReleaseNotes.json are the "What's new" card shown
+# after the update; unless -Notes is given, they're the release's notes on GitHub too.
+$notesJson = Join-Path $root 'src\Dungaw\ReleaseNotes.json'
+$entry = (Get-Content $notesJson -Encoding utf8 | Where-Object { $_ -notmatch '^\s*//' }) -join "`n" |
+    ConvertFrom-Json | Where-Object { $_.version -eq $Version } | Select-Object -First 1
+if (-not $entry) {
+    Write-Warning "No notes for $Version in src\Dungaw\ReleaseNotes.json: nothing will show in What's new after this update."
+} elseif (-not $Notes) {
+    $md = @()
+    foreach ($group in @(@('Added', $entry.added), @('Changed', $entry.changed), @('Optimized', $entry.optimized))) {
+        if (-not $group[1]) { continue }
+        $md += "### $($group[0])"
+        $md += @($group[1] | ForEach-Object { "- $_" })
+        $md += ''
+    }
+    New-Item -ItemType Directory -Force (Join-Path $root 'artifacts') | Out-Null
+    $Notes = Join-Path $root "artifacts\notes-$Version.md"
+    Set-Content $Notes ($md -join "`n") -Encoding utf8
+    Write-Host "Release notes: $Notes"
+}
+
 if (Test-Path $publishDir) { Remove-Item -Recurse -Force $publishDir }
 dotnet publish (Join-Path $root 'src\Dungaw\Dungaw.csproj') -c Release -p:Platform=x64 -o $publishDir
 if ($LASTEXITCODE) { throw 'dotnet publish failed.' }

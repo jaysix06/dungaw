@@ -357,6 +357,8 @@ public sealed class Settings
     public DateTime? LastUpdateCheck { get; set; }
     /// The welcome was seen through (or skipped).
     public bool Welcomed { get; set; }
+    /// The version whose "What's new" was last seen; a newer one shows it again.
+    public string? SeenVersion { get; set; }
     /// The one-time hint on how to work a split view was shown.
     public bool SplitHintShown { get; set; }
 

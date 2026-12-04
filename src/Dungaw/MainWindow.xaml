@@ -723,6 +723,9 @@
         <!-- The welcome, over everything, on the first launch (and from Settings › About). -->
         <local:WelcomePanel x:Name="WelcomeView" Grid.ColumnSpan="2" Grid.RowSpan="2" Visibility="Collapsed"
                             Canvas.ZIndex="30" />
+        <!-- What's new, on the first launch after an update (and from Settings › About). -->
+        <local:WhatsNewPanel x:Name="WhatsNewView" Grid.ColumnSpan="2" Grid.RowSpan="2" Visibility="Collapsed"
+                             Canvas.ZIndex="30" />
     </Grid>
     </UserControl>
 </Window>

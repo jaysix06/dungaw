@@ -1,0 +1,50 @@
+// What's new in each version, newest first: shown once on the first launch after an
+// update (the "What's new" card), and used by tools/release.ps1 for the GitHub release.
+// Add the next version's entry before running the release script. Plain, factual lines;
+// any of the three lists may be left out.
+[
+  {
+    "version": "1.2.0",
+    "date": "2026-12-04",
+    "added": [
+      "Spaces can have their own sign-ins, be private, or sit behind a PIN or password. A locked space locks again when you leave it.",
+      "Tabs move between spaces: drop one on a space's button, or use Move to space in its menu.",
+      "Dungaw can fetch downloads itself over up to 32 connections, and pause and resume them, even after closing.",
+      "The download running now shows on a card at the foot of the side, with pause and cancel.",
+      "Pinned tabs can be half of a split view.",
+      "Your own picture for the blank tab can be moved and zoomed to fit.",
+      "Settings › Downloads: faster downloads, connections and a speed limit.",
+      "This card, after each update."
+    ],
+    "changed": [
+      "Panels, menus and fields are frosted glass that follows the window's ground, with its grain.",
+      "Private tabs take their space's colour.",
+      "Pages are round in their card, with smooth corners in light and dark.",
+      "The address field stands out from its bar.",
+      "Back, forward and reload stay at the top left when the side is folded.",
+      "Ctrl+Shift+R reloads without the cache; reading mode moves to Ctrl+Alt+R."
+    ],
+    "optimized": [
+      "The glass is made once; its Transparency and Grain sliders no longer rebuild it.",
+      "A connection that stalls reconnects, and a host that doesn't answer on one address costs 250 ms, not a timeout.",
+      "Downloads write to the disk in the background."
+    ]
+  },
+  {
+    "version": "1.1.4",
+    "date": "2026-12-02",
+    "added": [
+      "Mute a tab from its menu.",
+      "The peek key can be chosen in Settings › Shortcuts."
+    ],
+    "changed": [
+      "A clearer split view.",
+      "Tabs can open behind the one you're on.",
+      "Better history and downloads panels.",
+      "Thin, fading scroll bars on pages."
+    ],
+    "optimized": [
+      "Background tabs freeze a minute after you leave them, letting their memory go."
+    ]
+  }
+]

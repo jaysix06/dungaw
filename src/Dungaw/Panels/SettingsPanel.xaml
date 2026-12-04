@@ -578,6 +578,10 @@
                         </local:SettingCard>
                         <local:SettingCard Glyph="&#xE774;" Header="The page engine" Keywords="webview2 edge chromium"
                                            Description="Pages are drawn by Microsoft Edge's engine (WebView2), which comes with Windows." />
+                        <local:SettingCard x:Name="WhatsNewCard" Glyph="&#xE8A5;" Header="What's new" Keywords="release notes changelog changes version update"
+                                           Description="What each version added, changed and made faster.">
+                            <Button Content="Show" Click="OnWhatsNewClick" />
+                        </local:SettingCard>
                         <local:SettingCard Glyph="&#xE80F;" Header="The welcome" Keywords="setup first run tour"
                                            Description="Walk through the first-run setup again.">
                             <Button Content="Show it again" Click="OnWelcomeClick" />

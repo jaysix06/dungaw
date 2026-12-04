@@ -132,6 +132,8 @@ powershell -File tools/release.ps1 -Version 1.2.0 -Publish  # bump, build and pu
 
 `-Publish` uses your `gh` login. It downloads the previous release first so the new one includes a small delta update, then uploads everything in `artifacts/releases` as a published release tagged `v1.2.0`. Installed copies pick it up the next time they're opened, or within a day if they stay open.
 
+Before releasing, add the new version's notes to `src/Dungaw/ReleaseNotes.json`: what was added, changed and optimized. The first time an updated copy opens, it shows them on a "What's new" card, once (Settings › About shows them again). The release script also uses them as the GitHub release's notes, and warns if the version has none. To see the card on any launch, set `DUNGAW_WHATS_NEW` to the version to pretend you updated from, for example `1.1.0`.
+
 To try an update before publishing it, build two versions into `artifacts/releases`, then start the installed app with `DUNGAW_UPDATE_SOURCE` set to that folder.
 
 ## The website

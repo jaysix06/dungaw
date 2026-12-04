@@ -60,6 +60,8 @@
     <Content Include="Assets\Dungaw.png" CopyToOutputDirectory="PreserveNewest" />
     <!-- Scripts run in pages; Readability.js is Mozilla's (Apache-2.0, see its LICENSE beside it). -->
     <EmbeddedResource Include="Pages\Scripts\*.js" />
+    <!-- What's new in each version, for the card after an update (and tools/release.ps1). -->
+    <EmbeddedResource Include="ReleaseNotes.json" LogicalName="Dungaw.ReleaseNotes.json" />
   </ItemGroup>
 
   <!-- Fetches Satoshi from Fontshare once, before the first build on a machine, and

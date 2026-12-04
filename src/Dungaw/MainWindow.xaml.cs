@@ -60,6 +60,8 @@ public sealed partial class MainWindow : Window
             // DUNGAW_WELCOME shows it on any launch, for whoever is working on it.
             if ((_state.FirstRun && !_state.Settings.Welcomed) || Environment.GetEnvironmentVariable("DUNGAW_WELCOME") is { Length: > 0 })
                 OpenWelcome();
+            else
+                ShowWhatsNewIfUpdated();
         };
         _ = _shield.StartAsync();
         _shield.Updated += UpdateShield;
@@ -1716,7 +1718,7 @@ public sealed partial class MainWindow : Window
     void Run(string id)
     {
         // The welcome has the keyboard to itself.
-        if (WelcomeView.Visibility == Visibility.Visible) return;
+        if (WelcomeView.Visibility == Visibility.Visible || WhatsNewView.Visibility == Visibility.Visible) return;
         if (_space.IsLocked && !WorksWhileLocked(id)) return;
         var tab = _tabs.Selected;
         switch (id)
@@ -1968,6 +1970,11 @@ public sealed partial class MainWindow : Window
         SettingsView.PageSize = () => new Windows.Foundation.Size(PageFrame.ActualWidth, PageFrame.ActualHeight);
         SettingsView.ShortcutsChanged += () => { SetUpShortcuts(); Run(_pages.RefreshShortcutsAsync()); };
         SettingsView.WelcomeRequested += OpenWelcome;
+        SettingsView.WhatsNewRequested += () =>
+        {
+            CloseOverlays();
+            WhatsNewView.Open(ReleaseNotes.UpTo(WhatsNewPanel.Bundled, AppInfo.Version), null, afterUpdate: false);
+        };
 
         WelcomeView.Initialize(_state, _shield);
         WelcomeView.AppearanceChanged += ApplyAppearance;
@@ -1975,8 +1982,20 @@ public sealed partial class MainWindow : Window
         WelcomeView.WallChanged += UpdateWall;
         WelcomeView.AddBitwarden = AddBitwardenAsync;
         WelcomeView.HasBitwarden = HasBitwardenAsync;
+        WhatsNewView.AllReleasesRequested += () =>
+        {
+            if (!_space.IsLocked) _tabs.Add(new Tab(Updates.Updater.ReleasesUrl + "/releases"));
+        };
+        WhatsNewView.Finished += () =>
+        {
+            MarkVersionSeen();
+            if (_tabs.Selected is { Url.Length: 0 }) FocusAddress();
+            else if (_tabs.Selected is { } tab) _pages.Focus(tab);
+        };
+
         WelcomeView.Finished += () =>
         {
+            MarkVersionSeen();
             UpdateWall();
             if (_tabs.Selected is { Url.Length: 0 }) FocusAddress();
             else if (_tabs.Selected is { } tab) _pages.Focus(tab);
@@ -1987,6 +2006,33 @@ public sealed partial class MainWindow : Window
     {
         CloseOverlays();
         WelcomeView.Open();
+    }
+
+    /// The first launch after an update: what's new since the version last seen,
+    /// once. A first launch has the welcome instead, and notes the version as seen.
+    /// DUNGAW_WHATS_NEW shows it on any launch, as if updated from the version it
+    /// names (or from before the card existed), for whoever is working on it.
+    async void ShowWhatsNewIfUpdated()
+    {
+        var pretend = Environment.GetEnvironmentVariable("DUNGAW_WHATS_NEW");
+        bool forced = pretend is { Length: > 0 };
+        var from = !forced ? _state.Settings.SeenVersion
+            : ReleaseNotes.VersionOf(pretend) is not null ? pretend : null;
+
+        var notes = ReleaseNotes.ToShow(WhatsNewPanel.Bundled, from, AppInfo.Version, _state.FirstRun && !forced);
+        if (notes.Count == 0) { MarkVersionSeen(); return; }
+        // A moment for the window and its tabs to settle first.
+        await Motion.Wait(700, 200);
+        if (WelcomeView.Visibility == Visibility.Visible) return;
+        CloseOverlays();
+        WhatsNewView.Open(notes, from, afterUpdate: true);
+    }
+
+    void MarkVersionSeen()
+    {
+        if (_state.Settings.SeenVersion == AppInfo.Version) return;
+        _state.Settings.SeenVersion = AppInfo.Version;
+        _state.SettingsChanged();
     }
 
     void OpenSwitcher()
