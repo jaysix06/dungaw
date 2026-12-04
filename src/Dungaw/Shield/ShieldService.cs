@@ -72,6 +72,9 @@ public sealed class ShieldService
         });
         _set = set;
         _building = false;
+        // Reading the lists leaves tens of megabytes behind, and a window sitting
+        // idle never collects it: handed back to Windows now, off this thread.
+        _ = Task.Run(() => GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true));
         _queue.TryEnqueue(() => Updated?.Invoke());
     }
 

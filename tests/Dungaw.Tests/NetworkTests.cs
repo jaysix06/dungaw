@@ -167,6 +167,23 @@ public class NetworkTests
     }
 
     [Fact]
+    public void Plain_host_blocks_are_kept_as_names_and_still_obey_exceptions()
+    {
+        var set = Lists("""
+            ||tracker.example^
+            ||ads.example^$script
+            @@||ok.tracker.example^
+            """);
+        Assert.Equal(1, set.Network.BlockedHostCount);
+        Assert.True(Blocked(set, "https://cdn.tracker.example/a.gif", type: ResourceType.Image));
+        Assert.False(Blocked(set, "https://ok.tracker.example/a.gif", type: ResourceType.Image));
+        Assert.False(Blocked(set, "https://tracker.example.org/a.gif", type: ResourceType.Image));
+        Assert.True(Blocked(set, "https://ads.example/a.js", type: ResourceType.Script));
+        Assert.Equal("||tracker.example^",
+            set.Network.Match(Request.Create("https://tracker.example/x", "https://page.example/", ResourceType.Image)).Rule!.Text);
+    }
+
+    [Fact]
     public void Unsupported_rules_are_skipped_and_counted()
     {
         var set = Lists("""

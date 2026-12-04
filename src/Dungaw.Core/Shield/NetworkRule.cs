@@ -40,6 +40,13 @@ public sealed class NetworkRule
     /// a /regex/ for name=value, or "" for every parameter. Null for the rest.
     public string? RemoveParam { get; init; }
 
+    /// ||host^ blocking every kind of request from every page, and nothing else:
+    /// all the matcher needs to keep of it is the host.
+    public bool IsPlainHostBlock =>
+        HostKey is not null && !IsException && !Important && Types == ResourceType.AllSubresources
+        && Party == Party.Any && IncludeDomains is null && ExcludeDomains is null
+        && Exemption == PageExemption.None && RemoveParam is null;
+
     public bool AppliesTo(Request request)
     {
         if ((Types & request.Type) == 0) return false;

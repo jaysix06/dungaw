@@ -11,7 +11,9 @@ public readonly record struct MatchResult(Verdict Verdict, NetworkRule? Rule, Ne
 /// Decides whether a request is blocked, quickly enough to run on every one.
 ///
 /// Rules are filed so a request only meets the few that could match it:
-/// - ||host^ rules by host, looked up for the request's host and each parent;
+/// - plain ||host^ blocks, with no options (most of every list), as host names
+///   only: a set, looked up for the request's host and each parent;
+/// - other ||host^ rules by host, looked up the same way;
 /// - other rules by a token every matching URL must contain (see UrlPattern.BestToken),
 ///   looked up for each token of the request's URL;
 /// - the rest, which have no usable token, are checked every time (keep it small).
@@ -20,16 +22,21 @@ public readonly record struct MatchResult(Verdict Verdict, NetworkRule? Rule, Ne
 /// an $important block rule matches whatever the exceptions say.
 public sealed class NetworkMatcher
 {
+    readonly HashSet<string> _blockedHosts;
     readonly RuleIndex _blocks;
     readonly RuleIndex _exceptions;
     readonly List<NetworkRule> _pageExceptions;
 
-    internal NetworkMatcher(RuleIndex blocks, RuleIndex exceptions, List<NetworkRule> pageExceptions)
+    internal NetworkMatcher(HashSet<string> blockedHosts, RuleIndex blocks, RuleIndex exceptions, List<NetworkRule> pageExceptions)
     {
+        _blockedHosts = blockedHosts;
         _blocks = blocks;
         _exceptions = exceptions;
         _pageExceptions = pageExceptions;
     }
+
+    /// How many plain ||host^ blocks are kept as host names alone.
+    public int BlockedHostCount => _blockedHosts.Count;
 
     /// Rules with no token to file them under, checked against every request (tests keep it at 0).
     public int UntokenizedRuleCount => _blocks.FallbackCount + _exceptions.FallbackCount;
@@ -37,7 +44,7 @@ public sealed class NetworkMatcher
     public MatchResult Match(Request request)
     {
         var tokens = Tokenize(request.Url);
-        var block = _blocks.FirstMatch(request, tokens, importantOnly: false);
+        var block = BlockedHost(request) ?? _blocks.FirstMatch(request, tokens, importantOnly: false);
         if (block is null) return MatchResult.NoMatch;
         if (block.Important) return new(Verdict.Block, block, null);
 
@@ -48,6 +55,20 @@ public sealed class NetworkMatcher
         return important is not null
             ? new(Verdict.Block, important, null)
             : new(Verdict.Allow, block, exception);
+    }
+
+    /// The plain ||host^ block for the request's host or a parent of it, made
+    /// back into a rule only when it matches.
+    NetworkRule? BlockedHost(Request request)
+    {
+        if (_blockedHosts.Count == 0 || (request.Type & ResourceType.AllSubresources) == 0) return null;
+        foreach (var host in Domains.SelfAndParents(request.Host))
+            if (_blockedHosts.Contains(host))
+            {
+                var text = "||" + host + "^";
+                return new NetworkRule { Text = text, Pattern = UrlPattern.Parse(text), HostKey = host };
+            }
+        return null;
     }
 
     /// What page-level exceptions (@@...$document, $generichide, ...) apply to a page.
@@ -86,18 +107,20 @@ public sealed class NetworkMatcher
 
     public sealed class Builder
     {
+        readonly HashSet<string> _blockedHosts = new(StringComparer.Ordinal);
         readonly RuleIndex _blocks = new();
         readonly RuleIndex _exceptions = new();
         readonly List<NetworkRule> _pageExceptions = [];
 
         public void Add(NetworkRule rule)
         {
-            if (rule.Exemption != PageExemption.None) _pageExceptions.Add(rule);
+            if (rule.IsPlainHostBlock) _blockedHosts.Add(rule.HostKey!);
+            else if (rule.Exemption != PageExemption.None) _pageExceptions.Add(rule);
             else if (rule.IsException) _exceptions.Add(rule);
             else _blocks.Add(rule);
         }
 
-        public NetworkMatcher Build() => new(_blocks, _exceptions, _pageExceptions);
+        public NetworkMatcher Build() => new(_blockedHosts, _blocks, _exceptions, _pageExceptions);
     }
 }
 

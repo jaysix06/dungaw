@@ -617,6 +617,13 @@ public sealed class Pages
         {
             bool visible = t == tab || (partner is not null && t == partner);
             v.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            // Out of sight, the engine is asked to keep as little as it can (caches
+            // and the like) until the page is shown again or frozen.
+            if (v.CoreWebView2 is { } c)
+            {
+                var level = visible ? CoreWebView2MemoryUsageTargetLevel.Normal : CoreWebView2MemoryUsageTargetLevel.Low;
+                if (c.MemoryUsageTargetLevel != level) c.MemoryUsageTargetLevel = level;
+            }
             if (!visible) continue;
             if (_madeHidden.Remove(v)) Nudge(v);
             Round(v);
@@ -888,6 +895,8 @@ public sealed class Pages
         var options = environment.CreateCoreWebView2ControllerOptions();
         options.ProfileName = "default";
         await _profileView.EnsureCoreWebView2Async(environment, options);
+        // Never seen: it keeps as little as it can.
+        _profileView.CoreWebView2.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low;
         if (App.DebuggingAlso("SW"))
             _ = WatchExtensionWorkersAsync(_profileView.CoreWebView2);
         _profileView.CoreWebView2.NewWindowRequested += (sender, e) =>

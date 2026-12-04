@@ -26,6 +26,7 @@ public partial class App : Application
         {
             _window = new MainWindow(Program.AddressesIn(_args).ToList());
             _window.Activate();
+            if (DebuggingAlso("MEMORY")) _ = LogMemoryAsync();
         }
         catch (Exception e)
         {
@@ -47,6 +48,20 @@ public partial class App : Application
         if (!Debugging) return;
         try { File.AppendAllText(AppInfo.PathFor("debug.log"), $"{DateTime.Now:T} {message}\n"); }
         catch (IOException) { }
+    }
+
+    /// With DUNGAW_DEBUG_MEMORY too: every 5 seconds, how much memory the app holds,
+    /// and how much of it is .NET's own.
+    static async Task LogMemoryAsync()
+    {
+        while (true)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(5));
+            using var self = System.Diagnostics.Process.GetCurrentProcess();
+            var gc = GC.GetGCMemoryInfo();
+            Debug($"memory: private {self.PrivateMemorySize64 / 1048576} MB, working set {self.WorkingSet64 / 1048576} MB, " +
+                  $".NET heap {GC.GetTotalMemory(false) / 1048576} MB (committed {gc.TotalCommittedBytes / 1048576} MB)");
+        }
     }
 
     /// Kept on this computer only, in the data folder, for whoever is fixing it.
