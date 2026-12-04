@@ -1883,12 +1883,9 @@ public sealed partial class MainWindow : Window
         ShowPanel(DownloadsView, () => DownloadsView.Open(_pages.Downloads));
     }
 
-    void UpdateDownloadRing()
-    {
-        bool busy = _pages.Downloads.RunningCount > 0;
-        DownloadRing.IsActive = busy;
-        Motion.Toggle(DownloadRing, busy, e => Motion.Pop(e, 0, 0.6f));
-    }
+    /// The download card at the foot of the side is on screen: the side is out, at full size.
+    bool DownloadCardSeen => SidebarFoot.Visibility == Visibility.Visible
+                             && !_state.Settings.SidebarFolded && !_state.Settings.TabsOnTop;
 
     /// Opens an address from a panel: in the empty tab in front, else a new tab.
     void OpenFromPanel(string url)
@@ -1941,8 +1938,15 @@ public sealed partial class MainWindow : Window
             if (tab.IsPinned || _tabs.Count <= 1) return;
             DispatcherQueue.TryEnqueue(() => _tabs.Close(tab));
         };
-        _pages.Downloads.ActivityChanged += UpdateDownloadRing;
-        _pages.Downloads.Finished += item => ShowNotice($"Downloaded {item.FileName}." + (KeyHints.Of("downloads") is { Length: > 0 } key ? $" {key} shows downloads." : ""));
+        DownloadCard.Attach(_pages.Downloads);
+        DownloadCard.ListRequested += OpenDownloads;
+        DownloadCard.RestartRequested += item => { if (CurrentCore() is { } core) core.Navigate(item.Url); };
+        // The card says so itself where it can be seen.
+        _pages.Downloads.Finished += item =>
+        {
+            if (!DownloadCardSeen)
+                ShowNotice($"Downloaded {item.FileName}." + (KeyHints.Of("downloads") is { Length: > 0 } key ? $" {key} shows downloads." : ""));
+        };
 
         HiddenView.Dismissed += CloseOverlays;
         HiddenView.HideMoreRequested += () => Run(TogglePicker());

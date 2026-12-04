@@ -154,19 +154,37 @@ public sealed class DownloadItem : Observable
     }
 
     /// " · 3.2 MB/s · 20 s left", once there's a speed to tell.
-    string Pace()
+    string Pace() => (SpeedText(), LeftText()) switch
     {
-        if (_speed < 1) return "";
-        var text = " · " + Size((long)_speed) + "/s";
-        if (Total > Received)
-        {
-            var left = TimeSpan.FromSeconds((Total - Received) / _speed);
-            text += " · " + (left.TotalSeconds < 60 ? $"{Math.Max(1, (int)left.TotalSeconds)} s left"
-                : left.TotalMinutes < 60 ? $"{(int)left.TotalMinutes} min left"
-                : $"{(int)left.TotalHours} h {left.Minutes} min left");
-        }
-        return text;
+        ({ Length: > 0 } speed, { Length: > 0 } left) => $" · {speed} · {left}",
+        ({ Length: > 0 } speed, _) => " · " + speed,
+        _ => "",
+    };
+
+    string SpeedText() => _speed < 1 ? "" : Size((long)_speed) + "/s";
+
+    string LeftText()
+    {
+        if (_speed < 1 || Total <= Received) return "";
+        var left = TimeSpan.FromSeconds((Total - Received) / _speed);
+        return left.TotalSeconds < 60 ? $"{Math.Max(1, (int)left.TotalSeconds)} s left"
+            : left.TotalMinutes < 60 ? $"{(int)left.TotalMinutes} min left"
+            : $"{(int)left.TotalHours} h {left.Minutes} min left";
     }
+
+    /// The short line the sidebar's card shows: "38% · 10.4 MB/s · 7 min left".
+    public string Brief => State switch
+    {
+        DownloadState.InProgress when Starting => "Starting…",
+        DownloadState.InProgress => string.Join(" · ", new[] { Done(), SpeedText(), LeftText() }.Where(t => t.Length > 0)),
+        DownloadState.Paused => "Paused · " + Done(),
+        DownloadState.Completed => "Downloaded · " + Size(Total > 0 ? Total : Received),
+        DownloadState.Canceled => "Cancelled",
+        _ => Problem is { Length: > 0 } p ? char.ToUpperInvariant(p[0]) + p[1..] : "Stopped before finishing",
+    };
+
+    // How much is done: a percentage (never 100 before it is), or the bytes when the size isn't known.
+    string Done() => Total > 0 ? $"{Math.Floor(Progress):0}%" : Size(Received);
 
     /// What kind of file it is, for its tile when Windows has no icon for it.
     public string KindGlyph => System.IO.Path.GetExtension(Path).ToLowerInvariant() switch

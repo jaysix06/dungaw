@@ -324,7 +324,7 @@
                                         VerticalAlignment="Center">
                                 <Button x:Name="NewTabButton" Style="{StaticResource QuietButton}" Width="26" Height="26"
                                         Content="&#xE710;" FontSize="12" Click="OnNewTabClick" />
-                                <!-- Downloads, bookmarks, history and extensions; a ring while something is downloading. -->
+                                <!-- Downloads, bookmarks, history and extensions. -->
                                 <Grid>
                                     <Button x:Name="MoreButton" Style="{StaticResource QuietButton}" Width="26" Height="26"
                                             ToolTipService.ToolTip="Downloads, bookmarks, history and extensions">
@@ -349,8 +349,6 @@
                                             </MenuFlyout>
                                         </Button.Flyout>
                                     </Button>
-                                    <ProgressRing x:Name="DownloadRing" Width="24" Height="24" IsActive="False"
-                                                  IsHitTestVisible="False" Visibility="Collapsed" />
                                 </Grid>
                             </StackPanel>
                         </Grid>
@@ -415,6 +413,8 @@
             </ScrollViewer>
 
             <StackPanel x:Name="SidebarFoot" Grid.Row="4" Spacing="4">
+            <!-- The download running now, above what's playing. -->
+            <local:DownloadCard x:Name="DownloadCard" Visibility="Collapsed" />
             <!-- What another tab is playing: pause it, play it again, or go to it. -->
             <Grid x:Name="NowPlaying" Visibility="Collapsed" ColumnSpacing="4" Padding="6,2,2,2" CornerRadius="{StaticResource CardCorner}"
                   Background="{ThemeResource PinTileBrush}">
