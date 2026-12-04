@@ -512,11 +512,18 @@
         </ScrollViewer>
 
         <!-- The page, and nothing else. -->
-        <Grid x:Name="PageFrame" Grid.Column="1" Grid.Row="1" Margin="0,0,8,8"
-              Background="{ThemeResource PageSurfaceBrush}">
+        <Grid x:Name="PageFrame" Grid.Column="1" Grid.Row="1" Margin="0,0,8,8">
+            <!-- The card's surface: behind a blank tab, and behind a page until its own colour
+                 is known (Pages.Covered), then away, so nothing pale lies under a page's corners. -->
+            <Border x:Name="PageSurface" Background="{ThemeResource PageSurfaceBrush}"
+                    CornerRadius="{StaticResource PageCorner}" IsHitTestVisible="False" />
             <!-- The wall behind a blank tab, drawn at the screen's own pixels (unscaled). -->
             <Image x:Name="WallImage" Stretch="None" HorizontalAlignment="Left" VerticalAlignment="Top"
                    Visibility="Collapsed" IsHitTestVisible="False" />
+            <!-- The card's edge, round a blank tab. Under a page it goes with the surface
+                 (ShowCardSurface): the page hides it along its sides anyway. -->
+            <Border x:Name="PageEdge" BorderBrush="{ThemeResource PageBorderBrush}" BorderThickness="1"
+                    CornerRadius="{StaticResource PageCorner}" IsHitTestVisible="False" />
             <Grid x:Name="PageHost" />
             <!-- While a panel is over the page on frosted glass: a picture of the page, for the
                  panel's glass to blur (it can't see the page itself; MainWindowGlass). -->
@@ -603,9 +610,6 @@
                     </StackPanel>
                 </Border>
             </Grid>
-            <!-- The card's edge, over the page (Pages rounds the page itself to the card). -->
-            <Border x:Name="PageEdge" BorderBrush="{ThemeResource PageBorderBrush}" BorderThickness="1"
-                    CornerRadius="{StaticResource PageCorner}" IsHitTestVisible="False" />
         </Grid>
 
         <!-- A locked space: its tabs stay out of sight until its PIN or password is given. -->

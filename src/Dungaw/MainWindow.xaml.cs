@@ -40,6 +40,7 @@ public sealed partial class MainWindow : Window
         // Before any page view starts the engine, which loads the extensions.
         ExtensionManager.PrepareInstalled();
         _pages = new Pages(PageHost, _state, _shield) { ScreenColour = ScreenColourAt };
+        _pages.Covered += covered => { _pageCovered = covered; ShowCardSurface(); };
         _updater = new Updates.Updater(_state, DispatcherQueue);
         _state.CaptureSession = CaptureSession;
 

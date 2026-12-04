@@ -88,10 +88,21 @@ public sealed partial class MainWindow
     void ClipPage()
     {
         bool round = LookNow.PageCard && AppWindow.Presenter.Kind != Microsoft.UI.Windowing.AppWindowPresenterKind.FullScreen;
-        PageEdge.Visibility = round ? Visibility.Visible : Visibility.Collapsed;
+        _cardRound = round;
+        ShowCardSurface();
         _pages.SetCard(round);
-        PageFrame.CornerRadius = PageHost.CornerRadius = new CornerRadius(round ? 8 : 0);
+        PageFrame.CornerRadius = PageSurface.CornerRadius = PageHost.CornerRadius = new CornerRadius(round ? 8 : 0);
         RoundFrameParts();
+    }
+
+    bool _cardRound, _pageCovered;
+
+    /// The card's surface and its outline show behind a blank tab (or a page whose
+    /// colour isn't known yet), not under a page on its own colour (Pages.Covered).
+    void ShowCardSurface()
+    {
+        PageSurface.Visibility = _pageCovered ? Visibility.Collapsed : Visibility.Visible;
+        PageEdge.Visibility = _cardRound && !_pageCovered ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// What the card shows of its own over its whole area (the picture behind a

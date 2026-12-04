@@ -369,25 +369,25 @@ public sealed class Pages
     /// the page never shows square, not even in the frame or two a resized page is
     /// drawn late. Square edge to edge.
     ///
-    /// That cut is hard, pixel by pixel, where XAML's round corners are smoothed.
-    /// So once the page's colour is known, the page is cut on a wider curve, and over
-    /// the sliver between that and the card's curve lies a band in the page's colour
-    /// (_bands, drawn by XAML, so smooth): the curve you see is the band's, and the
-    /// page's rough cut is under it. Under the page there is nothing of XAML's to
-    /// show instead (where the page is, the window leaves a hole for it), so the
-    /// band has to lie over it.
+    /// That cut is hard, pixel by pixel, where XAML's round corners are smoothed,
+    /// and nothing of XAML's under the page can soften it: where the page is, the
+    /// window leaves a hole for it, and what shows in a cut-off corner is the
+    /// window's ground. So once the page's colour is known, the page is cut on a
+    /// wider curve, and over its corner lies a band in its colour (_bands, drawn by
+    /// XAML, so smooth): the curve you see is the band's. The band reaches well in
+    /// past the page's cut, so no pixel of the hole beside that cut is left
+    /// partly uncovered (a thin band showed as dark nicks where curve meets edge).
     void Round(WebView2 view)
     {
         if (Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementChildVisual(view) is not { } picture) return;
         var tab = _views.FirstOrDefault(v => v.Value == view).Key;
-        float radius = !_card ? 0 : GroundOf(tab) is not null ? BandRadius - 1 : CardRadius;
+        float radius = !_card ? 0 : GroundOf(tab) is not null ? CutRadius : CardRadius;
         Look.RoundClip.Set(picture, (float)view.ActualWidth, (float)view.ActualHeight, radius);
     }
 
-    /// The card's corners (PageCorner in Design.xaml), and the inner curve of the
-    /// bands over them: a pixel past where the page is cut, so the band's own soft
-    /// inner edge lies on the page, not on the hole beside it.
-    const float CardRadius = 8, BandRadius = 12;
+    /// The card's corners (PageCorner in Design.xaml); the curve the page is cut on
+    /// under a band; and the band's inner curve.
+    const float CardRadius = 8, CutRadius = 11, BandRadius = 15;
 
     /// Over each page (one alone, or each half of a split), the bands that round
     /// its corners smoothly, in its own colour.
@@ -775,14 +775,22 @@ public sealed class Pages
             _paneGrounds[1].Background = GroundOf(right);
             Band(_bands[0], left, 0, 1);
             Band(_bands[1], right, 2, 1);
+            Covered?.Invoke(GroundOf(left) is not null && GroundOf(right) is not null);
         }
         else
         {
             _paneGrounds[0].Background = _paneGrounds[1].Background = null;
             Band(_bands[0], _shown, 0, 3);
             Band(_bands[1], null, 2, 1);
+            Covered?.Invoke(GroundOf(_shown) is not null);
         }
     }
+
+    /// Whether the page in front (both halves of a split) lies on its own colour,
+    /// so the card's own surface under it can go. It has to: two round edges one
+    /// over the other let a sliver of the lower one through where they're smoothed,
+    /// so a white card showed as a light ring round a dark page's corners.
+    public event Action<bool>? Covered;
 
     Microsoft.UI.Xaml.Media.Brush? GroundOf(Tab? tab) =>
         tab is { Url.Length: > 0 } && _views.ContainsKey(tab) && _grounds.TryGetValue(tab, out var ground) ? ground : null;
