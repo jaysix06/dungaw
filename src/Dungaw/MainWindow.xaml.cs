@@ -31,6 +31,7 @@ public sealed partial class MainWindow : Window
     public MainWindow(IReadOnlyList<string> startUrls)
     {
         InitializeComponent();
+        AddressBox.RegisterPropertyChangedCallback(AutoSuggestBox.IsSuggestionListOpenProperty, OnSuggestionListOpenChanged);
         SetUpAddressGlow();
         Look.GlassLook.Dress(ShieldFlyout);
         if (MoreButton.Flyout is { } more) Look.GlassLook.Dress(more);
@@ -1297,6 +1298,7 @@ public sealed partial class MainWindow : Window
     void AddressLeft()
     {
         _addressTextAtFocus = null;
+        ClearSuggestions();
         if (_addressEdited)
         {
             // Left without going anywhere: back to the address of the tab in front.
@@ -1360,7 +1362,28 @@ public sealed partial class MainWindow : Window
             .Concat(_state.History.Suggest(sender.Text, DateTime.UtcNow).Where(s => !seen.Contains(Bookmarks.Normalize(s.Url))))
             .Take(7).ToList();
         sender.ItemsSource = suggestions.Count > 0 ? suggestions : null;
-        sender.IsSuggestionListOpen = suggestions.Count > 0;
+        sender.IsSuggestionListOpen = suggestions.Count > 0 && AddressHasKeyboard;
+    }
+
+    /// The list closed and emptied. The box opens its list by itself whenever it gets
+    /// the keyboard or its text changes, if it still holds suggestions: the box inside
+    /// reports the address put back after you leave as typing, so old suggestions
+    /// would come back over a field nobody is typing in.
+    void ClearSuggestions()
+    {
+        AddressBox.IsSuggestionListOpen = false;
+        AddressBox.ItemsSource = null;
+    }
+
+    /// The list opening while the field doesn't have the keyboard (the box doing it
+    /// by itself, see ClearSuggestions): closed again, once things have settled.
+    void OnSuggestionListOpenChanged(DependencyObject sender, DependencyProperty property)
+    {
+        if (!AddressBox.IsSuggestionListOpen || AddressHasKeyboard) return;
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (AddressBox.IsSuggestionListOpen && !AddressHasKeyboard && !_movingAddress) ClearSuggestions();
+        });
     }
 
     void OnAddressSubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
@@ -1369,7 +1392,9 @@ public sealed partial class MainWindow : Window
             ? s.Url
             : Omnibox.Resolve(args.QueryText, Omnibox.EngineById(_state.Settings.SearchEngine));
         if (url is null) return;
-        sender.IsSuggestionListOpen = false;
+        // Emptied too: the field moves (a new tab's middle to the top) and gets the
+        // keyboard back on the way, which would open the old list again.
+        ClearSuggestions();
         _addressEdited = false;
         var tab = _tabs.Selected ?? _tabs.Add(new Tab(""));
         Run(Go(tab, url));
