@@ -4,6 +4,26 @@
 // any of the three lists may be left out.
 [
   {
+    "version": "1.1.9",
+    "date": "2026-12-10",
+    "added": [
+      "Settings › Connection: Secure DNS through Cloudflare (1.1.1.1, 1.1.1.2 or 1.1.1.3), and a route for Dungaw alone through Cloudflare WARP or a proxy, with leak protection for calls.",
+      "Drag spaces to reorder them. Spaces that don't fit at the sidebar's foot go under a +N button.",
+      "Clear history can remove just today, this week or this month.",
+      "Settings › Tabs and sidebar › Resize by dragging its edge.",
+      "Settings › Page › Let screen sharing pick up sound: apps like Discord hear Dungaw when you share its window. On by default."
+    ],
+    "changed": [
+      "Tabs across the top are two rows: tabs that shrink as you add more, with + after them and room to drag the window; then back, forward and reload, the address, extensions, spaces and the ⋯ menu.",
+      "Settings is in the ⋯ menu, so it's there with tabs across the top too.",
+      "Pop-ups a page opens at a size of its own, such as Messenger's audio and video calls, open in a window of their own instead of a tab.",
+      "Chat and mail sites such as Facebook, Messenger, WhatsApp, Discord and Gmail are no longer frozen out of sight, so their messages keep coming.",
+      "Right-clicking the address bar shows its menu again.",
+      "Tab icons line up in the sidebar's strip of icons.",
+      "A new app icon."
+    ]
+  },
+  {
     "version": "1.1.8",
     "date": "2026-12-05",
     "changed": [
