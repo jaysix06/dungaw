@@ -21,6 +21,10 @@ public sealed class Pages
     readonly string _nonce = Guid.NewGuid().ToString("N");
     Task<CoreWebView2Environment>? _environment;
 
+    /// The connection Dungaw opened with (Settings › Connection): the engine waits
+    /// for it before it starts.
+    public required Task<ConnectionNow> Connection { get; init; }
+
     /// A shortcut pressed while a page had the keyboard ("close", "newtab", ...).
     public event Action<Tab, string>? Command;
     /// Keys typed in a page just after a shortcut that hands the address field the
@@ -585,9 +589,7 @@ public sealed class Pages
     }
 
     void SetCursor(bool resize) =>
-        typeof(UIElement).GetProperty("ProtectedCursor", System.Reflection.BindingFlags.Instance
-            | System.Reflection.BindingFlags.NonPublic)?.SetValue(_divider,
-            resize ? Microsoft.UI.Input.InputSystemCursor.Create(Microsoft.UI.Input.InputSystemCursorShape.SizeWestEast) : null);
+        Look.Cursors.Set(_divider, resize ? Microsoft.UI.Input.InputSystemCursorShape.SizeWestEast : null);
 
     double ColumnRatio()
     {
@@ -622,6 +624,8 @@ public sealed class Pages
             // and the like) until the page is shown again or frozen.
             if (v.CoreWebView2 is { } c)
             {
+                // Shown: woken now, not left to the engine noticing.
+                if (visible) Thaw(c);
                 var level = visible ? CoreWebView2MemoryUsageTargetLevel.Normal : CoreWebView2MemoryUsageTargetLevel.Low;
                 if (c.MemoryUsageTargetLevel != level) c.MemoryUsageTargetLevel = level;
             }
@@ -843,27 +847,57 @@ public sealed class Pages
     Microsoft.UI.Xaml.Media.Brush? GroundOf(Tab? tab) =>
         tab is { Url.Length: > 0 } && _views.ContainsKey(tab) && _grounds.TryGetValue(tab, out var ground) ? ground : null;
 
-    public Task<CoreWebView2Environment> EnvironmentAsync() =>
-        _environment ??= CoreWebView2Environment.CreateWithOptionsAsync(
+    public Task<CoreWebView2Environment> EnvironmentAsync() => _environment ??= CreateEnvironmentAsync();
+
+    /// The engine's main process while it runs, for a restart to wait on.
+    public uint? EngineProcessId
+    {
+        get
+        {
+            foreach (var view in _views.Values.Append(_profileView))
+                try { if (view?.CoreWebView2 is { } core) return core.BrowserProcessId; }
+                catch (Exception e) when (e is ObjectDisposedException or System.Runtime.InteropServices.COMException) { }
+            return null;
+        }
+    }
+
+    async Task<CoreWebView2Environment> CreateEnvironmentAsync()
+    {
+        var connection = await Connection;
+        await connection.PrepareEngineAsync(AppInfo.PathFor("WebView"));
+        return await CoreWebView2Environment.CreateWithOptionsAsync(
             null, AppInfo.PathFor("WebView"),
             new CoreWebView2EnvironmentOptions
             {
                 AreBrowserExtensionsEnabled = true,
-                AdditionalBrowserArguments = BrowserArguments(),
+                AdditionalBrowserArguments = BrowserArguments(connection),
                 // Edge's thin overlay scroll bars, which fade when scrolling stops.
                 ScrollBarStyle = _state.Settings.Look.ThinScrollbars
                     ? CoreWebView2ScrollbarStyle.FluentOverlay : CoreWebView2ScrollbarStyle.Default,
-            }).AsTask();
+            });
+    }
 
-    /// The engine's own switches for Settings › Page › From the page engine. It reads
-    /// them once, as it starts, so a change takes effect at the next start.
-    string BrowserArguments()
+    /// The engine's own switches for Settings › Page › From the page engine and
+    /// Settings › Connection. It reads them once, as it starts, so a change takes
+    /// effect at the next start.
+    string BrowserArguments(ConnectionNow connection)
     {
         var look = _state.Settings.Look;
         var features = new List<string>();
         // Pages with no dark look darkened: only while Dungaw is dark.
         if (look.DarkenPages && DarkAtStart()) { features.Add("WebContentsForceDark"); _darkened = true; }
-        return features.Count == 0 ? "" : "--enable-features=" + string.Join(",", features);
+        // One list of features: a second --enable-features would replace the first.
+        var switches = new List<string>(connection.EngineSwitches());
+        if (features.Count > 0) switches.Add("--enable-features=" + string.Join(",", features));
+        // Sound from the engine's main process, a direct child of Dungaw: apps that
+        // share a window with its sound (Discord) look only that far down for it.
+        if (look.ShareSound) switches.Add("--disable-features=AudioServiceOutOfProcess");
+        // For whoever is working on Dungaw, in a throwaway profile only: more switches
+        // (WebView2's own environment variable is overruled by the ones above).
+        if (AppInfo.DevProfile is not null && Environment.GetEnvironmentVariable("DUNGAW_ENGINE_ARGS") is { Length: > 0 } more)
+            switches.Add(more);
+        App.Debug("engine switches: " + string.Join(" ", switches));
+        return string.Join(" ", switches);
     }
 
     bool DarkAtStart() => _state.Settings.Theme switch
@@ -918,6 +952,18 @@ public sealed class Pages
     /// An extension asked for a pop-up window: show it, then complete the deferral.
     public event Action<Tab, CoreWebView2NewWindowRequestedEventArgs, Windows.Foundation.Deferral>? ExtensionWindowRequested;
 
+    /// A page asked for a window with a size or place of its own (Messenger's call,
+    /// a sign-in window): show it in a window, then complete the deferral
+    /// (HostWindowAsync does both).
+    public event Action<Tab, CoreWebView2NewWindowRequestedEventArgs, Windows.Foundation.Deferral>? PopupWindowRequested;
+
+    /// Hosts a requested window's page in host (a window of Dungaw's own): the
+    /// engine keeps treating it as the window the page asked for, so the opener
+    /// can talk to it and it can close itself.
+    public Task<WebView2?> HostWindowAsync(Tab opener, Tab tab, Panel host,
+        CoreWebView2NewWindowRequestedEventArgs e, Windows.Foundation.Deferral deferral, Action closed) =>
+        HostExtensionWindowAsync(opener, host, e, deferral, closed, tab);
+
     /// chrome.windows.create({ type: "popup" }) and the like. WebView2 doesn't say whether chrome.windows.create or chrome.tabs.create asked
     /// (both come with no size and a toolbar), so the address decides: the extension's
     /// own popup page, or Bitwarden's pop-out mark, goes to the panel; other pages are tabs.
@@ -933,11 +979,11 @@ public sealed class Pages
     /// Hosts the requested extension window in host: the engine keeps treating it as
     /// that window (so the extension can talk to it and close it), Dungaw draws it.
     public async Task<WebView2?> HostExtensionWindowAsync(Tab opener, Panel host,
-        CoreWebView2NewWindowRequestedEventArgs e, Windows.Foundation.Deferral deferral, Action closed)
+        CoreWebView2NewWindowRequestedEventArgs e, Windows.Foundation.Deferral deferral, Action closed, Tab? tab = null)
     {
         try
         {
-            var tab = new Tab(e.Uri, "", false, opener.IsPrivate, opener.ProfileName);
+            tab ??= new Tab(e.Uri, "", false, opener.IsPrivate, opener.ProfileName);
             var view = await BuildViewAsync(tab, host, visible: true);
             view.CoreWebView2.WindowCloseRequested += (_, _) => closed();
             // Closed by the extension itself (chrome.windows.remove, as Bitwarden does
@@ -1333,9 +1379,15 @@ public sealed class Pages
                 || (!tab.IsPrivate && _state.Sites.AllowPopups(Domains.HostOf(core.Source)));
             if (!allowed || OpenPopupTab is null) { e.Handled = true; return; }
             var deferral = e.GetDeferral(); _answering++;
-            // A pop-up window with a size or place of its own (a sign-in window) comes to
-            // the front; a link opened in a new tab or window stays behind this page.
+            // A pop-up window with a size or place of its own (a call, a sign-in
+            // window) opens as a window of its own, as in other browsers; a link
+            // opened in a new tab or window stays behind this page as a tab.
             bool popupWindow = e.WindowFeatures.HasSize || e.WindowFeatures.HasPosition;
+            if (popupWindow && PopupWindowRequested is not null)
+            {
+                PopupWindowRequested(tab, e, deferral);
+                return;
+            }
             var popup = OpenPopupTab(tab, popupWindow || !e.IsUserInitiated);
             _ = AttachPopupAsync(tab, popup, e, deferral);
         };

@@ -189,11 +189,14 @@ public sealed partial class MainWindow
         layout.Children.Add(header);
         Grid.SetRow(host, 1);
         layout.Children.Add(host);
-        // Down from the ⋮ menu at the top, up from a pinned button at the foot.
+        // Down from the ⋮ menu at the top of the column, up from a pinned button at
+        // its foot; down and in from the right in the toolbar, with tabs across the top.
+        bool inToolbar = Look.VisualTree.IsInside(anchor, TopBar);
         var flyout = Look.GlassLook.Dress(new Flyout
         {
             Content = layout,
-            Placement = anchor == MoreButton ? FlyoutPlacementMode.BottomEdgeAlignedLeft : FlyoutPlacementMode.TopEdgeAlignedRight,
+            Placement = inToolbar ? FlyoutPlacementMode.BottomEdgeAlignedRight
+                : anchor == MoreButton ? FlyoutPlacementMode.BottomEdgeAlignedLeft : FlyoutPlacementMode.TopEdgeAlignedRight,
         });
         close.Click += (_, _) => flyout.Hide();
         WebView2? view = null;

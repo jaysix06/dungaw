@@ -37,6 +37,7 @@ Pages are drawn by **WebView2**, the Microsoft Edge engine that comes with Windo
 - **Peek.** Shift+click a link to preview it over the page. Esc puts it away; Open in new tab (Ctrl+Enter) keeps it. Settings › Shortcuts › Peek at a link changes it to Ctrl+Shift+click, or turns it off.
 - **Bookmarks** (Ctrl+D, or the star in the address bar), searchable with Ctrl+Shift+O, in folders. They come up first in the address bar's suggestions, and can sit in a bar above the page (Settings › Bookmarks bar).
 - **Downloads** in Dungaw's own panel (Ctrl+J): progress, open, show in folder, cancel, retry. A tab opened just for a download closes by itself and the download carries on.
+- **Connection, for Dungaw only** (Settings › Connection). **Secure DNS** has Dungaw look addresses up with Cloudflare over an encrypted connection: 1.1.1.1, 1.1.1.2 (blocks malware and phishing) or 1.1.1.3 (also adult sites). **Route Dungaw through** sends everything it loads, its own downloads included, through Cloudflare WARP or a proxy you give it (SOCKS or HTTP, such as one from a VPN service). WARP has to be installed and in its proxy mode, which tunnels only the apps that use it; Settings can switch it to proxy mode. With a route, **leak protection** keeps calls and other live connections (WebRTC) to it, so sites can't see the computer's own address. If WARP isn't answering when Dungaw opens, Dungaw connects directly and Settings says so. Other apps on the computer aren't touched. The page engine reads these as it starts, so a change takes effect after Restart Dungaw.
 - **Tabs that freeze, then sleep.** A minute after you leave a tab, its page is frozen: it stops running and gives back memory, and comes back as you left it, without reloading (Settings › General). Tabs playing sound, on a call or downloading keep running.
 - **Tabs that sleep.** A tab you haven't looked at for 30 minutes (Settings › General) lets go of its page and loads it again when you choose it; it's dimmed meanwhile. When Windows runs short of memory, the longest-unused tab sleeps straight away. Tabs playing sound or downloading never sleep.
 - **The site card** (the shield in the address bar): whether the connection is secure, the blocker for this site, **keep this site awake**, pop-ups, the permissions it has asked for (change any), and clearing just this site's cookies and data.
@@ -78,6 +79,8 @@ Like uBlock, it respects the lists' own exceptions. EasyList turns off generic h
 | A check for a newer version, once a day | GitHub Releases for this repository (installed copies only) |
 | Extensions you add | Downloaded from the Chrome Web Store |
 | The engine's own services | Microsoft's, such as SmartScreen, as Windows' settings have them |
+| Address lookups, with Secure DNS on | Cloudflare (cloudflare-dns.com, or its security or family resolver), instead of Windows' DNS server |
+| Everything Dungaw loads, with a route on | Cloudflare WARP, or the proxy you gave, which reaches the sites for it |
 
 Dungaw itself has no account, server, telemetry or crash reporting.
 

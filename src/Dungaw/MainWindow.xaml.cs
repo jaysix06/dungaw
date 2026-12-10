@@ -33,14 +33,17 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         AddressBox.RegisterPropertyChangedCallback(AutoSuggestBox.IsSuggestionListOpenProperty, OnSuggestionListOpenChanged);
         SetUpAddressGlow();
+        SetUpAddressMenu();
         Look.GlassLook.Dress(ShieldFlyout);
         if (MoreButton.Flyout is { } more) Look.GlassLook.Dress(more);
         Title = AppInfo.Name;
         _state = new AppState(DispatcherQueue);
+        // Before anything goes online: pages and Dungaw's own requests go the same way.
+        var connection = ConnectionNow.StartAsync(_state.Settings.Connection);
         _shield = new ShieldService(_state, DispatcherQueue);
         // Before any page view starts the engine, which loads the extensions.
         ExtensionManager.PrepareInstalled();
-        _pages = new Pages(PageHost, _state, _shield) { ScreenColour = ScreenColourAt };
+        _pages = new Pages(PageHost, _state, _shield) { ScreenColour = ScreenColourAt, Connection = connection };
         _pages.Covered += covered => { _pageCovered = covered; ShowCardSurface(); };
         _updater = new Updates.Updater(_state, DispatcherQueue);
         _state.CaptureSession = CaptureSession;
@@ -48,6 +51,9 @@ public sealed partial class MainWindow : Window
         SetUpWindow();
         SetUpTabs();
         SetUpSwiper();
+        SetUpSpaceDrag();
+        SetUpTopBar();
+        SetUpPopupWindows();
         SetUpMotion();
         SetUpShortcuts();
         SetUpPanels();
@@ -67,10 +73,32 @@ public sealed partial class MainWindow : Window
         _ = _shield.StartAsync();
         _shield.Updated += UpdateShield;
         _updater.Changed += () =>
-            Motion.Toggle(UpdateDot, _updater.State == Updates.UpdateState.Ready, e => Motion.Pop(e, 120, 0.2f));
+        {
+            bool ready = _updater.State == Updates.UpdateState.Ready;
+            Motion.Toggle(UpdateDot, ready, e => Motion.Pop(e, 120, 0.2f));
+            // With tabs across the top, the settings button is out of sight: on the ⋮ menu.
+            Motion.Toggle(TopUpdateDot, ready && TopOn, e => Motion.Pop(e, 120, 0.2f));
+        };
         _updater.Start();
 
-        Closed += (_, _) => SaveEverything();
+        Closed += (_, _) => { if (!_restarting) SaveEverything(); };
+    }
+
+    bool _restarting;
+
+    /// Settings › Connection's "Restart Dungaw": save, start a new Dungaw that waits
+    /// for this one's page engine to finish closing, then close.
+    void Restart()
+    {
+        if (Environment.ProcessPath is not { } exe) return;
+        SaveEverything();
+        _restarting = true;
+        var start = new System.Diagnostics.ProcessStartInfo(exe) { UseShellExecute = false };
+        if (_pages.EngineProcessId is { } engine) start.Environment[ConnectionNow.WaitForEngineVariable] = engine.ToString();
+        // So the new one doesn't hand itself to this one, which is on its way out.
+        Microsoft.Windows.AppLifecycle.AppInstance.GetCurrent().UnregisterKey();
+        System.Diagnostics.Process.Start(start);
+        Close();
     }
 
     void SaveEverything()
@@ -213,7 +241,10 @@ public sealed partial class MainWindow : Window
         Sidebar.Visibility = top || folded ? Visibility.Collapsed : Visibility.Visible;
         SidebarColumn.Width = top || folded ? new GridLength(0) : new GridLength(_state.Settings.SidebarWidth);
         TitleStrip.Visibility = top ? Visibility.Collapsed : Visibility.Visible;
-        SetTitleBar(top ? TopDragArea : TitleStrip);
+        // Up top the window drags by the tab strip (short of its tabs and +).
+        SetTitleBar(top ? TopStrip : TitleStrip);
+        MoveTools(top);
+        if (top) FitTopBarSoon();
 
         TopTabsView.ItemsSource = top ? _tabs.Normal : null;
         TopPinnedView.ItemsSource = top ? _tabs.Pinned : null;
@@ -447,6 +478,13 @@ public sealed partial class MainWindow : Window
         }
         if (_addressPlace == AddressPlace.Title && TitleStrip.Visibility == Visibility.Visible) Add(TitleAddressSlot);
         if (FoldedNavSlot.Visibility == Visibility.Visible && FoldedNavButtons.Children.Count > 0) Add(FoldedNavButtons);
+        if (TopBar.Visibility == Visibility.Visible)
+        {
+            // The tabs and + take clicks; the rest of the strip drags the window.
+            if (_tabs.Pinned.Count > 0) Add(TopPinnedView);
+            if (_tabs.Normal.Count > 0) Add(TopTabsView);
+            Add(TopNewTabButton);
+        }
         if (rects.Count == 0) source.ClearRegionRects(NonClientRegionKind.Passthrough);
         else source.SetRegionRects(NonClientRegionKind.Passthrough, [.. rects]);
     }
@@ -620,6 +658,8 @@ public sealed partial class MainWindow : Window
         ShowSpaceTabs();
         UpdateSpaceName();
         ApplyBackdrop();
+        // The space in front always has a button at the foot.
+        FitSpaces();
         if (!swiped) _ = Motion.SlideIn(SpacePage, 28 * way, 300);
         if (SpacesView.ContainerFromItem(target) is ContentPresenter { Content: not null } holder
             && VisualTreeHelper.GetChildrenCount(holder) > 0 && VisualTreeHelper.GetChild(holder, 0) is UIElement button)
@@ -639,6 +679,7 @@ public sealed partial class MainWindow : Window
         SpaceNameText.Text = _space.Name;
         UpdatePinSeparator();
         UpdateSwipeNeighbours();
+        UpdateTopSpaceButton();
     }
 
     /// The line between the pinned tabs and the rest, while anything is pinned.
@@ -647,6 +688,8 @@ public sealed partial class MainWindow : Window
 
     void OnSpaceClick(object sender, RoutedEventArgs e)
     {
+        // The release at the end of dragging it elsewhere.
+        if (_spaceDragged) return;
         if ((sender as FrameworkElement)?.DataContext is Space s) SwitchSpace(s);
     }
 
@@ -1232,6 +1275,14 @@ public sealed partial class MainWindow : Window
 
     void OnAddressGotFocus(object sender, RoutedEventArgs e)
     {
+        if (_addressMenuReturning)
+        {
+            // Back from its right-click menu: as it was, nothing selected anew.
+            _addressMenuReturning = false;
+            StyleAddressField();
+            UpdateFieldButtons();
+            return;
+        }
         ExpandAddress();
         StyleAddressField();
         UpdateFieldButtons();
@@ -1290,7 +1341,8 @@ public sealed partial class MainWindow : Window
     void OnAddressLostFocus(object sender, RoutedEventArgs e)
     {
         StyleAddressField();
-        if (_movingAddress) return;
+        // Moving, or its right-click menu took the keyboard for a moment.
+        if (_movingAddress || _addressMenuOpen) return;
         AddressLeft();
     }
 
@@ -1565,6 +1617,7 @@ public sealed partial class MainWindow : Window
         var decision = tab.IsPrivate
             ? tab.PrivatePermissions.GetValueOrDefault(kind, SiteDecision.Ask)
             : _state.Sites.Decision(host, kind);
+        if (decision == SiteDecision.Ask && AskInPopupWindow(tab, e, deferral)) return;
         if (decision != SiteDecision.Ask)
         {
             e.State = StateOf(decision);
@@ -1579,7 +1632,7 @@ public sealed partial class MainWindow : Window
     {
         if (_asks.Count == 0) { _ = Motion.Close(PermissionBar, b => Motion.SlideOut(b, 0, -10, 180)); return; }
         var (tab, e, _) = _asks.Peek();
-        var site = Domains.Site(Domains.HostOf(e.Uri));
+        var site = Domains.Site(Domains.HostOf(e.Uri)) is { Length: > 0 } s ? s : "This page";
         PermissionText.Text = $"{site} wants to {PermissionVerb(e.PermissionKind.ToString())}." +
                               (tab.IsPrivate ? " (Remembered only in this private tab.)" : "");
         if (!Motion.IsShown(PermissionBar)) _ = Motion.Open(PermissionBar, b => Motion.FadeUp(b, 0, -12, 360));
@@ -1657,14 +1710,18 @@ public sealed partial class MainWindow : Window
         var candidates = _pages.AwakeTabs
             .Where(t => t != _tabs.Selected && t != _tabs.Selected?.Partner)
             .Where(t => !(t.IsPrivate ? t.KeepAwake : _state.Sites.KeepAwake(Domains.HostOf(t.Url))))
+            .Where(t => !HasPopupWindow(t))
             .OrderBy(t => t.LastActive)
             .ToList();
         if (minutes > 0)
             foreach (var t in candidates.Where(t => now - t.LastActive > TimeSpan.FromMinutes(minutes)))
                 _pages.TrySleep(t);
         // Out of sight for a minute: frozen (the page kept, its memory let go) long before it sleeps.
+        // Never chat and mail: frozen, they lose their live connection, and new
+        // messages stop coming (and may not load when the tab is shown again).
         if (_state.Settings.FreezeTabs)
-            foreach (var t in candidates.Where(t => t.HasView && now - t.LastActive >= TimeSpan.FromMinutes(1)))
+            foreach (var t in candidates.Where(t => t.HasView && now - t.LastActive >= TimeSpan.FromMinutes(1)
+                                                    && !Domains.IsLiveSite(Domains.HostOf(t.Url))))
                 _ = _pages.TryFreezeAsync(t);
         if (pressure)
             foreach (var t in candidates)
@@ -1736,8 +1793,10 @@ public sealed partial class MainWindow : Window
         Tip(ReloadButton, "Reload", "reload");
         Tip(StarButton, "Bookmark this page", "bookmark");
         Tip(NewTabButton, "New tab", "newtab");
+        Tip(TopNewTabButton, "New tab", "newtab");
         Tip(NewSpaceButton, "New space", "newspace");
         Tip(SettingsButton, "Settings", "settings");
+        SettingsMenuItem.KeyboardAcceleratorTextOverride = KeyHints.Of("settings");
         DownloadsMenuItem.KeyboardAcceleratorTextOverride = KeyHints.Of("downloads");
         BookmarksMenuItem.KeyboardAcceleratorTextOverride = KeyHints.Of("bookmarks");
         HistoryMenuItem.KeyboardAcceleratorTextOverride = KeyHints.Of("history");
@@ -2071,6 +2130,7 @@ public sealed partial class MainWindow : Window
 
         SettingsView.Initialize(_state, _shield, _pages, _updater);
         SettingsView.RestartToUpdateRequested += RestartToUpdate;
+        SettingsView.RestartRequested += Restart;
         SettingsView.Dismissed += CloseOverlays;
         SettingsView.AppearanceChanged += ApplyAppearance;
         SettingsView.GlassChanged += ApplyBackdrop;

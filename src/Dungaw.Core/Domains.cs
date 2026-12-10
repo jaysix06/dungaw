@@ -104,6 +104,22 @@ public static class Domains
                 && host[host.Length - domain.Length - 1] == '.');
     }
 
+    /// Chat and mail that keep a live connection open for new messages. Freezing
+    /// their tabs drops it, and they don't always pick it up again when shown.
+    static readonly string[] LiveSites =
+    [
+        "facebook.com", "messenger.com", "web.whatsapp.com", "discord.com", "app.slack.com",
+        "teams.microsoft.com", "teams.live.com", "web.telegram.org", "mail.google.com",
+        "chat.google.com", "outlook.live.com", "outlook.office.com", "instagram.com",
+    ];
+
+    /// Whether host is a chat or mail site that must keep its live connection (never frozen).
+    public static bool IsLiveSite(string host)
+    {
+        var h = host.Trim().ToLowerInvariant();
+        return LiveSites.Any(site => Matches(h, site));
+    }
+
     /// The host and each of its parents: a.b.example.com, b.example.com, example.com, com.
     public static IEnumerable<string> SelfAndParents(string host)
     {

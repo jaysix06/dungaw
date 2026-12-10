@@ -16,6 +16,19 @@ public class SharedHelperTests
         Assert.Equal(expected, Domains.WithoutWww(host));
 
     [Theory]
+    [InlineData("www.facebook.com", true)]
+    [InlineData("web.facebook.com", true)]
+    [InlineData("www.messenger.com", true)]
+    [InlineData("web.whatsapp.com", true)]
+    [InlineData("whatsapp.com", false)]
+    [InlineData("Mail.Google.com", true)]
+    [InlineData("www.google.com", false)]
+    [InlineData("notfacebook.com", false)]
+    [InlineData("", false)]
+    public void IsLiveSite_knows_chat_and_mail(string host, bool live) =>
+        Assert.Equal(live, Domains.IsLiveSite(host));
+
+    [Theory]
     [InlineData("https://example.com/", true, true)]
     [InlineData("HTTP://example.com/", true, false)]
     [InlineData("file:///C:/a.html", false, false)]

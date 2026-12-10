@@ -107,6 +107,7 @@ public sealed partial class SettingsPanel : UserControl
         OpenWall();
         OpenShortcuts();
         OpenDownloads();
+        OpenConnection();
         _loading = false;
         SearchBox.Text = "";
         BuildIndex();
@@ -243,6 +244,7 @@ public sealed partial class SettingsPanel : UserControl
         new("Bookmarks", "Bookmarks bar", "A row of bookmarks above the page."),
         new("Wall", "Blank tab", "The wall a blank tab shows."),
         new("Downloads", "Downloads", "How files come down, and how fast."),
+        new("Connection", "Connection", "Secure DNS, and the way Dungaw reaches the web."),
         new("Privacy", "Privacy and blocking", "Ads and trackers, and what sites keep."),
         new("Shortcuts", "Shortcuts", "Keys for every command."),
         new("About", "About and updates", "Version, updates and what Dungaw sends."),
@@ -252,7 +254,7 @@ public sealed partial class SettingsPanel : UserControl
     [
         ("General", GeneralSection), ("Appearance", AppearanceSection), ("Tabs", TabsSection),
         ("Address", AddressSection), ("Page", PageSection), ("Bookmarks", BookmarksSection),
-        ("Wall", WallSection), ("Downloads", DownloadsSection), ("Privacy", PrivacySection), ("Shortcuts", ShortcutsSection),
+        ("Wall", WallSection), ("Downloads", DownloadsSection), ("Connection", ConnectionSection), ("Privacy", PrivacySection), ("Shortcuts", ShortcutsSection),
         ("About", AboutSection),
     ];
 
@@ -437,6 +439,7 @@ public sealed partial class SettingsPanel : UserControl
         LoadingLineToggle.IsOn = look.LoadingLine;
         LinkPreviewToggle.IsOn = look.LinkPreview;
         FoldToIconsToggle.IsOn = look.FoldToIcons;
+        ResizableSidebarToggle.IsOn = look.ResizableSidebar;
         NowPlayingToggleSwitch.IsOn = look.NowPlaying;
         LettersToggle.IsOn = look.Letters;
         AddressAbovePageToggle.IsOn = look.AddressAbovePage;
@@ -444,6 +447,7 @@ public sealed partial class SettingsPanel : UserControl
         AddressWidthSlider.Value = look.AddressWidth;
         DarkenPagesToggle.IsOn = look.DarkenPages;
         ThinScrollbarsToggle.IsOn = look.ThinScrollbars;
+        ShareSoundToggle.IsOn = look.ShareSound;
         BookmarksBarToggle.IsOn = look.BookmarksBar;
         BookmarksIconsToggle.IsOn = look.BookmarksBarIconsOnly;
         BookmarksNewTabToggle.IsOn = look.BookmarksBarNewTabOnly;
@@ -503,12 +507,14 @@ public sealed partial class SettingsPanel : UserControl
         look.LoadingLine = LoadingLineToggle.IsOn;
         look.LinkPreview = LinkPreviewToggle.IsOn;
         look.FoldToIcons = FoldToIconsToggle.IsOn;
+        look.ResizableSidebar = ResizableSidebarToggle.IsOn;
         look.NowPlaying = NowPlayingToggleSwitch.IsOn;
         look.Letters = LettersToggle.IsOn;
         look.AddressAbovePage = AddressAbovePageToggle.IsOn;
         look.MinimalAddress = MinimalAddressToggle.IsOn;
         look.DarkenPages = DarkenPagesToggle.IsOn;
         look.ThinScrollbars = ThinScrollbarsToggle.IsOn;
+        look.ShareSound = ShareSoundToggle.IsOn;
         look.BookmarksBar = BookmarksBarToggle.IsOn;
         look.BookmarksBarIconsOnly = BookmarksIconsToggle.IsOn;
         look.BookmarksBarNewTabOnly = BookmarksNewTabToggle.IsOn;

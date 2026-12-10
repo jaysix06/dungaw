@@ -43,6 +43,38 @@ public class HistoryRemovalTests
     }
 
     [Fact]
+    public void Remove_since_takes_only_pages_visited_from_then_on()
+    {
+        var h = new History();
+        h.Record("https://example.com/old", "", Now.AddDays(-3));
+        h.Record("https://example.com/edge", "", Now.AddHours(-2));
+        h.Record("https://example.com/new", "", Now);
+        int changes = 0;
+        h.Changed += () => changes++;
+        Assert.Equal(2, h.CountSince(Now.AddHours(-2)));
+        Assert.Equal(2, h.RemoveSince(Now.AddHours(-2)));
+        Assert.Equal(["https://example.com/old"], h.Visits.Select(v => v.Url));
+        Assert.Equal(1, changes);
+        Assert.Equal(0, h.RemoveSince(Now));
+        Assert.Equal(1, changes);
+    }
+
+    [Fact]
+    public void Periods_start_where_people_expect()
+    {
+        var wednesday = new DateTime(2026, 12, 2, 15, 30, 0, DateTimeKind.Local);
+        DateTime Local(HistoryPeriod p, DayOfWeek first) => History.Since(p, wednesday, first).ToLocalTime();
+        Assert.Equal(new DateTime(2026, 12, 2), Local(HistoryPeriod.Today, DayOfWeek.Monday));
+        Assert.Equal(new DateTime(2026, 11, 30), Local(HistoryPeriod.Week, DayOfWeek.Monday));
+        Assert.Equal(new DateTime(2026, 11, 29), Local(HistoryPeriod.Week, DayOfWeek.Sunday));
+        Assert.Equal(new DateTime(2026, 12, 1), Local(HistoryPeriod.Month, DayOfWeek.Monday));
+        Assert.Equal(DateTime.MinValue, History.Since(HistoryPeriod.All, wednesday, DayOfWeek.Monday));
+        // On the week's first day, the week starts that morning.
+        var monday = new DateTime(2026, 11, 30, 8, 0, 0, DateTimeKind.Local);
+        Assert.Equal(new DateTime(2026, 11, 30), History.Since(HistoryPeriod.Week, monday, DayOfWeek.Monday).ToLocalTime());
+    }
+
+    [Fact]
     public void Days_read_as_people_say_them()
     {
         var saved = CultureInfo.CurrentCulture;

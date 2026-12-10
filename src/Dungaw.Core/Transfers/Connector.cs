@@ -18,6 +18,11 @@ public sealed class Connector
 
     readonly ConcurrentDictionary<string, IPAddress> _worked = new(StringComparer.OrdinalIgnoreCase);
 
+    /// Where hosts are looked up instead of Windows' resolver: Settings › Connection's
+    /// secure DNS, set once as Dungaw starts (null: Windows'). App-wide, as
+    /// HttpClient.DefaultProxy is.
+    public static Func<string, CancellationToken, Task<IPAddress[]>>? Lookup { get; set; }
+
     /// For SocketsHttpHandler.ConnectCallback.
     public async ValueTask<Stream> ConnectAsync(SocketsHttpConnectionContext context, CancellationToken cancel)
     {
@@ -37,7 +42,9 @@ public sealed class Connector
     static async Task<IPAddress[]> AddressesAsync(string host, CancellationToken cancel)
     {
         if (IPAddress.TryParse(host.Trim('[', ']'), out var literal)) return [literal];
-        var found = await Dns.GetHostAddressesAsync(host, cancel).ConfigureAwait(false);
+        var found = Lookup is { } lookup
+            ? await lookup(host, cancel).ConfigureAwait(false)
+            : await Dns.GetHostAddressesAsync(host, cancel).ConfigureAwait(false);
         if (found.Length == 0) throw new SocketException((int)SocketError.HostNotFound);
         return found;
     }

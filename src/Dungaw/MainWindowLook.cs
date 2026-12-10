@@ -63,13 +63,16 @@ public sealed partial class MainWindow
         // The column as a strip of icons takes its room like the full column.
         bool iconsOnly = ApplyTabsLook(top, folded);
         bool away = folded && !iconsOnly;
+        ShowSidebarGrip(top, folded);
         _pageMargin = !look.PageCard ? new Thickness(0)
             : top ? new Thickness(8, 4, 8, 8) : away ? new Thickness(8, 0, 8, 8) : new Thickness(0, 0, 8, 8);
         FillBookmarksBar();
         ShowBookmarksBar();
 
-        TopBar.Height = look.CompactTabBar ? 36 : 44;
-        TopBar.Padding = look.CompactTabBar ? new Thickness(8, 0, 8, 0) : new Thickness(8, 4, 8, 0);
+        // Two rows up top: the tabs, then the toolbar; both a little lower when compact.
+        TopStrip.Height = look.CompactTabBar ? 34 : 38;
+        TopStrip.Padding = look.CompactTabBar ? new Thickness(8, 2, 0, 0) : new Thickness(8, 4, 0, 0);
+        TopToolbar.Height = look.CompactTabBar ? 36 : 40;
 
         var nav = look.NavButtons ? Visibility.Visible : Visibility.Collapsed;
         BackButton.Visibility = ForwardButton.Visibility = ReloadButton.Visibility = nav;
@@ -229,6 +232,8 @@ public sealed partial class MainWindow
         item.HorizontalContentAlignment = iconsOnly ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
         item.CornerRadius = new CornerRadius(iconsOnly ? 8 : 4);
         row.Padding = iconsOnly ? new Thickness(0) : new Thickness(2, 0, 0, 0);
+        // As wide as a pinned tile in a strip, so the icon shares the tiles' middle.
+        if (iconsOnly) row.Width = 44; else row.ClearValue(FrameworkElement.WidthProperty);
         row.HorizontalAlignment = iconsOnly ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
         if (Look.VisualTree.FindChild<TextBlock>(row, t => t.Tag is "title") is { } title)
         {
@@ -236,11 +241,17 @@ public sealed partial class MainWindow
             // A strip of icons: the title (and what goes with it) and the close button go.
             if (title.Parent is UIElement titleRow) titleRow.Visibility = iconsOnly ? Visibility.Collapsed : Visibility.Visible;
         }
-        if (row.ColumnDefinitions.Count == 3)
+        // The icon, title, speaker and close cells: in a strip only the icon keeps
+        // room, with no spacing or padding left over to push it off the middle
+        // (empty columns still count their spacing).
+        if (Look.VisualTree.FindChild<Grid>(row, g => g.Tag is "cells") is { ColumnDefinitions.Count: 4 } cells)
         {
-            row.ColumnDefinitions[1].Width = iconsOnly ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
-            row.ColumnDefinitions[2].Width = iconsOnly ? new GridLength(0) : GridLength.Auto;
-            row.ColumnSpacing = iconsOnly ? 0 : 8;
+            cells.ColumnDefinitions[1].Width = iconsOnly ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+            cells.ColumnDefinitions[2].Width = cells.ColumnDefinitions[3].Width = iconsOnly ? new GridLength(0) : GridLength.Auto;
+            cells.ColumnSpacing = iconsOnly ? 0 : 8;
+            cells.Padding = iconsOnly ? new Thickness(0) : new Thickness(2, 0, 0, 0);
+            if (iconsOnly) cells.Width = 16; else cells.ClearValue(FrameworkElement.WidthProperty);
+            cells.HorizontalAlignment = iconsOnly ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
         }
         Look.Selection.Mark(item, item.IsSelected);
         HookTabHover(list, item);

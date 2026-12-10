@@ -40,7 +40,7 @@ public sealed partial class MainWindow
         PinSeparator.Margin = _iconsOnly ? new Thickness(8, 2, 8, 8) : new Thickness(6, 2, 6, 8);
         UpdateSwipeNeighbours();
 
-        TopAddressColumn.Width = new GridLength(Math.Clamp(look.AddressWidth, 200, 800));
+        SizeTopAddress();
 
         if (Tab.PreferLetters != look.Letters)
         {

@@ -215,6 +215,10 @@ public sealed class LookPrefs
     /// when it stops (from the next start). A new name for what was
     /// FadeScrollbars (off by default), so everyone starts with them on.
     public bool ThinScrollbars { get; set; } = true;
+    /// Sound played from the engine's main process, which Dungaw starts itself,
+    /// not from a process of its own one level further down: apps that share a
+    /// window with its sound (Discord) find it there (from the next start).
+    public bool ShareSound { get; set; } = true;
     /// Bookmarks in a row above the page; as icons only (names on hover); only
     /// on new tabs.
     public bool BookmarksBar { get; set; }
@@ -222,6 +226,8 @@ public sealed class LookPrefs
     public bool BookmarksBarNewTabOnly { get; set; }
     /// Ctrl+S leaves the column as a narrow strip of icons instead of folding it away.
     public bool FoldToIcons { get; set; }
+    /// The column's right edge can be dragged to make it wider or narrower.
+    public bool ResizableSidebar { get; set; }
     /// Tabs show the site's first letter instead of its icon.
     public bool Letters { get; set; }
     /// What another tab is playing, at the foot of the column: pause it, play it
@@ -352,6 +358,29 @@ public sealed class DownloadPrefs
     public double? LimitBytesPerSecond => LimitSpeed && LimitMegabytesPerSecond > 0 ? LimitMegabytesPerSecond * 1024 * 1024 : null;
 }
 
+/// Settings › Connection: how Dungaw (and only Dungaw) reaches the web. The page
+/// engine reads these as it starts, so a change takes effect at the next start.
+public sealed class ConnectionPrefs
+{
+    /// One of Network.SecureDns.All's ids: "off", "cloudflare", "malware" or "family".
+    public string SecureDns { get; set; } = "off";
+    /// One of Network.Routes: "direct", "warp" or "proxy".
+    public string Route { get; set; } = "direct";
+    /// For the "proxy" route: as typed ("socks5://host:1080", "host:8080").
+    public string ProxyAddress { get; set; } = "";
+    /// Where Cloudflare WARP listens in its proxy mode (127.0.0.1:port).
+    public int WarpPort { get; set; } = Network.Warp.DefaultPort;
+
+    public ConnectionPrefs Copy() => (ConnectionPrefs)MemberwiseClone();
+
+    /// Whether the engine would start differently with these than with other.
+    public bool SameAs(ConnectionPrefs other) =>
+        Network.SecureDns.For(SecureDns).Id == Network.SecureDns.For(other.SecureDns).Id
+        && Network.Routes.Of(Route) == Network.Routes.Of(other.Route)
+        && (Network.Routes.Of(Route) != Network.Routes.Proxy || ProxyAddress.Trim() == other.ProxyAddress.Trim())
+        && (Network.Routes.Of(Route) != Network.Routes.Warp || WarpPort == other.WarpPort);
+}
+
 public sealed class WindowPlacement
 {
     public int X { get; set; }
@@ -383,6 +412,9 @@ public sealed class Settings
 
     /// Settings › Downloads.
     public DownloadPrefs Downloads { get; set; } = new();
+
+    /// Settings › Connection.
+    public ConnectionPrefs Connection { get; set; } = new();
 
     /// Extensions with their own button at the foot of the sidebar (by id), in order.
     public List<string> PinnedExtensions { get; set; } = [];

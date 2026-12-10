@@ -38,6 +38,9 @@ public sealed partial class MainWindow
     {
         if (args.InRecycleQueue || args.ItemContainer is not SelectorItem item) return;
         if (sender == PinnedView) item.Margin = _iconsOnly ? new Thickness(0, 0, 0, 4) : new Thickness(0, 0, 4, 4);
+        // Across the top tabs share the strip's width; pinned ones are a little lower, to fit it.
+        if (sender == TopTabsView && item is ListViewItem topTab) SizeTopTab(topTab);
+        if (sender == TopPinnedView && item.ContentTemplateRoot is FrameworkElement pin) { pin.Width = 40; pin.Height = 32; }
         // Rows below one that comes or goes slide to their new places.
         Motion.Glide(item);
         if (item.ContentTemplateRoot is not FrameworkElement row) return;

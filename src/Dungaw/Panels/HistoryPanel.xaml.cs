@@ -177,9 +177,45 @@ public sealed partial class HistoryPanel : UserControl
         e.Handled = true;
     }
 
+    /// How far back Clear history goes; today at first, the least to lose.
+    HistoryPeriod _clearPeriod = HistoryPeriod.Today;
+    static readonly string[] PeriodNames = ["Today", "This week", "This month", "All time"];
+
+    DateTime ClearFrom() => History.Since(_clearPeriod, DateTime.Now, CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek);
+
+    void OnClearOpening(object? sender, object e)
+    {
+        _clearPeriod = HistoryPeriod.Today;
+        ClearPeriodSlot.Child = Segmented.Make(PeriodNames, (int)_clearPeriod, i =>
+        {
+            _clearPeriod = (HistoryPeriod)i;
+            ShowClearSummary();
+        });
+        ShowClearSummary();
+    }
+
+    /// What the button will take, in words, before it's pressed.
+    void ShowClearSummary()
+    {
+        int count = History?.CountSince(ClearFrom()) ?? 0;
+        string when = _clearPeriod switch
+        {
+            HistoryPeriod.Today => "visited today",
+            HistoryPeriod.Week => "visited this week",
+            HistoryPeriod.Month => "visited this month",
+            _ => "in history",
+        };
+        ClearSummary.Text = count == 0
+            ? $"No pages {when}."
+            : $"Removes {Words.Count(count, "page")} {when}. This can't be undone.";
+        ClearButton.IsEnabled = count > 0;
+    }
+
     void OnClearClick(object sender, RoutedEventArgs e)
     {
-        History?.Clear();
+        if (History is null) return;
+        if (_clearPeriod == HistoryPeriod.All) History.Clear();
+        else History.RemoveSince(ClearFrom());
         ClearFlyout.Hide();
         Refresh();
     }

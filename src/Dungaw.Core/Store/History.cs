@@ -10,6 +10,9 @@ public sealed class Visit
 
 public sealed record Suggestion(string Url, string Title);
 
+/// How far back "Clear history" goes.
+public enum HistoryPeriod { Today, Week, Month, All }
+
 /// Pages you have been to, kept on this computer only, for the address field's
 /// suggestions and the history panel. Private tabs never reach it.
 public sealed class History
@@ -73,6 +76,35 @@ public sealed class History
     {
         _byUrl.Clear();
         Changed?.Invoke();
+    }
+
+    /// Forgets every page last visited at or after fromUtc: how many went.
+    public int RemoveSince(DateTime fromUtc)
+    {
+        var gone = _byUrl.Values.Where(v => v.LastVisit >= fromUtc).Select(v => v.Url).ToList();
+        foreach (var url in gone) _byUrl.Remove(url);
+        if (gone.Count > 0) Changed?.Invoke();
+        return gone.Count;
+    }
+
+    /// How many pages were last visited at or after fromUtc.
+    public int CountSince(DateTime fromUtc) => _byUrl.Values.Count(v => v.LastVisit >= fromUtc);
+
+    /// Where a period of history starts, in UTC, for "Clear history": today since
+    /// midnight, this week since its first day (the culture's), this month since
+    /// the 1st, all of it since ever.
+    public static DateTime Since(HistoryPeriod period, DateTime nowLocal, DayOfWeek firstDayOfWeek)
+    {
+        var today = nowLocal.Date;
+        var start = period switch
+        {
+            HistoryPeriod.Today => today,
+            HistoryPeriod.Week => today.AddDays(-(((int)today.DayOfWeek - (int)firstDayOfWeek + 7) % 7)),
+            HistoryPeriod.Month => new DateTime(today.Year, today.Month, 1),
+            _ => DateTime.MinValue,
+        };
+        if (start == DateTime.MinValue) return DateTime.MinValue;
+        return DateTime.SpecifyKind(start, DateTimeKind.Local).ToUniversalTime();
     }
 
     static bool IsWorthRemembering(string url) =>

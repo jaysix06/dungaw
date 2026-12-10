@@ -84,11 +84,13 @@
                            Text="Right-click a page to open it in a new tab or forget its whole site." />
                 <Button Content="Clear history…" HorizontalAlignment="Right">
                     <Button.Flyout>
-                        <Flyout x:Name="ClearFlyout">
-                            <StackPanel Width="240" Spacing="10">
-                                <TextBlock TextWrapping="Wrap"
-                                           Text="Remove every page from history? This can't be undone." />
-                                <Button Content="Clear history" Click="OnClearClick"
+                        <Flyout x:Name="ClearFlyout" Opening="OnClearOpening">
+                            <!-- How far back: today, this week, this month or all of it. -->
+                            <StackPanel Width="320" Spacing="10">
+                                <Border x:Name="ClearPeriodSlot" />
+                                <TextBlock x:Name="ClearSummary" TextWrapping="Wrap" FontSize="12"
+                                           Foreground="{ThemeResource MutedTextBrush}" />
+                                <Button x:Name="ClearButton" Content="Clear history" Click="OnClearClick"
                                         Style="{StaticResource DangerButton}" />
                             </StackPanel>
                         </Flyout>

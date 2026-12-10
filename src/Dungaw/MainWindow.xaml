@@ -69,7 +69,7 @@
                     <Rectangle Margin="-6,1,-2,1" RadiusX="7" RadiusY="7" IsHitTestVisible="False"
                                Stroke="{ThemeResource PrivateStrokeBrush}" StrokeThickness="1" StrokeDashArray="3 2"
                                Visibility="{x:Bind IsPrivate}" />
-                    <Grid ColumnSpacing="8" Padding="2,0,0,0">
+                    <Grid Tag="cells" ColumnSpacing="8" Padding="2,0,0,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="16" />
                             <ColumnDefinition Width="*" />
@@ -129,51 +129,104 @@
         <!-- Glass's grain (Settings › Appearance), under everything; the page covers it. -->
         <look:GrainLayer x:Name="Grain" Grid.ColumnSpan="2" Grid.RowSpan="2" Visibility="Collapsed" />
 
-        <!-- Tabs across the top (Ctrl+Shift+S); hidden while they run down the side. -->
-        <Grid x:Name="TopBar" Grid.ColumnSpan="2" Height="44" Padding="8,4,8,0" ColumnSpacing="6"
-              Visibility="Collapsed">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" MinWidth="120" />
-                <ColumnDefinition x:Name="TopAddressColumn" Width="320" />
-                <ColumnDefinition Width="140" />
-            </Grid.ColumnDefinitions>
-            <StackPanel x:Name="TopNavSlot" Orientation="Horizontal" VerticalAlignment="Center" />
-            <ListView x:Name="TopPinnedView" Grid.Column="1" SelectionMode="None" IsItemClickEnabled="True"
-                      ItemClick="OnTabItemClick" ItemTemplate="{StaticResource PinTemplate}"
-                      ContainerContentChanging="OnTabContainerChanging"
-                      ScrollViewer.HorizontalScrollMode="Enabled" ScrollViewer.VerticalScrollMode="Disabled"
-                      ScrollViewer.HorizontalScrollBarVisibility="Hidden">
-                <ListView.Resources>
-                    <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="Transparent" />
-                    <SolidColorBrush x:Key="ListViewItemBackgroundPressed" Color="Transparent" />
-                </ListView.Resources>
-                <ListView.ItemContainerTransitions><TransitionCollection /></ListView.ItemContainerTransitions>
-                <ListView.ItemsPanel>
-                    <ItemsPanelTemplate><ItemsStackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
-                </ListView.ItemsPanel>
-            </ListView>
-            <ListView x:Name="TopTabsView" Grid.Column="2" SelectionMode="Single"
-                      SelectionChanged="OnTabSelectionChanged" ItemTemplate="{StaticResource TabTemplate}"
-                      CanReorderItems="True" AllowDrop="True" DragItemsCompleted="OnTabsReordered"
-                      ContainerContentChanging="OnTabContainerChanging"
-                      ScrollViewer.HorizontalScrollMode="Enabled" ScrollViewer.VerticalScrollMode="Disabled"
-                      ScrollViewer.HorizontalScrollBarVisibility="Hidden">
-                <ListView.ItemContainerTransitions><TransitionCollection /></ListView.ItemContainerTransitions>
-                <ListView.ItemsPanel>
-                    <ItemsPanelTemplate><ItemsStackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
-                </ListView.ItemsPanel>
-                <ListView.ItemContainerStyle>
-                    <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
-                        <Setter Property="Width" Value="200" />
-                        <Setter Property="MinHeight" Value="34" />
-                        <Setter Property="Padding" Value="8,0,4,0" />
-                    </Style>
-                </ListView.ItemContainerStyle>
-            </ListView>
-            <Border x:Name="TopAddressSlot" Grid.Column="3" VerticalAlignment="Center" />
-            <Border x:Name="TopDragArea" Grid.Column="4" Background="Transparent" />
+        <!-- Tabs across the top (Ctrl+Shift+S), hidden while they run down the side: two rows,
+             the tabs above (where the window is dragged from) and the toolbar below. -->
+        <Grid x:Name="TopBar" Grid.ColumnSpan="2" Visibility="Collapsed">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <!-- The tabs: pinned ones as icons, then the rest, then +; what's left over drags
+                 the window, short of the window's own buttons. -->
+            <Grid x:Name="TopStrip" Height="38" Padding="8,4,0,0" Background="Transparent"
+                  SizeChanged="OnTopStripSizeChanged">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition x:Name="TopCaptionColumn" Width="140" />
+                </Grid.ColumnDefinitions>
+                <ListView x:Name="TopPinnedView" SelectionMode="None" IsItemClickEnabled="True"
+                          ItemClick="OnTabItemClick" ItemTemplate="{StaticResource PinTemplate}"
+                          ContainerContentChanging="OnTabContainerChanging" VerticalAlignment="Bottom"
+                          ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.VerticalScrollMode="Disabled"
+                          ScrollViewer.HorizontalScrollBarVisibility="Hidden" SizeChanged="OnTopTabsSizeChanged">
+                    <ListView.Resources>
+                        <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="Transparent" />
+                        <SolidColorBrush x:Key="ListViewItemBackgroundPressed" Color="Transparent" />
+                    </ListView.Resources>
+                    <ListView.ItemContainerTransitions><TransitionCollection /></ListView.ItemContainerTransitions>
+                    <ListView.ItemsPanel>
+                        <ItemsPanelTemplate><ItemsStackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                    </ListView.ItemsPanel>
+                    <ListView.ItemContainerStyle>
+                        <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                            <Setter Property="MinWidth" Value="0" />
+                            <Setter Property="MinHeight" Value="0" />
+                            <Setter Property="Padding" Value="0" />
+                            <Setter Property="Margin" Value="0,0,4,0" />
+                        </Style>
+                    </ListView.ItemContainerStyle>
+                </ListView>
+                <Grid x:Name="TopTabsArea" Grid.Column="1">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <ListView x:Name="TopTabsView" SelectionMode="Single" HorizontalAlignment="Left"
+                              SelectionChanged="OnTabSelectionChanged" ItemTemplate="{StaticResource TabTemplate}"
+                              CanReorderItems="True" AllowDrop="True" DragItemsCompleted="OnTabsReordered"
+                              ContainerContentChanging="OnTabContainerChanging" VerticalAlignment="Bottom"
+                              ScrollViewer.HorizontalScrollMode="Enabled" ScrollViewer.VerticalScrollMode="Disabled"
+                              ScrollViewer.HorizontalScrollBarVisibility="Hidden" SizeChanged="OnTopTabsSizeChanged">
+                        <ListView.ItemContainerTransitions><TransitionCollection /></ListView.ItemContainerTransitions>
+                        <ListView.ItemsPanel>
+                            <ItemsPanelTemplate><ItemsStackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                        </ListView.ItemsPanel>
+                        <ListView.ItemContainerStyle>
+                            <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                                <Setter Property="Width" Value="200" />
+                                <Setter Property="MinWidth" Value="0" />
+                                <Setter Property="MinHeight" Value="32" />
+                                <Setter Property="Padding" Value="8,0,4,0" />
+                                <Setter Property="Margin" Value="0,0,2,0" />
+                            </Style>
+                        </ListView.ItemContainerStyle>
+                    </ListView>
+                    <Button x:Name="TopNewTabButton" Grid.Column="1" Style="{StaticResource QuietButton}" Width="30" Height="30"
+                            Margin="2,0,0,1" VerticalAlignment="Bottom" Content="&#xE710;" FontSize="12" Click="OnNewTabClick"
+                            SizeChanged="OnTopTabsSizeChanged" />
+                </Grid>
+            </Grid>
+            <!-- The toolbar: back, forward and reload; the one field in the window's middle;
+                 pinned extensions, extensions, spaces and the ⋮ menu. -->
+            <Grid x:Name="TopToolbar" Grid.Row="1" Height="40" Padding="8,0,8,0" ColumnSpacing="6">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel x:Name="TopNavSlot" Orientation="Horizontal" VerticalAlignment="Center" Spacing="2" />
+                <Border x:Name="TopAddressSlot" Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Height="30" />
+                <StackPanel x:Name="TopToolsSlot" Grid.Column="2" Orientation="Horizontal" Spacing="2"
+                            VerticalAlignment="Center" SizeChanged="OnTopToolsSizeChanged">
+                    <Button x:Name="TopExtensionsButton" Style="{StaticResource QuietButton}" Width="30" Height="30"
+                            Content="&#xEA86;" FontSize="13" Click="OnExtensionsClick"
+                            ToolTipService.ToolTip="Extensions" />
+                    <!-- The space in front, in its colour: the list of spaces to go to. -->
+                    <Button x:Name="TopSpaceButton" Style="{StaticResource QuietButton}" Width="30" Height="30"
+                            Click="OnTopSpaceClick" RightTapped="OnTopSpaceRightTapped">
+                        <FontIcon x:Name="TopSpaceIcon" FontSize="13" />
+                    </Button>
+                    <Grid x:Name="TopMoreSlot">
+                        <!-- A new version is ready (the settings button's dot, while that's out of sight). -->
+                        <Border x:Name="TopUpdateDot" Width="7" Height="7" CornerRadius="4" IsHitTestVisible="False"
+                                Background="{ThemeResource IconBrush}" HorizontalAlignment="Right" Canvas.ZIndex="1"
+                                VerticalAlignment="Top" Margin="0,3,3,0" Visibility="Collapsed" />
+                    </Grid>
+                </StackPanel>
+            </Grid>
         </Grid>
 
         <!-- The side: navigation, the one field, pinned tabs, tabs. -->
@@ -337,10 +390,11 @@
                                         VerticalAlignment="Center">
                                 <Button x:Name="NewTabButton" Style="{StaticResource QuietButton}" Width="26" Height="26"
                                         Content="&#xE710;" FontSize="12" Click="OnNewTabClick" />
-                                <!-- Downloads, bookmarks, history and extensions. -->
-                                <Grid>
+                                <!-- Downloads, bookmarks, history, extensions and settings
+                                     (up in the toolbar with tabs across the top). -->
+                                <Grid x:Name="SideMoreSlot">
                                     <Button x:Name="MoreButton" Style="{StaticResource QuietButton}" Width="26" Height="26"
-                                            ToolTipService.ToolTip="Downloads, bookmarks, history and extensions">
+                                            ToolTipService.ToolTip="Downloads, bookmarks, history, extensions and settings">
                                         <FontIcon Glyph="&#xE712;" FontSize="13" RenderTransformOrigin="0.5,0.5">
                                             <FontIcon.RenderTransform><RotateTransform Angle="90" /></FontIcon.RenderTransform>
                                         </FontIcon>
@@ -358,6 +412,10 @@
                                                 <MenuFlyoutSeparator />
                                                 <MenuFlyoutItem Text="Extensions" Click="OnExtensionsClick">
                                                     <MenuFlyoutItem.Icon><FontIcon Glyph="&#xEA86;" /></MenuFlyoutItem.Icon>
+                                                </MenuFlyoutItem>
+                                                <MenuFlyoutSeparator />
+                                                <MenuFlyoutItem x:Name="SettingsMenuItem" Text="Settings" Click="OnSettingsClick">
+                                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE713;" /></MenuFlyoutItem.Icon>
                                                 </MenuFlyoutItem>
                                             </MenuFlyout>
                                         </Button.Flyout>
@@ -449,8 +507,14 @@
                 <Button x:Name="NowPlayingToggle" Grid.Column="2" Style="{StaticResource QuietButton}"
                         Content="&#xE769;" Click="OnNowPlayingToggleClick" ToolTipService.ToolTip="Pause" />
             </Grid>
-            <!-- Spaces: one button each (Alt+1 to Alt+9), the active one in its colour; + adds one. -->
-            <Grid>
+            <!-- Spaces: one button each (Alt+1 to Alt+9), the active one in its colour; + adds one.
+                 Drag one sideways to put it elsewhere. As many as there's room for beside
+                 the extensions and settings; the rest behind "+N". -->
+            <Grid x:Name="SpacesFoot" ColumnSpacing="4" SizeChanged="OnSpacesFootSizeChanged">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
             <StackPanel x:Name="SpacesStrip" Orientation="Horizontal" Spacing="2" Padding="2,0">
                 <ItemsControl x:Name="SpacesView">
                     <ItemsControl.ItemsPanel>
@@ -479,13 +543,21 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+                <!-- The spaces there's no room for. -->
+                <Button x:Name="SpacesOverflowButton" Style="{StaticResource QuietButton}" Width="Auto" MinWidth="28" Height="28"
+                        Padding="6,0" Visibility="Collapsed" Click="OnSpacesOverflowClick"
+                        ToolTipService.ToolTip="More spaces">
+                    <TextBlock x:Name="SpacesOverflowText" FontSize="11" FontWeight="SemiBold"
+                               FontFamily="{StaticResource UiFont}" Foreground="{ThemeResource MutedTextBrush}" />
+                </Button>
                 <Button x:Name="NewSpaceButton" Style="{StaticResource QuietButton}" Width="28" Height="28" Content="&#xE710;"
                         FontSize="12" Click="OnNewSpaceClick" />
             </StackPanel>
-            <!-- Pinned extensions get a button (their popup opens in a flyout); then settings. -->
-            <StackPanel Orientation="Horizontal" Spacing="2" HorizontalAlignment="Right">
+            <!-- Pinned extensions get a button (their popup opens in a flyout); then settings.
+                 With tabs across the top they move up to the toolbar (MainWindowTopBar). -->
+            <StackPanel x:Name="FootTools" Grid.Column="1" Orientation="Horizontal" Spacing="2" HorizontalAlignment="Right">
                 <StackPanel x:Name="PinnedExtensionsPanel" Orientation="Horizontal" Spacing="2" />
-                <Grid>
+                <Grid x:Name="SettingsSlot">
                     <Button x:Name="SettingsButton" Style="{StaticResource QuietButton}" Width="28" Height="28"
                             Content="&#xE713;" FontSize="13"
                             Click="OnSettingsClick" />
@@ -498,6 +570,18 @@
             </Grid>
             </StackPanel>
         </Grid>
+
+        <!-- The column's right edge, dragged to make it wider or narrower (Settings ›
+             Tabs and sidebar › Resize by dragging its edge); double-click for the usual width. -->
+        <Border x:Name="SidebarGrip" Grid.RowSpan="2" Width="6" HorizontalAlignment="Right" Margin="0,8,0,8"
+                Background="Transparent" Visibility="Collapsed"
+                PointerEntered="OnSidebarGripEntered" PointerExited="OnSidebarGripExited"
+                PointerPressed="OnSidebarGripPressed" PointerMoved="OnSidebarGripMoved"
+                PointerReleased="OnSidebarGripReleased" PointerCaptureLost="OnSidebarGripCaptureLost"
+                DoubleTapped="OnSidebarGripDoubleTapped">
+            <Border x:Name="SidebarGripLine" Width="2" CornerRadius="1" HorizontalAlignment="Center"
+                    Background="{ThemeResource PageBorderBrush}" Opacity="0" IsHitTestVisible="False" />
+        </Border>
 
         <!-- Above the page: where the window is dragged from, and the page's title. -->
         <Grid x:Name="TitleStrip" Grid.Column="1" Height="{StaticResource TitleBarHeight}" Background="Transparent"
