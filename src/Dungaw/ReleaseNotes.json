@@ -4,6 +4,20 @@
 // any of the three lists may be left out.
 [
   {
+    "version": "1.1.10",
+    "date": "2026-12-11",
+    "added": [
+      "Settings › About › Crash log: what went wrong the times Dungaw had a problem, to send with a bug report."
+    ],
+    "changed": [
+      "Pages fill the window again on laptops where 1.1.9 showed them shrunk into the top-left corner.",
+      "Bringing out the folded sidebar at the window's edge no longer shows the page shrunk behind it.",
+      "The ad blocker keeps working on a tab that was out of sight for a while, YouTube included, and after reloading.",
+      "Settings › Page › Let screen sharing pick up sound is now off unless you turn it on, since it changes how pages are drawn. Turn it on again if you share Dungaw's sound in Discord.",
+      "Dungaw no longer rewrites the page engine's own settings file each time it opens."
+    ]
+  },
+  {
     "version": "1.1.9",
     "date": "2026-12-10",
     "added": [
