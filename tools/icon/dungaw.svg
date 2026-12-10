@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Dungaw: the tile is the window. A dusk view through the glass, the site's arch as a fanlight bar. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="256" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#262D3E"/><stop offset=".42" stop-color="#5F6578"/><stop offset=".7" stop-color="#C9AE96"/><stop offset=".82" stop-color="#F1D3B1"/></linearGradient>
+    <radialGradient id="sun" cx="166" cy="178" r="78" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FFF7EA"/><stop offset=".2" stop-color="#FFF0DB"/><stop offset=".22" stop-color="#FADDBB" stop-opacity=".75"/><stop offset="1" stop-color="#F0D0AE" stop-opacity="0"/></radialGradient>
+    <linearGradient id="hill1" x1="0" y1="166" x2="0" y2="256" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#4A4C57"/><stop offset="1" stop-color="#26272D"/></linearGradient>
+    <linearGradient id="hill2" x1="0" y1="194" x2="0" y2="256" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#26272D"/><stop offset="1" stop-color="#141518"/></linearGradient>
+    <linearGradient id="frame" x1="0" y1="0" x2="0" y2="256" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#4C4F56"/><stop offset=".5" stop-color="#2D2F34"/><stop offset="1" stop-color="#1A1B1F"/></linearGradient>
+    <linearGradient id="bar" x1="0" y1="40" x2="0" y2="256" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#585B62"/><stop offset="1" stop-color="#26282C"/></linearGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    <linearGradient id="shade" x1="0" y1="0" x2="0" y2="256" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".25"/></linearGradient>
+    <clipPath id="glass"><path d="M59 14 H197 A45 45 0 0 1 242 59 V191 A45 45 0 0 1 197 236 H59 A45 45 0 0 1 14 191 V59 A45 45 0 0 1 59 14 Z"/></clipPath>
+    <clipPath id="tile"><path d="M59 0 H197 A59 59 0 0 1 256 59 V197 A59 59 0 0 1 197 256 H59 A59 59 0 0 1 0 197 V59 A59 59 0 0 1 59 0 Z"/></clipPath>
+  </defs>
+  <g clip-path="url(#glass)">
+    <rect width="256" height="256" fill="url(#sky)"/>
+    <circle cx="166" cy="178" r="78" fill="url(#sun)"/>
+    <path d="M0 196 C50 168 96 166 150 186 S220 190 256 182 V256 H0 Z" fill="url(#hill1)"/>
+    <path d="M0 210 C44 196 88 200 124 212 S200 204 256 194 V256 H0 Z" fill="url(#hill2)"/>
+    <g transform="skewX(-12) translate(27.21 0)">
+      <rect x="66" y="0" width="54" height="256" fill="url(#sheen)"/>
+      <rect x="132" y="0" width="16" height="256" fill="url(#sheen)" opacity=".8"/>
+    </g>
+    <rect width="256" height="256" fill="url(#shade)"/>
+    <g opacity=".35" fill="#000">
+      <rect x="0" y="130" width="256" height="10"/>
+      <rect x="125" y="132" width="10" height="256"/></g>
+    <path d="M47.5 134.5 A82 82 0 0 1 211.5 134.5" fill="none" stroke-width="9" stroke="#000" stroke-opacity=".35"/>
+    <rect x="0" y="127" width="256" height="10" fill="url(#bar)"/>
+    <rect x="123" y="132" width="10" height="256" fill="url(#bar)"/>
+    <path d="M46 132 A82 82 0 0 1 210 132" fill="none" stroke-width="9" stroke="url(#bar)"/>
+    <g fill="#fff">
+      <rect x="0" y="127" width="256" height="1.2" opacity=".22"/>
+      <rect x="123" y="137" width="1.2" height="256" opacity=".16"/></g>
+    <path d="M42.1 132 A85.9 85.9 0 0 1 213.9 132" fill="none" stroke="#fff" stroke-opacity=".2" stroke-width="1.2"/>
+    <path d="M59 14 H197 A45 45 0 0 1 242 59 V191 A45 45 0 0 1 197 236 H59 A45 45 0 0 1 14 191 V59 A45 45 0 0 1 59 14 Z" fill="none" stroke="#000" stroke-opacity=".45" stroke-width="7" transform="translate(0 2)"/>
+  </g>
+  <path d="M59 0 H197 A59 59 0 0 1 256 59 V197 A59 59 0 0 1 197 256 H59 A59 59 0 0 1 0 197 V59 A59 59 0 0 1 59 0 Z M59 14 H197 A45 45 0 0 1 242 59 V191 A45 45 0 0 1 197 236 H59 A45 45 0 0 1 14 191 V59 A45 45 0 0 1 59 14 Z" fill="url(#frame)" fill-rule="evenodd"/>
+  <path d="M59 14 H197 A45 45 0 0 1 242 59 V191 A45 45 0 0 1 197 236 H59 A45 45 0 0 1 14 191 V59 A45 45 0 0 1 59 14 Z" fill="none" stroke="#fff" stroke-opacity=".10" stroke-width="1"/>
+  <g clip-path="url(#tile)"><path d="M59 0 H197 A59 59 0 0 1 256 59 V197 A59 59 0 0 1 197 256 H59 A59 59 0 0 1 0 197 V59 A59 59 0 0 1 59 0 Z" fill="none" stroke="#fff" stroke-opacity="0.22" stroke-width="2.5"/></g>
+</svg>

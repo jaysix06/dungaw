@@ -123,7 +123,7 @@ Set `DUNGAW_PROFILE` (to any name) to run a second copy beside your everyday one
 
 To check a build's panels without clicking through them, set `DUNGAW_DEBUG` and `DUNGAW_DEBUG_PANELS` as well (in a throwaway profile): the window opens each panel and Settings section in turn and writes to `debug.log` in the data folder how each went.
 
-The icon is drawn by `tools/make-icon.ps1`. Run it again after changing the drawing.
+The icon is drawn from the two SVG masters in `tools/icon` (`dungaw-small.svg` is the 16–24 px cut). After changing either, run `dotnet run tools/make-icon.cs` to rebuild `Dungaw.ico`, `Dungaw.png` and the website's copy.
 
 The build is unpackaged and self-contained. The folder it produces runs as is, with no installer and no separate runtime.
 
