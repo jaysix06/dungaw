@@ -182,9 +182,11 @@ public sealed class Pages
     }
 
     /// Wakes a frozen page that's out of sight, before Dungaw asks it something.
-    static void Thaw(CoreWebView2 core)
+    static bool Thaw(CoreWebView2 core)
     {
-        if (core.IsSuspended) core.Resume();
+        if (!core.IsSuspended) return false;
+        core.Resume();
+        return true;
     }
 
     /// Debugging only (DUNGAW_DEBUG_SW): attaches to extensions' background service
@@ -624,8 +626,9 @@ public sealed class Pages
             // and the like) until the page is shown again or frozen.
             if (v.CoreWebView2 is { } c)
             {
-                // Shown: woken now, not left to the engine noticing.
-                if (visible) Thaw(c);
+                // Shown: woken now, not left to the engine noticing, and its
+                // blocker scripts brought up to date (both checks always run).
+                if (visible && (Thaw(c) | _staleScripts.Remove(t))) _ = RenewScriptsAsync(t, c);
                 var level = visible ? CoreWebView2MemoryUsageTargetLevel.Normal : CoreWebView2MemoryUsageTargetLevel.Low;
                 if (c.MemoryUsageTargetLevel != level) c.MemoryUsageTargetLevel = level;
             }
@@ -863,8 +866,19 @@ public sealed class Pages
 
     async Task<CoreWebView2Environment> CreateEnvironmentAsync()
     {
-        var connection = await Connection;
-        await connection.PrepareEngineAsync(AppInfo.PathFor("WebView"));
+        // The connection is worked out before the engine starts; if that fails,
+        // the engine still starts, directly, rather than never (no page would load).
+        ConnectionNow connection;
+        try
+        {
+            connection = await Connection;
+            await connection.PrepareEngineAsync(AppInfo.PathFor("WebView"));
+        }
+        catch (Exception e)
+        {
+            App.WriteCrash(e);
+            connection = ConnectionNow.Direct(_state.Settings.Connection);
+        }
         return await CoreWebView2Environment.CreateWithOptionsAsync(
             null, AppInfo.PathFor("WebView"),
             new CoreWebView2EnvironmentOptions
@@ -891,7 +905,7 @@ public sealed class Pages
         if (features.Count > 0) switches.Add("--enable-features=" + string.Join(",", features));
         // Sound from the engine's main process, a direct child of Dungaw: apps that
         // share a window with its sound (Discord) look only that far down for it.
-        if (look.ShareSound) switches.Add("--disable-features=AudioServiceOutOfProcess");
+        if (look.ShareSoundInEngine) switches.Add("--disable-features=AudioServiceOutOfProcess");
         // For whoever is working on Dungaw, in a throwaway profile only: more switches
         // (WebView2's own environment variable is overruled by the ones above).
         if (AppInfo.DevProfile is not null && Environment.GetEnvironmentVariable("DUNGAW_ENGINE_ARGS") is { Length: > 0 } more)
@@ -1071,6 +1085,7 @@ public sealed class Pages
             return;
         }
         if (!_views.Remove(tab, out var view)) return;
+        _staleScripts.Remove(tab);
         tab.IsPlayingAudio = false;
         _frames.Remove(tab);
         _madeHidden.Remove(view);
@@ -1336,10 +1351,12 @@ public sealed class Pages
             tab.CanGoBack = core.CanGoBack;
             tab.CanGoForward = core.CanGoForward;
         };
-        core.NavigationCompleted += (_, e) =>
+        core.NavigationCompleted += (sender, e) =>
         {
             tab.IsLoading = false;
             tab.PendingTopUri = null;
+            // Not where it set out for: the rules follow the page that's there.
+            if (SyncPageUrl(tab, core)) _ = SwapPageScriptAsync(tab, core);
             if (e.IsSuccess && !tab.IsPrivate)
                 _state.History.Record(core.Source, core.DocumentTitle, DateTime.UtcNow);
             if (tab == _shown || tab == _shown?.Partner) ResyncSoon();
@@ -1475,7 +1492,7 @@ public sealed class Pages
             MirrorConsole(core, () => "page [" + Domains.HostOf(core.Source) + "]");
         core.ProcessFailed += (sender, e) =>
         {
-            if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) core.Reload();
+            if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) _ = ReloadAsync(tab);
             else if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) _ = LostPageAsync(tab);
         };
     }
@@ -1825,10 +1842,19 @@ public sealed class Pages
     }
 
     /// Ctrl+F5: reload, fetching everything from the site again.
-    public async Task ReloadFromOriginAsync(Tab tab)
+    public Task ReloadFromOriginAsync(Tab tab) => ReloadAsync(tab, fromOrigin: true);
+
+    /// Reloads a tab's page with its page script rebuilt first. A reload can run
+    /// the script registered earlier before NavigationStarting replaces it, and
+    /// that one may be out of date (a page frozen while the rules changed, an
+    /// address that never loaded): YouTube's ads came back that way until the
+    /// blocker was switched off and on, which rebuilt it first, as this does.
+    public async Task ReloadAsync(Tab tab, bool fromOrigin = false)
     {
-        if (CoreOf(tab) is { } core)
-            await core.CallDevToolsProtocolMethodAsync("Page.reload", """{"ignoreCache":true}""");
+        await RefreshPageScriptAsync(tab);
+        if (CoreOf(tab) is not { } core) return;
+        if (fromOrigin) await core.CallDevToolsProtocolMethodAsync("Page.reload", """{"ignoreCache":true}""");
+        else core.Reload();
     }
 
     /// After hiding or unhiding: what's hidden on the open page, updated in place,
@@ -1845,8 +1871,44 @@ public sealed class Pages
     /// per-site change: hidden elements, the blocker switched off or on).
     public async Task RefreshPageScriptAsync(Tab tab)
     {
-        if (CoreOf(tab) is not { } core || tab.PageUrl.Length == 0) return;
+        if (CoreOf(tab) is not { } core) return;
+        SyncPageUrl(tab, core);
+        if (tab.PageUrl.Length == 0) return;
         await SwapPageScriptAsync(tab, core);
+    }
+
+    /// The page as it's loaded now. PageUrl is set as each navigation starts, and
+    /// one that never gets there (stopped, failed, handed to a download) leaves it
+    /// naming somewhere else, with that address's rules. True when it changed.
+    bool SyncPageUrl(Tab tab, CoreWebView2 core)
+    {
+        string source;
+        try { source = core.Source; }
+        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or ObjectDisposedException) { return false; }
+        if (source.Length == 0 || source == tab.PageUrl || !Domains.IsWeb(source)) return false;
+        tab.PageUrl = source;
+        tab.Exemption = _shield.ExemptionsFor(source);
+        return true;
+    }
+
+    /// Pages that were frozen when the rules changed: brought up to date as they wake.
+    readonly HashSet<Tab> _staleScripts = [];
+
+    /// A page shown again after being frozen (or missing a change of rules while
+    /// it was): its scripts rebuilt for the rules and its address as they are now,
+    /// before anything on it reloads.
+    async Task RenewScriptsAsync(Tab tab, CoreWebView2 core)
+    {
+        try
+        {
+            tab.SharedScriptId = await SwapScriptAsync(core, tab.SharedScriptId, _shield.SharedScript());
+            await RefreshPageScriptAsync(tab);
+            App.Debug($"shield: scripts renewed for {Domains.HostOf(tab.PageUrl)} as it woke");
+        }
+        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or ObjectDisposedException or InvalidOperationException)
+        {
+            App.Debug("shield: couldn't renew scripts: " + e.Message);
+        }
     }
 
     /// Registers the tab's page script for its page as it is now, one swap at a
@@ -1888,9 +1950,17 @@ public sealed class Pages
         var script = _shield.SharedScript();
         foreach (var (tab, view) in _views.ToList())
         {
-            var core = view.CoreWebView2;
-            if (core is null) continue;
-            tab.SharedScriptId = await SwapScriptAsync(core, tab.SharedScriptId, script);
+            if (view.CoreWebView2 is not { } core) continue;
+            try
+            {
+                // A frozen page isn't woken for this: it's brought up to date when shown.
+                if (core.IsSuspended) { _staleScripts.Add(tab); continue; }
+                tab.SharedScriptId = await SwapScriptAsync(core, tab.SharedScriptId, script);
+                // Its own rules (scriptlets, its site's hiding) come from the lists too.
+                if (tab.PageUrl.Length > 0) await SwapPageScriptAsync(tab, core);
+            }
+            // Closed meanwhile: on to the next, the rest still get the new rules.
+            catch (Exception e) when (e is System.Runtime.InteropServices.COMException or ObjectDisposedException or InvalidOperationException) { }
         }
     }
 

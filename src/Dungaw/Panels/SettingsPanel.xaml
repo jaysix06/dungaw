@@ -654,6 +654,11 @@
                         <local:SettingCard x:Name="DataFolderCard" Glyph="&#xE8B7;" Header="Your data" Keywords="folder files history settings">
                             <Button Content="Open folder" Click="OnOpenDataFolderClick" />
                         </local:SettingCard>
+                        <local:SettingCard x:Name="CrashLogCard" Glyph="&#xE7BA;" Header="Crash log" Keywords="crash error bug report log"
+                                           Description="What went wrong the times Dungaw had a problem. Send it along with a bug report."
+                                           Visibility="Collapsed">
+                            <Button Content="Show file" Click="OnShowCrashLogClick" />
+                        </local:SettingCard>
                         <local:SettingCard Glyph="&#xE774;" Header="The page engine" Keywords="webview2 edge chromium"
                                            Description="Pages are drawn by Microsoft Edge's engine (WebView2), which comes with Windows." />
                         <local:SettingCard x:Name="WhatsNewCard" Glyph="&#xE8A5;" Header="What's new" Keywords="release notes changelog changes version update"

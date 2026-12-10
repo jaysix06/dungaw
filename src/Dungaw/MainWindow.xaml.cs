@@ -1481,9 +1481,9 @@ public sealed partial class MainWindow : Window
 
     void OnReloadClick(object sender, RoutedEventArgs e)
     {
-        var core = CurrentCore();
-        if (core is null) return;
-        if (_tabs.Selected?.IsLoading == true) core.Stop(); else core.Reload();
+        if (_tabs.Selected is not { } tab || _pages.CoreOf(tab) is not { } core) return;
+        // The blocker's page script rebuilt first, so the reload can't run an old one.
+        if (tab.IsLoading) core.Stop(); else Run(_pages.ReloadAsync(tab));
     }
 
     Microsoft.Web.WebView2.Core.CoreWebView2? CurrentCore() =>
@@ -1598,7 +1598,7 @@ public sealed partial class MainWindow : Window
         try
         {
             await _pages.ClearSiteDataAsync(tab);
-            _pages.CoreOf(tab)?.Reload();
+            await _pages.ReloadAsync(tab);
             ShowNotice($"Cleared {Domains.Site(Domains.HostOf(tab.Url))}'s cookies and data.");
         }
         catch (Exception ex) { App.WriteCrash(ex); ShowNotice("Couldn't clear this site's data."); }
@@ -1887,11 +1887,7 @@ public sealed partial class MainWindow : Window
 
     /// The site's rules changed: rebuild its page script first, then reload, so the
     /// reload can't pick up the old one.
-    async Task ReloadWithNewRules(Tab tab)
-    {
-        await _pages.RefreshPageScriptAsync(tab);
-        _pages.CoreOf(tab)?.Reload();
-    }
+    Task ReloadWithNewRules(Tab tab) => _pages.ReloadAsync(tab);
 
     void OnHidePicked(Tab tab, string selector)
     {

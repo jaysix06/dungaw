@@ -28,7 +28,24 @@ public sealed class ConnectionNow
 
     static readonly TimeSpan WarpAnswerWithin = TimeSpan.FromMilliseconds(500);
 
+    /// Straight out, no proxy and Windows' lookups: what Dungaw falls back to when
+    /// working out the chosen connection fails.
+    public static ConnectionNow Direct(ConnectionPrefs prefs) =>
+        new() { Chosen = prefs.Copy(), Dns = SecureDns.For("off") };
+
+    /// Never fails: anything going wrong here leaves Dungaw on a direct
+    /// connection, since the page engine waits on this before it starts.
     public static async Task<ConnectionNow> StartAsync(ConnectionPrefs prefs)
+    {
+        try { return await StartChosenAsync(prefs); }
+        catch (Exception e)
+        {
+            App.WriteCrash(e);
+            return Direct(prefs);
+        }
+    }
+
+    static async Task<ConnectionNow> StartChosenAsync(ConnectionPrefs prefs)
     {
         var chosen = prefs.Copy();
         var dns = SecureDns.For(chosen.SecureDns);
@@ -82,15 +99,17 @@ public sealed class ConnectionNow
         try
         {
             var before = File.Exists(path) ? File.ReadAllText(path) : null;
-            if (before is null && Dns.Server is null) return;
-            var after = SecureDns.InLocalState(before, Dns);
-            if (after == before) return;
+            // With secure DNS off, the file is left alone unless Dungaw's own
+            // choice is in it to take out: the engine owns the rest of it.
+            if (Dns.Server is null && !SecureDns.IsIn(before)) return;
+            // Null: the file couldn't be read as it should be, so it's not touched.
+            if (SecureDns.InLocalState(before, Dns) is not { } after || after == before) return;
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             var temp = path + ".dungaw";
             File.WriteAllText(temp, after);
             File.Move(temp, path, overwrite: true);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (Exception e)
         {
             App.Debug("secure dns: couldn't write Local State: " + e.Message);
         }

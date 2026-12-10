@@ -54,7 +54,7 @@ public class ConnectionTests
     public void Secure_dns_goes_into_the_engines_local_state_and_keeps_the_rest()
     {
         const string before = """{"browser":{"enabled_labs_experiments":["a"]},"dns_over_https":{"automatic_mode_fallback_to_doh":true},"profile":{"info_cache":{}}}""";
-        var after = JsonNode.Parse(SecureDns.InLocalState(before, SecureDns.For("malware")))!;
+        var after = JsonNode.Parse(SecureDns.InLocalState(before, SecureDns.For("malware"))!)!;
         Assert.Equal("secure", (string?)after["dns_over_https"]!["mode"]);
         Assert.Equal("https://security.cloudflare-dns.com/dns-query", (string?)after["dns_over_https"]!["templates"]);
         Assert.True((bool)after["dns_over_https"]!["automatic_mode_fallback_to_doh"]!);
@@ -65,25 +65,45 @@ public class ConnectionTests
     [Fact]
     public void Turning_secure_dns_off_takes_only_dungaws_choice_back_out()
     {
-        var on = SecureDns.InLocalState("""{"x":1,"dns_over_https":{"automatic_mode_fallback_to_doh":true}}""", SecureDns.For("family"));
-        var off = JsonNode.Parse(SecureDns.InLocalState(on, SecureDns.For("off")))!;
+        var on = SecureDns.InLocalState("""{"x":1,"dns_over_https":{"automatic_mode_fallback_to_doh":true}}""", SecureDns.For("family"))!;
+        var off = JsonNode.Parse(SecureDns.InLocalState(on, SecureDns.For("off"))!)!;
         Assert.Null(off["dns_over_https"]!["mode"]);
         Assert.Null(off["dns_over_https"]!["templates"]);
         Assert.True((bool)off["dns_over_https"]!["automatic_mode_fallback_to_doh"]!);
         Assert.Equal(1, (int)off["x"]!);
 
-        var bare = JsonNode.Parse(SecureDns.InLocalState(SecureDns.InLocalState("{}", SecureDns.For("cloudflare")), SecureDns.For("off")))!;
+        var bare = JsonNode.Parse(SecureDns.InLocalState(SecureDns.InLocalState("{}", SecureDns.For("cloudflare")), SecureDns.For("off"))!)!;
         Assert.Null(bare["dns_over_https"]);
     }
 
     [Fact]
-    public void A_missing_or_broken_local_state_is_started_afresh()
+    public void A_missing_local_state_is_started_afresh()
     {
-        foreach (var start in new string?[] { null, "", "not json" })
+        foreach (var start in new string?[] { null, "" })
         {
-            var after = JsonNode.Parse(SecureDns.InLocalState(start, SecureDns.For("cloudflare")))!;
+            var after = JsonNode.Parse(SecureDns.InLocalState(start, SecureDns.For("cloudflare"))!)!;
             Assert.Equal("https://cloudflare-dns.com/dns-query", (string?)after["dns_over_https"]!["templates"]);
         }
+    }
+
+    [Fact]
+    public void A_local_state_that_cant_be_read_is_never_written_over()
+    {
+        foreach (var start in new[] { "not json", "[1,2]", """{"a":1,"a":2}""" })
+        {
+            Assert.Null(SecureDns.InLocalState(start, SecureDns.For("cloudflare")));
+            Assert.Null(SecureDns.InLocalState(start, SecureDns.For("off")));
+        }
+    }
+
+    [Fact]
+    public void Only_a_local_state_with_a_secure_server_needs_changing_when_off()
+    {
+        Assert.False(SecureDns.IsIn(null));
+        Assert.False(SecureDns.IsIn("""{"browser":{"x":1}}"""));
+        Assert.False(SecureDns.IsIn("""{"dns_over_https":{"automatic_mode_fallback_to_doh":true}}"""));
+        Assert.False(SecureDns.IsIn("not json"));
+        Assert.True(SecureDns.IsIn(SecureDns.InLocalState("{}", SecureDns.For("family"))));
     }
 
     [Fact]
@@ -119,6 +139,18 @@ public class ConnectionTests
         // A settings file from before has none: direct, secure DNS off.
         var old = JsonSerializer.Deserialize("{}", StoreJson.Default.Settings)!.Connection;
         Assert.Equal(("off", "direct", Warp.DefaultPort), (old.SecureDns, old.Route, old.WarpPort));
+    }
+
+    [Fact]
+    public void Sound_from_the_engine_starts_off_even_where_1_1_9_turned_it_on()
+    {
+        Assert.False(new Settings().Look.ShareSoundInEngine);
+        // 1.1.9 wrote its own name, on by default: read as off.
+        var upgraded = JsonSerializer.Deserialize("""{"look":{"shareSound":true}}""", StoreJson.Default.Settings)!;
+        Assert.False(upgraded.Look.ShareSoundInEngine);
+        var chosen = new Settings { Look = { ShareSoundInEngine = true } };
+        var back = JsonSerializer.Deserialize(JsonSerializer.Serialize(chosen, StoreJson.Default.Settings), StoreJson.Default.Settings)!;
+        Assert.True(back.Look.ShareSoundInEngine);
     }
 
     [Fact]

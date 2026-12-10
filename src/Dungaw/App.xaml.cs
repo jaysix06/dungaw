@@ -18,6 +18,12 @@ public partial class App : Application
         InitializeComponent();
         UnhandledException += (_, e) => WriteCrash(e.Exception);
         TaskScheduler.UnobservedTaskException += (_, e) => WriteCrash(e.Exception);
+        // One on a thread of its own closes Dungaw without the window's handler
+        // seeing it: written down first, so a sudden close leaves a trace.
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            if (e.ExceptionObject is Exception ex) WriteCrash(ex, closing: e.IsTerminating);
+        };
     }
 
     protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
@@ -66,10 +72,16 @@ public partial class App : Application
     }
 
     /// Kept on this computer only, in the data folder, for whoever is fixing it.
-    internal static void WriteCrash(Exception e)
+    /// crash.log in the data folder (Settings › About › Crash log), for testers to
+    /// send: when, which Dungaw on which Windows, and what went wrong.
+    internal static string CrashLogPath => AppInfo.PathFor("crash.log");
+
+    internal static void WriteCrash(Exception e, bool closing = false)
     {
-        try { File.AppendAllText(AppInfo.PathFor("crash.log"), $"{DateTime.Now:u}\n{e}\n\n"); }
-        catch (IOException) { }
+        var header = $"{DateTime.Now:u}  Dungaw {AppInfo.Version}  {Environment.OSVersion.VersionString}"
+                     + (closing ? "  (Dungaw closed)" : "");
+        try { File.AppendAllText(CrashLogPath, $"{header}\n{e}\n\n"); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     /// Another launch of the app passed its addresses here (on a background thread).

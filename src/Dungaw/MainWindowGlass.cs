@@ -33,6 +33,14 @@ public sealed partial class MainWindow
                 var picture = new BitmapImage();
                 await picture.SetSourceAsync(stream);
                 if (turn != _stillTurn) return;
+                // A picture that isn't the page's size (the engine's idea of it can
+                // lag behind) would show the page shrunk or cropped: no picture
+                // then, and the glass blurs the window's ground instead.
+                double scale = view.XamlRoot?.RasterizationScale ?? 1;
+                double wide = view.ActualWidth * scale, high = view.ActualHeight * scale;
+                App.Debug($"glass: picture {picture.PixelWidth}x{picture.PixelHeight}, page {wide:0}x{high:0} at {scale:0.##}");
+                if (Math.Abs(picture.PixelWidth - wide) > Math.Max(4, wide * 0.02)
+                    || Math.Abs(picture.PixelHeight - high) > Math.Max(4, high * 0.02)) return;
                 shots.Add((view, picture));
             }
         }

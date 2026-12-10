@@ -88,10 +88,20 @@ public sealed partial class SettingsPanel : UserControl
     async void OnOpenDataFolderClick(object sender, RoutedEventArgs e) =>
         await Launcher.LaunchFolderPathAsync(AppInfo.DataFolder);
 
+    /// The data folder with crash.log picked out, ready to attach to a message.
+    async void OnShowCrashLogClick(object sender, RoutedEventArgs e)
+    {
+        var options = new FolderLauncherOptions();
+        try { options.ItemsToSelect.Add(await Windows.Storage.StorageFile.GetFileFromPathAsync(App.CrashLogPath)); }
+        catch (Exception ex) when (ex is FileNotFoundException or UnauthorizedAccessException) { }
+        await Launcher.LaunchFolderPathAsync(AppInfo.DataFolder, options);
+    }
+
     public void Open()
     {
         _loading = true;
         var s = _state.Settings;
+        CrashLogCard.Visibility = File.Exists(App.CrashLogPath) ? Visibility.Visible : Visibility.Collapsed;
         ShowKeyHints();
         EngineBox.SelectedIndex = Omnibox.Engines.ToList().IndexOf(Omnibox.EngineById(s.SearchEngine));
         ThemeChoice.SelectedIndex = (int)s.Theme;
@@ -447,7 +457,7 @@ public sealed partial class SettingsPanel : UserControl
         AddressWidthSlider.Value = look.AddressWidth;
         DarkenPagesToggle.IsOn = look.DarkenPages;
         ThinScrollbarsToggle.IsOn = look.ThinScrollbars;
-        ShareSoundToggle.IsOn = look.ShareSound;
+        ShareSoundToggle.IsOn = look.ShareSoundInEngine;
         BookmarksBarToggle.IsOn = look.BookmarksBar;
         BookmarksIconsToggle.IsOn = look.BookmarksBarIconsOnly;
         BookmarksNewTabToggle.IsOn = look.BookmarksBarNewTabOnly;
@@ -514,7 +524,7 @@ public sealed partial class SettingsPanel : UserControl
         look.MinimalAddress = MinimalAddressToggle.IsOn;
         look.DarkenPages = DarkenPagesToggle.IsOn;
         look.ThinScrollbars = ThinScrollbarsToggle.IsOn;
-        look.ShareSound = ShareSoundToggle.IsOn;
+        look.ShareSoundInEngine = ShareSoundToggle.IsOn;
         look.BookmarksBar = BookmarksBarToggle.IsOn;
         look.BookmarksBarIconsOnly = BookmarksIconsToggle.IsOn;
         look.BookmarksBarNewTabOnly = BookmarksNewTabToggle.IsOn;

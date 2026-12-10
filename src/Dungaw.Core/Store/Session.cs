@@ -218,7 +218,9 @@ public sealed class LookPrefs
     /// Sound played from the engine's main process, which Dungaw starts itself,
     /// not from a process of its own one level further down: apps that share a
     /// window with its sound (Discord) find it there (from the next start).
-    public bool ShareSound { get; set; } = true;
+    /// Off unless chosen, since it changes how the engine starts. A new name for
+    /// 1.1.9's ShareSound (on by default there), so everyone starts with it off.
+    public bool ShareSoundInEngine { get; set; }
     /// Bookmarks in a row above the page; as icons only (names on hover); only
     /// on new tabs.
     public bool BookmarksBar { get; set; }

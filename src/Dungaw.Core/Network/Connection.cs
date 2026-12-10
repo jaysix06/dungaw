@@ -32,12 +32,15 @@ public static class SecureDns
     /// "Use secure DNS". "secure" has no fallback: a lookup the server can't answer
     /// fails rather than quietly going back to the internet provider. Off takes
     /// Dungaw's choice back out, and the engine does as it would by default.
-    /// Everything else in the file is kept as it was.
-    public static string InLocalState(string? localState, Choice choice)
+    /// Everything else in the file is kept as it was. Null when the file is there
+    /// but can't be read as the engine's settings: it's the engine's, and writing
+    /// it afresh would lose everything in it (the key its saved sign-ins need).
+    public static string? InLocalState(string? localState, Choice choice)
     {
         JsonObject root;
-        try { root = JsonNode.Parse(string.IsNullOrWhiteSpace(localState) ? "{}" : localState) as JsonObject ?? []; }
-        catch (JsonException) { root = []; }
+        if (string.IsNullOrWhiteSpace(localState)) root = [];
+        else if (Parse(localState) is { } parsed) root = parsed;
+        else return null;
         var dns = root["dns_over_https"] as JsonObject;
         if (choice.Server is { } server)
         {
@@ -52,6 +55,26 @@ public static class SecureDns
             if (dns.Count == 0) root.Remove("dns_over_https");
         }
         return root.ToJsonString();
+    }
+
+    /// Whether a Local State carries a secure DNS server (Dungaw's choice, or
+    /// Edge's own "secure" mode): only then does turning it off change the file.
+    public static bool IsIn(string? localState) =>
+        !string.IsNullOrWhiteSpace(localState)
+        && Parse(localState)?["dns_over_https"] is JsonObject dns
+        && (dns.ContainsKey("mode") || dns.ContainsKey("templates"));
+
+    /// The file as an object, or null if it isn't one (or isn't JSON at all, or
+    /// repeats a name, which JsonObject refuses).
+    static JsonObject? Parse(string text)
+    {
+        try
+        {
+            if (JsonNode.Parse(text) is not JsonObject root) return null;
+            _ = root.Count; // reads every name now, so a repeated one fails here
+            return root;
+        }
+        catch (Exception e) when (e is JsonException or ArgumentException or InvalidOperationException) { return null; }
     }
 }
 
