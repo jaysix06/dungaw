@@ -72,8 +72,9 @@ public sealed partial class MainWindow
 
         // Two rows up top: the tabs, then the toolbar; both a little lower when compact.
         TopStrip.Height = look.CompactTabBar ? 34 : 38;
-        TopStrip.Padding = look.CompactTabBar ? new Thickness(8, 2, 0, 0) : new Thickness(8, 4, 0, 0);
+        TopStrip.Padding = new Thickness(TopStrip.Padding.Left, look.CompactTabBar ? 2 : 4, 0, 0);
         TopToolbar.Height = look.CompactTabBar ? 36 : 40;
+        PlaceWindowButtons(top);
 
         var nav = look.NavButtons ? Visibility.Visible : Visibility.Collapsed;
         BackButton.Visibility = ForwardButton.Visibility = ReloadButton.Visibility = nav;
@@ -204,6 +205,7 @@ public sealed partial class MainWindow
         if (theme == ChromeTheme && _chromeTheme != ElementTheme.Default) return;
         _chromeTheme = theme;
         Sidebar.RequestedTheme = TitleStrip.RequestedTheme = TopBar.RequestedTheme = BookmarksBar.RequestedTheme = theme;
+        WindowButtons.RequestedTheme = theme;
         StyleAddressField();
         UpdateCaptionColors();
         UpdateStar();

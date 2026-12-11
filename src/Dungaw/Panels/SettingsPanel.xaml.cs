@@ -520,6 +520,7 @@ public sealed partial class SettingsPanel : UserControl
         GlassGrainSlider.Value = look.GlassGrain;
         ShowGroundParts(animate: false);
         PageCardToggle.IsOn = look.PageCard;
+        WindowButtonsBox.SelectedIndex = look.MacWindowButtons ? 0 : 1;
         RoomyTabsToggle.IsOn = look.RoomyTabs;
         CompactTabBarToggle.IsOn = look.CompactTabBar;
         NavButtonsToggle.IsOn = look.NavButtons;
@@ -572,6 +573,14 @@ public sealed partial class SettingsPanel : UserControl
         _state.Settings.Look.GlassGrain = GlassGrainSlider.Value;
         Changed();
         GlassChanged?.Invoke();
+    }
+
+    void OnWindowButtonsChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || WindowButtonsBox.SelectedIndex < 0) return;
+        _state.Settings.Look.MacWindowButtons = WindowButtonsBox.SelectedIndex == 0;
+        Changed();
+        AppearanceChanged?.Invoke();
     }
 
     void OnAddressWidthChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)

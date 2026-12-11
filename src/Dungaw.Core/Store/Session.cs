@@ -198,6 +198,9 @@ public sealed class LookPrefs
     public bool CompactTabBar { get; set; }
     /// Taller rows and larger titles in the column.
     public bool RoomyTabs { get; set; }
+    /// The window's close, minimize and maximize as three dots at its top left
+    /// (Mac style); off, Windows' own buttons at its top right.
+    public bool MacWindowButtons { get; set; } = true;
     /// Back, forward and reload; off, the keys still work and the tabs get the room.
     public bool NavButtons { get; set; } = true;
     /// With the column folded away, the pointer at the window's left edge

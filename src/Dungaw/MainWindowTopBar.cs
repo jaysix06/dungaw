@@ -20,7 +20,7 @@ public sealed partial class MainWindow
     {
         _tabs.Normal.CollectionChanged += (_, _) => FitTopBarSoon();
         _tabs.Pinned.CollectionChanged += (_, _) => FitTopBarSoon();
-        // The window's own buttons change size with the screen's scale.
+        // Windows' own buttons (if any are left) change size with the screen's scale.
         AppWindow.Changed += (_, e) => { if (e.DidSizeChange) FitTopBarSoon(); };
     }
 
@@ -35,7 +35,8 @@ public sealed partial class MainWindow
         if (!TopOn) return;
         double scale = Root.XamlRoot?.RasterizationScale ?? 1;
         double caption = AppWindow.TitleBar.RightInset / scale;
-        TopCaptionColumn.Width = new GridLength(Math.Max(caption, 120) + 8);
+        // Windows' buttons (Windows style) may not have their width yet just after they come.
+        TopCaptionColumn.Width = new GridLength((MacWindowButtons ? 0 : Math.Max(caption, 120)) + 8);
         FitTopTabs();
         SizeTopAddress();
         DispatcherQueue.TryEnqueue(UpdateTitleDragRegion);

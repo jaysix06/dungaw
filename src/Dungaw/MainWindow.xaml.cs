@@ -131,10 +131,10 @@ public sealed partial class MainWindow : Window
     {
         ApplyBackdrop();
         ExtendsContentIntoTitleBar = true;
-        AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Standard;
         AppWindow.TitleBar.ButtonBackgroundColor = Colors.Transparent;
         AppWindow.TitleBar.ButtonInactiveBackgroundColor = Colors.Transparent;
         SetTitleBar(TitleStrip);
+        SetUpWindowButtons();
         var icon = Path.Combine(AppContext.BaseDirectory, "Assets", "Dungaw.ico");
         if (File.Exists(icon)) AppWindow.SetIcon(icon);
         Root.ActualThemeChanged += (_, _) =>
@@ -439,7 +439,10 @@ public sealed partial class MainWindow : Window
     /// narrow for that, it sits in the middle of the strip above the page instead.
     void SizeTitleAddress()
     {
-        const double CaptionRoom = 150, SideGap = 12;
+        const double SideGap = 12;
+        // Short of Windows' own buttons on the right (Windows style; Mac style's are at the left).
+        double CaptionRoom = MacWindowButtons ? SideGap
+            : Math.Max(AppWindow.TitleBar.RightInset / (Root.XamlRoot?.RasterizationScale ?? 1), 138) + SideGap;
         double wanted = Math.Clamp(LookNow.AddressWidth, 200, 800);
         double window = Root.ActualWidth, stripWidth = TitleStrip.ActualWidth;
         double left = stripWidth > 0 && window > 0
@@ -487,6 +490,7 @@ public sealed partial class MainWindow : Window
         }
         if (_addressPlace == AddressPlace.Title && TitleStrip.Visibility == Visibility.Visible) Add(TitleAddressSlot);
         if (FoldedNavSlot.Visibility == Visibility.Visible && FoldedNavButtons.Children.Count > 0) Add(FoldedNavButtons);
+        if (WindowButtons.Visibility == Visibility.Visible) Add(WindowButtons);
         if (TopBar.Visibility == Visibility.Visible)
         {
             // The tabs and + take clicks; the rest of the strip drags the window.
@@ -1190,6 +1194,7 @@ public sealed partial class MainWindow : Window
         if (on)
         {
             Sidebar.Visibility = TopBar.Visibility = TitleStrip.Visibility = FoldedNavSlot.Visibility = Visibility.Collapsed;
+            WindowButtons.Visibility = Visibility.Collapsed;
             SidebarColumn.Width = new GridLength(0);
             UpdateTitleDragRegion();
             PageFrame.Margin = new Thickness(0);

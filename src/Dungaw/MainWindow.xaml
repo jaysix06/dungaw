@@ -138,12 +138,12 @@
             </Grid.RowDefinitions>
             <!-- The tabs: pinned ones as icons, then the rest, then +; what's left over drags
                  the window, short of the window's own buttons. -->
-            <Grid x:Name="TopStrip" Height="38" Padding="8,4,0,0" Background="Transparent"
+            <Grid x:Name="TopStrip" Height="38" Padding="72,4,0,0" Background="Transparent"
                   SizeChanged="OnTopStripSizeChanged">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition x:Name="TopCaptionColumn" Width="140" />
+                    <ColumnDefinition x:Name="TopCaptionColumn" Width="8" />
                 </Grid.ColumnDefinitions>
                 <ListView x:Name="TopPinnedView" SelectionMode="None" IsItemClickEnabled="True"
                           ItemClick="OnTabItemClick" ItemTemplate="{StaticResource PinTemplate}"
@@ -244,7 +244,9 @@
                     Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource PanelBorderBrush}"
                     BorderThickness="0,0,1,0" CornerRadius="{StaticResource PageRightCorner}" />
 
-            <StackPanel x:Name="NavButtons" Orientation="Horizontal" Spacing="2" VerticalAlignment="Bottom">
+            <!-- Past the window's dots (TrafficLights) and centred on them, or centred on
+                 Windows' own buttons (PlaceWindowButtons). -->
+            <StackPanel x:Name="NavButtons" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
                 <Button x:Name="BackButton" Style="{StaticResource QuietButton}" Content="&#xE72B;"
                         Click="OnBackClick" />
                 <Button x:Name="ForwardButton" Style="{StaticResource QuietButton}" Content="&#xE72A;"
@@ -587,7 +589,7 @@
         <Grid x:Name="TitleStrip" Grid.Column="1" Height="{StaticResource TitleBarHeight}" Background="Transparent"
               SizeChanged="OnTitleStripSizeChanged">
             <TextBlock x:Name="PageTitleText" HorizontalAlignment="Center" VerticalAlignment="Center"
-                       Margin="12,0,150,0" FontSize="12" TextTrimming="CharacterEllipsis"
+                       Margin="24,0,24,0" FontSize="12" TextTrimming="CharacterEllipsis"
                        Foreground="{ThemeResource MutedTextBrush}" />
             <!-- The one field, here when it sits above the page (Settings › Address bar). Its
                  room is left out of the area the window is dragged by. -->
@@ -756,8 +758,13 @@
         <StackPanel x:Name="FoldedNavSlot" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="2"
                     Height="36" Padding="8,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Top"
                     Visibility="Collapsed" SizeChanged="OnFoldedNavSizeChanged">
-            <StackPanel x:Name="FoldedNavButtons" Orientation="Horizontal" Spacing="2" VerticalAlignment="Bottom" />
+            <StackPanel x:Name="FoldedNavButtons" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" />
         </StackPanel>
+
+        <!-- The window's own buttons, as dots at its top left, over everything beside them
+             (the side when it comes out at the edge too). -->
+        <look:TrafficLights x:Name="WindowButtons" Grid.ColumnSpan="2" Height="36" Margin="8,0,0,0"
+                            HorizontalAlignment="Left" VerticalAlignment="Top" Canvas.ZIndex="17" />
 
         <!-- With the side folded away: the pointer at the window's left edge brings it out. -->
         <Border x:Name="EdgeStrip" Grid.Column="1" Grid.RowSpan="2" Width="8" HorizontalAlignment="Left"

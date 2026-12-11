@@ -214,6 +214,14 @@
                                         IsThumbToolTipEnabled="False" ValueChanged="OnGlassSliderChanged" />
                             </local:SettingCard>
                         </StackPanel>
+                        <local:SettingCard Glyph="&#xE922;" Header="Window buttons" Margin="0,4,0,0"
+                                           Keywords="close minimize maximize mac macos windows caption title bar traffic lights"
+                                           Description="Close, minimize and maximize: three dots at the window's top left, or Windows' own buttons at its top right.">
+                            <ComboBox x:Name="WindowButtonsBox" MinWidth="150" SelectionChanged="OnWindowButtonsChanged">
+                                <x:String>Mac style</x:String>
+                                <x:String>Windows style</x:String>
+                            </ComboBox>
+                        </local:SettingCard>
                     </StackPanel>
 
                     <!-- Tabs and sidebar -->
