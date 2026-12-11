@@ -4,6 +4,14 @@
 // any of the three lists may be left out.
 [
   {
+    "version": "1.1.14",
+    "date": "2026-12-11",
+    "changed": [
+      "YouTube's ads stay blocked on tabs that were asleep or frozen, and on YouTube links opened in a new tab.",
+      "An ad that gets through on YouTube is muted and skipped straight away, even in a tab you aren't looking at."
+    ]
+  },
+  {
     "version": "1.1.13",
     "date": "2026-12-11",
     "added": [
