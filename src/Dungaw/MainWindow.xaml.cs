@@ -82,7 +82,14 @@ public sealed partial class MainWindow : Window
         };
         _updater.Start();
 
-        Closed += (_, _) => { if (!_restarting) SaveEverything(); };
+        Closed += (_, _) =>
+        {
+            if (!_restarting) SaveEverything();
+            LogRecorder.Stop("ended: Dungaw closed");
+        };
+        // Told once it starts, so a tester knows it runs on with Settings closed.
+        LogRecorder.Changed += () => DispatcherQueue.TryEnqueue(() =>
+            ShowNotice(LogRecorder.Recording ? "Recording a log. Stop it in Settings › About and updates." : "Log recorded. Show file is in Settings › About and updates."));
     }
 
     bool _restarting;

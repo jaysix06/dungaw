@@ -57,6 +57,8 @@ public partial class App : Application
 
     internal static void Debug(string message)
     {
+        // Settings › About › Record a log: in its file, with or without DUNGAW_DEBUG.
+        LogRecorder.Note(message);
         if (!Debugging) return;
         try { File.AppendAllText(AppInfo.PathFor("debug.log"), $"{DateTime.Now:T} {message}\n"); }
         catch (IOException) { }
@@ -85,6 +87,7 @@ public partial class App : Application
     {
         var header = $"{DateTime.Now:u}  Dungaw {AppInfo.Version}  {Environment.OSVersion.VersionString}"
                      + (closing ? "  (Dungaw closed)" : "");
+        LogRecorder.NoteCrash(e, closing);
         try { File.AppendAllText(CrashLogPath, $"{header}\n{e}\n\n"); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }

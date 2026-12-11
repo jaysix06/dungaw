@@ -37,6 +37,8 @@ public sealed partial class MainWindow
         catch (Exception e) { App.Debug($"panels: no extension added ({e.Message})"); }
         (string Name, Action Open)[] steps =
         [
+            // Everything after this is recorded (Settings › About › Record a log).
+            ("record a log", () => SettingsView.CheckRecording(true)),
             ("history", OpenHistory),
             ("bookmarks", OpenBookmarks),
             ("downloads", OpenDownloads),
@@ -50,6 +52,7 @@ public sealed partial class MainWindow
             // Both kinds of list the search hands its box: matches, and "No setting matches".
             ("settings search", () => SettingsView.CheckSearch("dark")),
             ("settings search, nothing found", () => SettingsView.CheckSearch("zzqx")),
+            ("stop recording", () => SettingsView.CheckRecording(false)),
             // These stay over whatever comes after them, so they come last.
             ("welcome", OpenWelcome),
             ("whats new", () => { CloseOverlays(); WhatsNewView.Open(ReleaseNotes.UpTo(WhatsNewPanel.Bundled, AppInfo.Version), null, afterUpdate: false); }),
@@ -62,6 +65,6 @@ public sealed partial class MainWindow
             await Task.Delay(1500);
         }
         CloseOverlays();
-        App.Debug("panels: done");
+        App.Debug("panels: done" + (LogRecorder.FilePath is { } log ? $", recorded {new FileInfo(log).Length:N0} bytes in {log}" : ""));
     }
 }

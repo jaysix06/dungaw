@@ -1383,6 +1383,9 @@ public sealed class Pages
         {
             tab.IsLoading = false;
             tab.PendingTopUri = null;
+            if (e.IsSuccess) App.Debug($"page loaded: {Domains.HostOf(core.Source)}");
+            else if (e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
+                App.Debug($"page did not load: {Domains.HostOf(core.Source)} ({e.WebErrorStatus}, HTTP {e.HttpStatusCode})");
             // Not where it set out for: the rules follow the page that's there.
             if (SyncPageUrl(tab, core)) _ = SwapPageScriptAsync(tab, core);
             if (e.IsSuccess && !tab.IsPrivate)
@@ -1520,6 +1523,7 @@ public sealed class Pages
             MirrorConsole(core, () => "page [" + Domains.HostOf(core.Source) + "]");
         core.ProcessFailed += (sender, e) =>
         {
+            App.Debug($"page engine stopped: {e.ProcessFailedKind}, {e.Reason}, exit {e.ExitCode} ({Domains.HostOf(core.Source)})");
             if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) _ = ReloadAsync(tab);
             else if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) _ = LostPageAsync(tab);
         };

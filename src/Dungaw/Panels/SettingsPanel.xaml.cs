@@ -49,6 +49,8 @@ public sealed partial class SettingsPanel : UserControl
         ShowUpdate();
         AboutName.Text = AppInfo.Name;
         VersionText.Text = $"{AppInfo.Name} {_updater.CurrentVersion}";
+        LogRecorder.Changed += () => DispatcherQueue.TryEnqueue(ShowRecording);
+        ShowRecording();
         DataFolderCard.Description = "Everything Dungaw keeps (tabs, history, bookmarks, settings, cookies, saved passwords and extensions) is in " + AppInfo.DataFolder + ".";
     }
 
@@ -95,6 +97,62 @@ public sealed partial class SettingsPanel : UserControl
         try { options.ItemsToSelect.Add(await Windows.Storage.StorageFile.GetFileFromPathAsync(App.CrashLogPath)); }
         catch (Exception ex) when (ex is FileNotFoundException or UnauthorizedAccessException) { }
         await Launcher.LaunchFolderPathAsync(AppInfo.DataFolder, options);
+    }
+
+    // ---------------------------------------------------------------- Record a log
+
+    Microsoft.UI.Dispatching.DispatcherQueueTimer? _recordingClock;
+
+    void OnRecordClick(object sender, RoutedEventArgs e)
+    {
+        if (LogRecorder.Recording) { LogRecorder.Stop(); return; }
+        var s = _state.Settings;
+        double scale = XamlRoot?.RasterizationScale ?? 1;
+        LogRecorder.Start(
+            $"look: {s.Look.GroundNow}, theme {s.Theme}, tabs {(s.TabsOnTop ? "on top" : s.SidebarFolded ? "at the side, folded" : "at the side")}, " +
+            $"screen scale {scale * 100:0}%, connection {s.Connection.Route}");
+    }
+
+    /// For the panel check: Record (or Stop) pressed, as a tester would.
+    internal void CheckRecording(bool on) { if (on != LogRecorder.Recording) OnRecordClick(RecordButton, new RoutedEventArgs()); }
+
+    /// The data folder's logs, with the latest recording picked out.
+    async void OnShowRecordingClick(object sender, RoutedEventArgs e)
+    {
+        var options = new FolderLauncherOptions();
+        try
+        {
+            if (LogRecorder.FilePath is { } path)
+                options.ItemsToSelect.Add(await Windows.Storage.StorageFile.GetFileFromPathAsync(path));
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or UnauthorizedAccessException) { }
+        await Launcher.LaunchFolderPathAsync(LogRecorder.Folder, options);
+    }
+
+    /// Recording or not, and for how long; the recording's file once one is made.
+    void ShowRecording()
+    {
+        bool on = LogRecorder.Recording;
+        RecordButton.Content = on ? "Stop" : "Record";
+        ShowRecordingButton.Visibility = !on && LogRecorder.FilePath is not null ? Visibility.Visible : Visibility.Collapsed;
+        if (on != (RecordingMark.Visibility == Visibility.Visible))
+        {
+            RecordingMark.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            if (on) Look.Motion.Breathe(RecordingDot, 1.35f, 2);
+        }
+        RecordingTime.Text = LogRecorder.Elapsed.ToString(LogRecorder.Elapsed.TotalHours >= 1 ? @"h\:mm\:ss" : @"m\:ss");
+        if (on && _recordingClock is null)
+        {
+            _recordingClock = DispatcherQueue.CreateTimer();
+            _recordingClock.Interval = TimeSpan.FromSeconds(1);
+            _recordingClock.Tick += (_, _) => ShowRecording();
+            _recordingClock.Start();
+        }
+        else if (!on && _recordingClock is not null)
+        {
+            _recordingClock.Stop();
+            _recordingClock = null;
+        }
     }
 
     public void Open()
