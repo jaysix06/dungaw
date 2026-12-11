@@ -649,6 +649,8 @@ public sealed class Pages
         foreach (var (t, v) in _views)
         {
             bool visible = t == tab || (partner is not null && t == partner);
+            // Asked before it's shown: the engine may wake it itself as it becomes visible.
+            bool wasFrozen = visible && v.CoreWebView2 is { IsSuspended: true };
             v.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
             // Out of sight, the engine is asked to keep as little as it can (caches
             // and the like) until the page is shown again or frozen.
@@ -656,7 +658,7 @@ public sealed class Pages
             {
                 // Shown: woken now, not left to the engine noticing, and its
                 // blocker scripts brought up to date (both checks always run).
-                if (visible && (Thaw(c) | _staleScripts.Remove(t))) _ = RenewScriptsAsync(t, c);
+                if (visible && (Thaw(c) | _staleScripts.Remove(t) | wasFrozen)) _ = RenewScriptsAsync(t, c);
                 var level = visible ? CoreWebView2MemoryUsageTargetLevel.Normal : CoreWebView2MemoryUsageTargetLevel.Low;
                 if (c.MemoryUsageTargetLevel != level) c.MemoryUsageTargetLevel = level;
             }

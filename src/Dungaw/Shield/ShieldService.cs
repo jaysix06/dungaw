@@ -152,7 +152,11 @@ public sealed class ShieldService
 
     /// Added to every page at creation: the generic hiding rules every site gets,
     /// as one constructed stylesheet. The page script below can take rules back
-    /// out of it, or drop it, whichever of the two runs first.
+    /// out of it, or drop it, whichever of the two runs first. YouTube's ad
+    /// stripping is here too, not in the page script: this one is in place from
+    /// the moment the page view is made, so it's never late for the first page
+    /// (a tab waking from sleep, a link opened behind the page), which the page
+    /// script, registered as each page starts loading, can be.
     public string SharedScript()
     {
         var css = JsText.Of(_set.Cosmetic.SharedCss);
@@ -167,7 +171,7 @@ public sealed class ShieldService
               if (p) { if (p.noShared) return; __dungawPrune(s, p.remove); }
               document.adoptedStyleSheets = [...document.adoptedStyleSheets, s];
             })();
-            """;
+            """ + YouTubeScript;
     }
 
     // ------------------------------------------------------------ addresses
@@ -228,6 +232,8 @@ public sealed class ShieldService
             ["css"] = plan.SpecificCss,
             ["remove"] = new JsonArray([.. plan.RemoveFromShared.Select(s => (JsonNode?)s)]),
             ["noShared"] = plan.NoShared,
+            // The blocker is off here: YouTube's part of the shared script stands aside.
+            ["off"] = IsOffFor(pageUrl),
             // What you hid here yourself: applied even where the blocker is off.
             ["user"] = IsWeb(pageUrl) ? _state.Hidden.CssFor(host) : "",
         }.ToJsonString();
@@ -247,6 +253,8 @@ public sealed class ShieldService
                 if (p.noShared) document.adoptedStyleSheets = document.adoptedStyleSheets.filter(x => x !== g);
                 else __dungawPrune(g, p.remove);
               }
+              const y = window.__dungawYouTubeSheet;
+              if (y && p.off) document.adoptedStyleSheets = document.adoptedStyleSheets.filter(x => x !== y);
               if (p.css) {
                 const s = new CSSStyleSheet();
                 s.replaceSync(p.css);
@@ -259,7 +267,6 @@ public sealed class ShieldService
                 document.adoptedStyleSheets = [...document.adoptedStyleSheets, u];
               }
             })();
-            {{(IsOffFor(pageUrl) || !IsWeb(pageUrl) ? "" : YouTubeScript)}}
             """;
     }
 
@@ -283,16 +290,20 @@ public sealed class ShieldService
     /// YouTube's pages are hidden. Dungaw's own, after the approach Search
     /// (github.com/driceroland/Search) documents; it sends nothing anywhere and
     /// runs nothing it is given.
+    ///
+    /// Part of the shared script, so it's in every page; where the blocker is
+    /// off, the page script says so (its plan's off) and this leaves things be.
     static readonly string YouTubeScript = $$"""
         (() => {
           if (!{{JsText.Of(YouTubeHosts)}}.includes(location.hostname) || window.__dungawYouTube) return;
           Object.defineProperty(window, '__dungawYouTube', { value: true });
+          const off = () => { const p = document.__dungawPlan; return !!(p && p.off); };
           const adKeys = ['adPlacements', 'adSlots', 'playerAds', 'adBreakHeartbeatParams'];
           const isPlayer = o => !!o && typeof o === 'object' && !Array.isArray(o)
             && ('streamingData' in o || 'videoDetails' in o || 'playabilityStatus' in o);
           const strip = o => {
             try {
-              if (!o || typeof o !== 'object') return o;
+              if (!o || typeof o !== 'object' || off()) return o;
               for (const answer of [o, o.playerResponse])
                 if (isPlayer(answer)) for (const key of adKeys) if (key in answer) delete answer[key];
             } catch (e) { }
@@ -312,21 +323,33 @@ public sealed class ShieldService
           Response.prototype.json = function (...args) { return json.apply(this, args).then(strip); };
 
           // An ad playing all the same: muted, skipped as soon as YouTube lets it be,
-          // and the sound given back after.
+          // and the sound given back after. Checked the moment the player turns to
+          // an ad, not only on the timer: out of sight, a page's timers slow to
+          // once a second or less, and an ad would be heard until the next one.
           let mutedHere = false;
-          setInterval(() => {
+          const watched = new WeakSet();
+          const check = () => {
+            if (off()) return;
             const player = document.querySelector('#movie_player, .html5-video-player');
-            const video = player && player.querySelector('video');
+            if (!player) return;
+            if (!watched.has(player)) {
+              watched.add(player);
+              new MutationObserver(check).observe(player, { attributes: true, attributeFilter: ['class'] });
+            }
+            const video = player.querySelector('video');
             if (!video) return;
             if (player.classList.contains('ad-showing')) {
               if (!video.muted) { video.muted = true; mutedHere = true; }
               const skip = player.querySelector('.ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern');
               if (skip) skip.click();
             } else if (mutedHere) { video.muted = false; mutedHere = false; }
-          }, 300);
+          };
+          setInterval(check, 300);
 
-          // The ad slots in YouTube's own pages.
+          // The ad slots in YouTube's own pages (taken out by the page script
+          // where the blocker is off, whichever of the two runs first).
           const sheet = new CSSStyleSheet();
+          Object.defineProperty(window, '__dungawYouTubeSheet', { value: sheet });
           sheet.replaceSync(`
             ytd-ad-slot-renderer, ytd-in-feed-ad-layout-renderer, ytd-banner-promo-renderer,
             ytd-statement-banner-renderer, ytd-promoted-sparkles-web-renderer, ytd-promoted-video-renderer,
@@ -335,7 +358,7 @@ public sealed class ShieldService
             ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-ads"],
             ytd-rich-item-renderer:has(ytd-ad-slot-renderer), ytm-promoted-sparkles-web-renderer
             { display: none !important; }`);
-          document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+          if (!off()) document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
         })();
         """;
 
