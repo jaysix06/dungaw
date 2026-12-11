@@ -429,7 +429,35 @@ public sealed class Pages
         if (Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementChildVisual(view) is not { } picture) return;
         var tab = _views.FirstOrDefault(v => v.Value == view).Key;
         float radius = !_card ? 0 : GroundOf(tab) is not null ? CutRadius : CardRadius;
-        Look.RoundClip.Set(picture, (float)view.ActualWidth, (float)view.ActualHeight, radius);
+        // That visual is in the screen's own pixels: WinUI gives it the page's size
+        // in pixels and scales it down by the screen's scale to fit the view. Its
+        // clip is in those pixels too, so the view's size is turned into them; cut
+        // in the view's units, a page on a 200% screen showed only its top left
+        // quarter. (WinUI takes the scale from the view's XamlRoot, as this does,
+        // rather than from the visual, which it may not have scaled yet.)
+        float scale = (float)(view.XamlRoot?.RasterizationScale ?? 1);
+        WatchScale(view.XamlRoot);
+        Look.RoundClip.Set(picture, (float)view.ActualWidth * scale, (float)view.ActualHeight * scale, radius * scale);
+    }
+
+    XamlRoot? _scaleRoot;
+    double _lastScale;
+
+    /// The window moved to a screen with another scale: every page cut again for it.
+    void WatchScale(XamlRoot? root)
+    {
+        if (root is null || root == _scaleRoot) return;
+        if (_scaleRoot is not null) _scaleRoot.Changed -= OnScaleRootChanged;
+        _scaleRoot = root;
+        _lastScale = root.RasterizationScale;
+        root.Changed += OnScaleRootChanged;
+    }
+
+    void OnScaleRootChanged(XamlRoot root, XamlRootChangedEventArgs e)
+    {
+        if (root.RasterizationScale == _lastScale) return;
+        _lastScale = root.RasterizationScale;
+        foreach (var view in _views.Values) Round(view);
     }
 
     /// The card's corners (PageCorner in Design.xaml); the curve the page is cut on

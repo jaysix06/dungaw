@@ -313,7 +313,9 @@ public sealed partial class SettingsPanel : UserControl
 
     // ------------------------------------------------------------ search
 
-    sealed class SearchHit(string section, string sectionTitle, SettingCard card, string text)
+    // Internal, not private: the build writes the code that hands a list of these
+    // to the search box outside this class, where a private one can't be named.
+    internal sealed class SearchHit(string section, string sectionTitle, SettingCard card, string text)
     {
         public string Section { get; } = section;
         public SettingCard Card { get; } = card;
@@ -368,11 +370,29 @@ public sealed partial class SettingsPanel : UserControl
     void OnSearchTextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
     {
         if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
-        var hits = Find(sender.Text);
-        sender.ItemsSource = hits.Count > 0 || string.IsNullOrWhiteSpace(sender.Text)
-            ? hits
-            : new List<string> { "No setting matches" };
+        ShowMatches(sender);
     }
+
+    /// For MainWindow.CheckPanels: the search as if typed (a box set from code
+    /// reports no typing, so it's run here directly).
+    internal void CheckSearch(string text)
+    {
+        SearchBox.Text = text;
+        ShowMatches(SearchBox);
+    }
+
+    void ShowMatches(AutoSuggestBox sender)
+    {
+        // Each list handed over on its own line, as the type it is: the published app
+        // (native code) can only pass a list to the box if the build saw that exact
+        // type going in, and one picked out with ?: between two kinds of list wasn't
+        // (typing here crashed the app: "Value does not fall within the expected range").
+        List<SearchHit> hits = Find(sender.Text);
+        if (hits.Count > 0 || string.IsNullOrWhiteSpace(sender.Text)) sender.ItemsSource = hits;
+        else sender.ItemsSource = NoSettingMatches;
+    }
+
+    static readonly List<string> NoSettingMatches = ["No setting matches"];
 
     void OnSearchChosen(AutoSuggestBox sender, AutoSuggestBoxSuggestionChosenEventArgs args)
     {

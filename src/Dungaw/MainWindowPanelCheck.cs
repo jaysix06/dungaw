@@ -34,6 +34,9 @@ public sealed partial class MainWindow
             ("address suggestions", () => { ShieldButton.Flyout?.Hide(); CloseOverlays(); AddressBox.Text = "exa"; Suggest(AddressBox); AddressBox.IsSuggestionListOpen = true; }),
             ("settings", OpenSettings),
             .. SettingsView.SectionTags.Select(tag => ("settings " + tag, (Action)(() => SettingsView.ShowSectionNamed(tag)))),
+            // Both kinds of list the search hands its box: matches, and "No setting matches".
+            ("settings search", () => SettingsView.CheckSearch("dark")),
+            ("settings search, nothing found", () => SettingsView.CheckSearch("zzqx")),
             // These stay over whatever comes after them, so they come last.
             ("welcome", OpenWelcome),
             ("whats new", () => { CloseOverlays(); WhatsNewView.Open(ReleaseNotes.UpTo(WhatsNewPanel.Bundled, AppInfo.Version), null, afterUpdate: false); }),
