@@ -4,6 +4,17 @@
 // any of the three lists may be left out.
 [
   {
+    "version": "1.1.11",
+    "date": "2026-12-11",
+    "changed": [
+      "Pages fill the window on screens set to a larger scale (200% and the like), where they showed only their top-left part.",
+      "Opening Extensions no longer closes Dungaw when an extension is installed.",
+      "Typing in Settings › Find a setting no longer closes Dungaw.",
+      "A video keeps playing beside Settings, History, Downloads and the sidebar at the window's edge: only the part right under the glass holds still.",
+      "When Dungaw closes on a problem, Settings › About › Crash log now says what happened."
+    ]
+  },
+  {
     "version": "1.1.10",
     "date": "2026-12-11",
     "added": [
