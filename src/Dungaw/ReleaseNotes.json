@@ -4,6 +4,16 @@
 // any of the three lists may be left out.
 [
   {
+    "version": "1.1.12",
+    "date": "2026-12-11",
+    "added": [
+      "Settings › About and updates › Record a log: for a problem that doesn't close Dungaw. Record, make it happen, stop, and send the file with your report."
+    ],
+    "changed": [
+      "Settings, History, Downloads, Bookmarks and the tab switcher are on live glass, as the menus are: the page behind keeps moving under them, a playing video included."
+    ]
+  },
+  {
     "version": "1.1.11",
     "date": "2026-12-11",
     "changed": [
