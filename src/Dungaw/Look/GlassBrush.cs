@@ -307,6 +307,25 @@ public static class GlassLook
         }
     }
 
+    /// A panel's card in a window of its own (MainWindowPanelWindows), dressed as a
+    /// flyout is: on a glass window, Windows' frosted glass for the window and only
+    /// the grain on the card, so the live page shows through; otherwise the card's
+    /// own ground (PanelBrush, opaque there) and no backdrop.
+    public static void DressPanel(Microsoft.UI.Xaml.Controls.Primitives.Popup window, Microsoft.UI.Xaml.Controls.Border card)
+    {
+        if (Kind != GlassKind.Opaque)
+        {
+            if (window.SystemBackdrop is not FrostedBackdrop frosted) window.SystemBackdrop = frosted = new FrostedBackdrop();
+            frosted.Tint(_accent, _clear, Palette.Theme == ElementTheme.Dark);
+            card.Background = Grain;
+        }
+        else
+        {
+            window.SystemBackdrop = null;
+            card.ClearValue(Microsoft.UI.Xaml.Controls.Border.BackgroundProperty);
+        }
+    }
+
     static readonly GrainBrush Grain = new();
 
     /// A presenter whose ground is only the grain, so the flyout's backdrop shows.

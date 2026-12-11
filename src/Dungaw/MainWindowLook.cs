@@ -45,6 +45,7 @@ public sealed partial class MainWindow
         }
         // Panels, fields, flyouts and the dim behind a panel follow the ground.
         Look.GlassLook.Apply(look.GroundNow, accent, look.GlassClear, LookPrefs.GrainOpacity(look.GlassGrain));
+        RedressPanelWindows();
         StyleAddressField();
         Look.Palette.TintText(accent);
         Look.Palette.TintPrivate(accent);

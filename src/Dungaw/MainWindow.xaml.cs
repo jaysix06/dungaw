@@ -55,6 +55,7 @@ public sealed partial class MainWindow : Window
         SetUpTopBar();
         SetUpPopupWindows();
         SetUpMotion();
+        SetUpPanelWindows();
         SetUpShortcuts();
         SetUpPanels();
         ApplyTheme();
@@ -221,6 +222,7 @@ public sealed partial class MainWindow : Window
         };
         Palette.Theme = Root.ActualTheme;
         _pages.ApplyTheme();
+        RedressPanelWindows();
         UpdateCaptionColors();
     }
 
@@ -1763,23 +1765,29 @@ public sealed partial class MainWindow : Window
     /// Pages get the same table through their bridge script (Pages.BridgeScript).
     void SetUpShortcuts()
     {
-        Root.KeyboardAccelerators.Clear();
         KeyHints.Overrides = _state.Settings.Shortcuts;
-        foreach (var (command, keys) in Commands.CommandTable.Bindings(_state.Settings.Shortcuts))
+        // The window, and each panel's window of its own (keys pressed in a panel
+        // reach only what is in its window).
+        foreach (var target in _panelWindows.Select(w => (UIElement)w.Box).Prepend(Root))
         {
-            var accelerator = keys.Accelerator();
-            var id = command.Id;
-            bool typingKeys = command.TypingKeys;
-            accelerator.Invoked += (_, e) =>
+            target.KeyboardAccelerators.Clear();
+            target.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
+            foreach (var (command, keys) in Commands.CommandTable.Bindings(_state.Settings.Shortcuts))
             {
-                // Settings › Shortcuts is recording keys: they're its, not a command.
-                if (KeyCapture.Recording) { e.Handled = true; return; }
-                // Ctrl+Shift+V in a text field pastes plain text there; leave it be.
-                if (typingKeys && FocusedElement() is TextBox) return;
-                e.Handled = true;
-                Run(id);
-            };
-            Root.KeyboardAccelerators.Add(accelerator);
+                var accelerator = keys.Accelerator();
+                var id = command.Id;
+                bool typingKeys = command.TypingKeys;
+                accelerator.Invoked += (_, e) =>
+                {
+                    // Settings › Shortcuts is recording keys: they're its, not a command.
+                    if (KeyCapture.Recording) { e.Handled = true; return; }
+                    // Ctrl+Shift+V in a text field pastes plain text there; leave it be.
+                    if (typingKeys && FocusedElement() is TextBox) return;
+                    e.Handled = true;
+                    Run(id);
+                };
+                target.KeyboardAccelerators.Add(accelerator);
+            }
         }
         ShowKeyHints();
     }
@@ -2218,8 +2226,9 @@ public sealed partial class MainWindow : Window
     /// A panel over the window, in place of any other: the scrim stays, the panel rises in.
     void ShowPanel(FrameworkElement panel, Action open)
     {
+        // No picture of the page: the panel's glass is a window of its own, over the
+        // page as it is (MainWindowPanelWindows).
         CloseOverlays(keepScrim: true);
-        TakeStills(GlassOf(panel));
         ShowScrim();
         open();
         EnterPanel(panel);

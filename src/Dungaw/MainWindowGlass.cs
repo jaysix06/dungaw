@@ -7,13 +7,14 @@ using Windows.Storage.Streams;
 
 namespace Dungaw;
 
-/// Glass over the page. The engine draws a page beneath the window's own
-/// drawing, where a panel's glass can't see it: over a page, the glass would blur
-/// only the empty ground around it. So while a panel (or the side out at the
-/// window's edge) covers the page, a picture of the page lies over it, and the
-/// glass blurs that. The picture lies only under the glass (the panel's card, the
-/// side), and the rest of the page goes on moving: a picture over all of it
-/// froze a playing video while its sound went on.
+/// Glass over the page, for the side out at the window's edge. The engine draws
+/// a page beneath the window's own drawing, where glass in the window can't see
+/// it: over a page, the glass would blur only the empty ground around it. So
+/// while the side is out over the page, a picture of the page lies under it, and
+/// the glass blurs that. The picture lies only under the side, and the rest of
+/// the page goes on moving: a picture over all of it froze a playing video while
+/// its sound went on. (Panels need none: each is a window of its own, whose glass
+/// Windows draws over the page as it is. MainWindowPanelWindows.)
 public sealed partial class MainWindow
 {
     int _stillTurn;
@@ -21,12 +22,11 @@ public sealed partial class MainWindow
     /// The glass the picture lies under now.
     FrameworkElement? _stillsUnder;
 
-    /// A picture of the page for over's glass (a panel, or the side at the edge).
+    /// A picture of the page for over's glass (the side at the edge).
     async void TakeStills(FrameworkElement over)
     {
         if (Look.GlassLook.Kind == Wall.GlassKind.Opaque) return;
-        // One already there (a panel in place of another, or over the side at the
-        // edge), taken a moment ago: moved under the new glass.
+        // One already there, taken a moment ago: cut again to the glass now over it.
         if (PageStills.Visibility == Visibility.Visible)
         {
             CutStills(over);
@@ -130,7 +130,7 @@ public sealed partial class MainWindow
         CutStills(null);
     }
 
-    /// Once the panel has gone: unless another has come meanwhile.
+    /// Once a panel has gone: the picture back under the side if it is still out.
     async void DropStillsAfter(Task leaving)
     {
         int turn = _stillTurn;
