@@ -33,7 +33,13 @@ public sealed partial class MainWindow
         return (await listing).Any(e => e.Id == BitwardenId);
     }
 
-    async void OnExtensionsClick(object sender, RoutedEventArgs e) => await ShowExtensionsFlyoutAsync();
+    async void OnExtensionsClick(object sender, RoutedEventArgs e)
+    {
+        // Anything going wrong here is written down and said, not left to end the
+        // app: from a click, it ended it before crash.log could be written.
+        try { await ShowExtensionsFlyoutAsync(); }
+        catch (Exception ex) { App.WriteCrash(ex); ShowNotice("Extensions couldn't open."); }
+    }
 
     async Task ShowExtensionsFlyoutAsync(string? status = null)
     {
@@ -71,7 +77,10 @@ public sealed partial class MainWindow
                                     (ext.Version.Length > 0 ? " · " + ext.Version : "")));
             Grid.SetColumn(text, 1);
             row.Children.Add(text);
-            var more = new Button { Content = "", FontFamily = (FontFamily)Application.Current.Resources["Icons"], Padding = new Thickness(8, 4, 8, 4) };
+            // A FontIcon (in the icon font of its own), not the Icons font from the
+            // resources: in the published app that came back as something that isn't
+            // a FontFamily, and the cast crashed Dungaw as soon as an extension was listed.
+            var more = new Button { Content = new FontIcon { Glyph = "\uE712", FontSize = 14 }, Padding = new Thickness(8, 4, 8, 4) };
             var menu = Look.GlassLook.Dress(new MenuFlyout());
             void Item(string label, Func<Task> act)
             {

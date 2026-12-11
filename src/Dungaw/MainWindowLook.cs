@@ -321,7 +321,7 @@ public sealed partial class MainWindow
         // The drag area above the page starts past it, so its buttons take clicks.
         TitleStrip.Margin = new Thickness(_state.Settings.SidebarWidth, 0, 0, 0);
         SyncSelection();
-        TakeStills();
+        TakeStills(Sidebar);
         _awayTurn++;
         _ = Look.Motion.SlideIn(Sidebar, -24, 260);
     }

@@ -6,7 +6,8 @@ namespace Dungaw;
 /// with DUNGAW_DEBUG and DUNGAW_DEBUG_PANELS set, the window opens each panel,
 /// flyout and Settings section in turn and writes to debug.log how each went.
 /// Use a throwaway profile (DUNGAW_PROFILE): it adds a bookmark, a hidden
-/// element and a site choice for the page in front so the lists have rows.
+/// element and a site choice for the page in front, and an extension from a
+/// folder, so the lists have rows.
 public sealed partial class MainWindow
 {
     internal async void CheckPanels()
@@ -22,6 +23,18 @@ public sealed partial class MainWindow
             App.Debug($"panels: rows added for {host}");
         }
         else App.Debug("panels: no page in front, so the lists stay as they are");
+        // An extension, so its flyout has a row: listing one crashed published builds.
+        try
+        {
+            var folder = AppInfo.PathFor("check-extension");
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "manifest.json"),
+                """{ "manifest_version": 3, "name": "Dungaw check", "version": "1.0", "action": { "default_popup": "popup.html" } }""");
+            File.WriteAllText(Path.Combine(folder, "popup.html"), "<!doctype html><body>Dungaw check</body>");
+            await Extensions.AddUnpackedAsync(folder);
+            App.Debug("panels: extension added");
+        }
+        catch (Exception e) { App.Debug($"panels: no extension added ({e.Message})"); }
         (string Name, Action Open)[] steps =
         [
             ("history", OpenHistory),

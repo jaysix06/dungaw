@@ -2219,7 +2219,7 @@ public sealed partial class MainWindow : Window
     void ShowPanel(FrameworkElement panel, Action open)
     {
         CloseOverlays(keepScrim: true);
-        TakeStills();
+        TakeStills(GlassOf(panel));
         ShowScrim();
         open();
         EnterPanel(panel);

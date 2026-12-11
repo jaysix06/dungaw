@@ -28,6 +28,11 @@ public partial class App : Application
 
     protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
     {
+        // What an async void handler throws goes back to the window's dispatcher
+        // queue, which closes Dungaw at once, without UnhandledException above: it's
+        // written down on its way there (opening Extensions did that, leaving no trace).
+        if (SynchronizationContext.Current is { } ui and not CrashNoting)
+            SynchronizationContext.SetSynchronizationContext(new CrashNoting(ui));
         try
         {
             _window = new MainWindow(Program.AddressesIn(_args).ToList());
@@ -82,6 +87,26 @@ public partial class App : Application
                      + (closing ? "  (Dungaw closed)" : "");
         try { File.AppendAllText(CrashLogPath, $"{header}\n{e}\n\n"); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// The window thread's own context, passing everything on as it was, but writing
+    /// down whatever escapes before it closes Dungaw.
+    sealed class CrashNoting(SynchronizationContext inner) : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback d, object? state) => inner.Post(Noted(d), state);
+        // Send's caller gets what it throws, and may catch it.
+        public override void Send(SendOrPostCallback d, object? state) => inner.Send(d, state);
+        public override SynchronizationContext CreateCopy() => new CrashNoting(inner.CreateCopy());
+
+        static SendOrPostCallback Noted(SendOrPostCallback d) => s =>
+        {
+            try { d(s); }
+            catch (Exception e)
+            {
+                WriteCrash(e, closing: true);
+                throw;
+            }
+        };
     }
 
     /// Another launch of the app passed its addresses here (on a background thread).
