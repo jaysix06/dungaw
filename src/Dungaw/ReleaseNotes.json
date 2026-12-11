@@ -4,6 +4,16 @@
 // any of the three lists may be left out.
 [
   {
+    "version": "1.1.13",
+    "date": "2026-12-11",
+    "added": [
+      "Settings › Appearance › Window buttons: close, minimize and maximize as three dots at the window's top left (Mac style), or Windows' own buttons at its top right (Windows style). Mac style is the new look."
+    ],
+    "changed": [
+      "Back, forward and reload sit on the same line as the window's buttons."
+    ]
+  },
+  {
     "version": "1.1.12",
     "date": "2026-12-11",
     "added": [
