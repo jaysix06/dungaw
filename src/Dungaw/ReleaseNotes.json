@@ -4,6 +4,20 @@
 // any of the three lists may be left out.
 [
   {
+    "version": "1.1.15",
+    "date": "2026-12-12",
+    "added": [
+      "Drag a finished download into another app to hand it the file: a chat attaches it, a folder copies it. Works from the download card and from the Downloads panel."
+    ],
+    "changed": [
+      "Downloads show the file's own icon (or the picture itself) instead of a plain symbol, with a small check or stop mark on its corner.",
+      "The whole download card lights up under the pointer, and a finished one stays a little longer so there's time to drag it.",
+      "A site typed again after a search loads every time.",
+      "Page corners are cut cleanly, with no light band showing over a page a dialog darkened.",
+      "Cancelling a download whose connection already dropped no longer fails: it's kept as stopped."
+    ]
+  },
+  {
     "version": "1.1.14",
     "date": "2026-12-11",
     "changed": [
