@@ -4,6 +4,13 @@
 // any of the three lists may be left out.
 [
   {
+    "version": "1.1.17",
+    "date": "2026-12-12",
+    "optimized": [
+      "Updates download over several connections at once, so they arrive in seconds instead of minutes. This starts with the update after this one."
+    ]
+  },
+  {
     "version": "1.1.16",
     "date": "2026-12-12",
     "changed": [
