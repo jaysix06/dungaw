@@ -4,6 +4,15 @@
 // any of the three lists may be left out.
 [
   {
+    "version": "1.1.16",
+    "date": "2026-12-12",
+    "changed": [
+      "A download that's finished no longer stays at 100%: once the file is in your folder, it shows as downloaded.",
+      "The address bar and back, forward and reload stay where they are while the side folds away or comes back.",
+      "The side, out over the page from the window's edge, sits on a plain solid background instead of a picture of the page."
+    ]
+  },
+  {
     "version": "1.1.15",
     "date": "2026-12-12",
     "added": [
