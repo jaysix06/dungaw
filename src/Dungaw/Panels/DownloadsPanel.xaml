@@ -55,11 +55,15 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <!-- The file's own icon from Windows, else a glyph for its kind. -->
+                            <!-- The file as Windows shows it (its kind's icon while it comes,
+                                 then its own, or the picture itself, filling the tile), else
+                                 a glyph for its kind. -->
                             <Grid Width="36" Height="36" CornerRadius="{StaticResource CardCorner}"
                                   Background="{ThemeResource PinTileBrush}" VerticalAlignment="Center">
+                                <Image Source="{x:Bind FileIcon, Mode=OneWay}" Stretch="UniformToFill"
+                                       Visibility="{x:Bind ShowsPicture, Mode=OneWay}" />
                                 <Image Source="{x:Bind FileIcon, Mode=OneWay}" Width="24" Height="24"
-                                       Visibility="{x:Bind HasFileIcon, Mode=OneWay}" />
+                                       Visibility="{x:Bind ShowsIcon, Mode=OneWay}" />
                                 <FontIcon Glyph="{x:Bind KindGlyph, Mode=OneWay}" FontSize="16"
                                           Foreground="{ThemeResource IconBrush}"
                                           Visibility="{x:Bind ShowKindGlyph, Mode=OneWay}" />

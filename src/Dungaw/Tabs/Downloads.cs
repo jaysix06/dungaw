@@ -64,8 +64,13 @@ public sealed partial class DownloadItem : Observable
         get => _state;
         set
         {
+            bool wasActive = IsActive;
             if (!Set(ref _state, value)) return;
             if (value != DownloadState.InProgress) { _speed = 0; _sampleAt = null; }
+            // Just finished here (not a record read back as it was): its own icon,
+            // or the picture it is, in place of its kind's.
+            if (wasActive && value == DownloadState.Completed && (Operation ?? Job ?? (object?)Whole) is not null)
+                LoadIconAsync();
             Notify(nameof(Status), nameof(IsActive), nameof(IsRunning), nameof(IsPaused), nameof(IsDone), nameof(CanOpen),
                 nameof(CanRetry), nameof(CanCancel), nameof(CanPause), nameof(PauseGlyph), nameof(PauseTip),
                 nameof(ShowsBar), nameof(IsIndeterminate), nameof(HasPieces));
@@ -199,32 +204,55 @@ public sealed partial class DownloadItem : Observable
         _ => "",
     };
 
+    static readonly HashSet<string> PictureTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".avif", ".heic", ".jfif", ".tif", ".tiff", ".ico",
+    };
+
+    /// A picture: once it's on disk, its tile shows the picture itself.
+    public bool IsPicture => PictureTypes.Contains(System.IO.Path.GetExtension(Path));
+
     Microsoft.UI.Xaml.Media.ImageSource? _icon;
-    /// Windows' own icon for the file, once read (LoadIconAsync).
+    bool _iconIsPicture, _ownIcon, _ownAsked, _typeAsked;
+
+    /// Windows' picture for the file, once read (LoadIconAsync): while it's on its
+    /// way, the icon of its kind; then its own icon, or the picture it is.
     public Microsoft.UI.Xaml.Media.ImageSource? FileIcon
     {
         get => _icon;
-        private set { if (Set(ref _icon, value)) Notify(nameof(HasFileIcon), nameof(ShowKindGlyph)); }
+        private set { if (Set(ref _icon, value)) Notify(nameof(HasFileIcon), nameof(ShowKindGlyph), nameof(ShowsPicture), nameof(ShowsIcon)); }
     }
     public bool HasFileIcon => _icon is not null;
     public bool ShowKindGlyph => _icon is null;
-    bool _iconAsked;
+    /// The tile shows the picture itself, filling it.
+    public bool ShowsPicture => _icon is not null && _iconIsPicture;
+    /// The tile shows an icon, smaller, in its middle.
+    public bool ShowsIcon => _icon is not null && !_iconIsPicture;
 
-    /// Reads the file's icon from Windows, once it's finished and on disk.
+    /// Reads Windows' picture for the file: its kind's icon while it's on its way,
+    /// its own icon (or the picture itself) once it's finished and on disk.
     public async void LoadIconAsync()
     {
-        if (_iconAsked || State != DownloadState.Completed || !File.Exists(Path)) return;
-        _iconAsked = true;
-        try
+        if (State == DownloadState.Completed && File.Exists(Path))
         {
-            var file = await Windows.Storage.StorageFile.GetFileFromPathAsync(Path);
-            using var thumb = await file.GetThumbnailAsync(Windows.Storage.FileProperties.ThumbnailMode.SingleItem, 32);
-            if (thumb is null) return;
-            var image = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
-            await image.SetSourceAsync(thumb);
-            FileIcon = image;
+            if (_ownIcon || _ownAsked) return;
+            _ownAsked = true;
+            bool picture = IsPicture;
+            if (await FileIcons.OwnAsync(Path, picture) is { } own)
+            {
+                _ownIcon = true;
+                _iconIsPicture = picture;
+                FileIcon = own;
+                return;
+            }
         }
-        catch (Exception) { /* no icon: the glyph stays */ }
+        if (_icon is not null || _typeAsked) return;
+        _typeAsked = true;
+        if (await FileIcons.ForTypeAsync(System.IO.Path.GetExtension(Path)) is { } type && !_ownIcon)
+        {
+            _iconIsPicture = false;
+            FileIcon = type;
+        }
     }
 
     internal static string Size(long bytes) => bytes switch

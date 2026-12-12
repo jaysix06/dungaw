@@ -404,7 +404,8 @@ public sealed class Pages
         return b;
     }
 
-    /// Behind each half of a split, its page's own colour (see "the page's colour").
+    /// Behind the page, its own colour (see "the page's colour"): the first across
+    /// the whole width, or one behind each half of a split.
     readonly Border[] _paneGrounds = [new() { IsHitTestVisible = false }, new() { IsHitTestVisible = false }];
 
     bool _card = true;
@@ -417,18 +418,16 @@ public sealed class Pages
     /// drawn late. Square edge to edge.
     ///
     /// That cut is hard, pixel by pixel, where XAML's round corners are smoothed,
-    /// and nothing of XAML's under the page can soften it: where the page is, the
-    /// window leaves a hole for it, and what shows in a cut-off corner is the
-    /// window's ground. So once the page's colour is known, the page is cut on a
-    /// wider curve, and over its corner lies a band in its colour (_bands, drawn by
-    /// XAML, so smooth): the curve you see is the band's. The band reaches well in
-    /// past the page's cut, so no pixel of the hole beside that cut is left
-    /// partly uncovered (a thin band showed as dark nicks where curve meets edge).
+    /// and nothing of XAML's under the page can soften it: what shows in a cut-off
+    /// corner is what lies behind the page, which is kept to the window's ground
+    /// (see GroundRadius). (A rectangle clip, smoothed elsewhere, cuts this visual
+    /// just as hard; and smooth corners drawn over the page in its colour have to
+    /// guess what the page shows there, which a dialog's backdrop or a hover
+    /// changes: both tried.) So the corner is left hard.
     void Round(WebView2 view)
     {
         if (Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementChildVisual(view) is not { } picture) return;
-        var tab = _views.FirstOrDefault(v => v.Value == view).Key;
-        float radius = !_card ? 0 : GroundOf(tab) is not null ? CutRadius : CardRadius;
+        float radius = _card ? CardRadius : 0;
         // That visual is in the screen's own pixels: WinUI gives it the page's size
         // in pixels and scales it down by the screen's scale to fit the view. Its
         // clip is in those pixels too, so the view's size is turned into them; cut
@@ -440,67 +439,57 @@ public sealed class Pages
         Look.RoundClip.Set(picture, (float)view.ActualWidth * scale, (float)view.ActualHeight * scale, radius * scale);
     }
 
-    XamlRoot? _scaleRoot;
-    double _lastScale;
+    /// Every window a page view is in (the main one, pop-up windows, extensions'
+    /// windows), with the scale its pages were last cut for. Each is watched on its
+    /// own: one window's pop-up opening must not stop the main one being watched.
+    readonly Dictionary<XamlRoot, double> _scaleRoots = [];
 
-    /// The window moved to a screen with another scale: every page cut again for it.
     void WatchScale(XamlRoot? root)
     {
-        if (root is null || root == _scaleRoot) return;
-        if (_scaleRoot is not null) _scaleRoot.Changed -= OnScaleRootChanged;
-        _scaleRoot = root;
-        _lastScale = root.RasterizationScale;
+        if (root is null || _scaleRoots.ContainsKey(root)) return;
+        _scaleRoots[root] = root.RasterizationScale;
         root.Changed += OnScaleRootChanged;
+        // (Not this one: its first view may not be counted as made yet.)
+        ForgetEmptyScaleRoots(except: root);
     }
 
+    /// A window moved to a screen with another scale: every page in it cut again.
     void OnScaleRootChanged(XamlRoot root, XamlRootChangedEventArgs e)
     {
-        if (root.RasterizationScale == _lastScale) return;
-        _lastScale = root.RasterizationScale;
-        foreach (var view in _views.Values) Round(view);
+        if (!_scaleRoots.TryGetValue(root, out var last) || root.RasterizationScale == last) return;
+        _scaleRoots[root] = root.RasterizationScale;
+        foreach (var view in BuiltViewsIn(root)) Round(view);
     }
 
-    /// The card's corners (PageCorner in Design.xaml); the curve the page is cut on
-    /// under a band; and the band's inner curve.
-    const float CardRadius = 8, CutRadius = 11, BandRadius = 15;
-
-    /// Over each page (one alone, or each half of a split), the bands that round
-    /// its corners smoothly, in its own colour.
-    readonly Grid[] _bands = [CornerBands(), CornerBands()];
-
-    static Grid CornerBands()
+    /// The page views made, in a window: tabs' pages and pop-ups' alike.
+    IEnumerable<WebView2> BuiltViewsIn(XamlRoot root)
     {
-        var bands = new Grid { IsHitTestVisible = false, Visibility = Visibility.Collapsed };
-        // The top left one; the others are it turned about.
-        string band = $"M0,{BandRadius} L0,{CardRadius} A{CardRadius},{CardRadius} 0 0 1 {CardRadius},0 L{BandRadius},0 "
-            + $"A{BandRadius},{BandRadius} 0 0 0 0,{BandRadius} Z";
-        foreach (var (h, v, sx, sy) in new[]
+        foreach (var (_, view) in _built)
+            if (view.XamlRoot == root) yield return view;
+    }
+
+    /// Windows with no page view left in them (a pop-up window closed): no longer watched.
+    void ForgetEmptyScaleRoots(XamlRoot except)
+    {
+        foreach (var root in _scaleRoots.Keys.ToList())
         {
-            (HorizontalAlignment.Left, VerticalAlignment.Top, 1, 1), (HorizontalAlignment.Right, VerticalAlignment.Top, -1, 1),
-            (HorizontalAlignment.Left, VerticalAlignment.Bottom, 1, -1), (HorizontalAlignment.Right, VerticalAlignment.Bottom, -1, -1),
-        })
-            bands.Children.Add(new Microsoft.UI.Xaml.Shapes.Path
-            {
-                Data = (Microsoft.UI.Xaml.Media.Geometry)Microsoft.UI.Xaml.Markup.XamlBindingHelper.ConvertValue(
-                    typeof(Microsoft.UI.Xaml.Media.Geometry), band),
-                Width = BandRadius, Height = BandRadius, HorizontalAlignment = h, VerticalAlignment = v,
-                RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5),
-                RenderTransform = new Microsoft.UI.Xaml.Media.ScaleTransform { ScaleX = sx, ScaleY = sy },
-            });
-        return bands;
+            if (root == except || BuiltViewsIn(root).Any()) continue;
+            root.Changed -= OnScaleRootChanged;
+            _scaleRoots.Remove(root);
+        }
     }
 
-    /// A page's bands: in its colour over its corners, or away (edge to edge, or
-    /// its colour not known yet, when the page is cut on the card's curve itself).
-    void Band(Grid bands, Tab? tab, int column, int span)
-    {
-        Grid.SetColumn(bands, column);
-        Grid.SetColumnSpan(bands, span);
-        var ground = _card ? GroundOf(tab) : null;
-        foreach (var path in bands.Children.OfType<Microsoft.UI.Xaml.Shapes.Path>()) path.Fill = ground;
-        bands.Visibility = ground is null ? Visibility.Collapsed : Visibility.Visible;
-        if (tab is not null && _views.TryGetValue(tab, out var view)) Round(view);
-    }
+    /// The card's corners (PageCorner in Design.xaml).
+    const float CardRadius = 8;
+
+    /// The curve the page's colour behind it is drawn on (_paneGrounds): wider than
+    /// the page's own, so its smoothed edge lies under the page and none of it shows
+    /// in a corner the page's hard cut leaves. On the same curve, that edge showed
+    /// as a pale fringe round a page a dialog's backdrop darkened; square, as pale
+    /// corners. (And the host the pages are in, and the frame round it, stay square:
+    /// a round corner on them cuts the page's place in the window smoothly too, and
+    /// left a pale ring along its curve over the page.)
+    const double GroundRadius = 14;
 
     /// The page as a card (round corners) or edge to edge (square).
     public void SetCard(bool card)
@@ -508,8 +497,7 @@ public sealed class Pages
         _card = card;
         foreach (var view in _views.Values) Round(view);
         PaintGround();
-        // Behind a split's halves their colours round the same, for the same reason.
-        foreach (var ground in _paneGrounds) ground.CornerRadius = new CornerRadius(card ? CardRadius : 0);
+        foreach (var ground in _paneGrounds) ground.CornerRadius = new CornerRadius(card ? GroundRadius : 0);
     }
 
     void SetUpSplit()
@@ -526,9 +514,6 @@ public sealed class Pages
             Grid.SetColumn(_paneGrounds[i], i * 2);
             Canvas.SetZIndex(_paneGrounds[i], -1);
             _host.Children.Add(_paneGrounds[i]);
-            Grid.SetRow(_bands[i], 1);
-            Canvas.SetZIndex(_bands[i], 7); // over the page, under the veil of the half you're not in
-            _host.Children.Add(_bands[i]);
         }
         Grid.SetColumn(_divider, 1);
         Grid.SetRowSpan(_divider, 2);
@@ -848,25 +833,23 @@ public sealed class Pages
 
     /// Behind the page in front, its colour; nothing behind a blank tab (its wall
     /// shows there). In a split, behind each half its own, and the gap between
-    /// them stays the window's.
+    /// them stays the window's. (On a layer of its own under the page, not the
+    /// host's background: see GroundRadius.)
     void PaintGround()
     {
         bool split = _shown?.Partner is not null;
-        _host.Background = split ? null : GroundOf(_shown);
+        Grid.SetColumnSpan(_paneGrounds[0], split ? 1 : 3);
         if (split && _shown is { Partner: { } partner } shown)
         {
             var (left, right) = shown.IsSplitLeft ? (shown, partner) : (partner, shown);
             _paneGrounds[0].Background = GroundOf(left);
             _paneGrounds[1].Background = GroundOf(right);
-            Band(_bands[0], left, 0, 1);
-            Band(_bands[1], right, 2, 1);
             Covered?.Invoke(GroundOf(left) is not null && GroundOf(right) is not null);
         }
         else
         {
-            _paneGrounds[0].Background = _paneGrounds[1].Background = null;
-            Band(_bands[0], _shown, 0, 3);
-            Band(_bands[1], null, 2, 1);
+            _paneGrounds[0].Background = GroundOf(_shown);
+            _paneGrounds[1].Background = null;
             Covered?.Invoke(GroundOf(_shown) is not null);
         }
     }

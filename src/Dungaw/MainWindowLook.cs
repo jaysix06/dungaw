@@ -97,9 +97,16 @@ public sealed partial class MainWindow
         _cardRound = round;
         ShowCardSurface();
         _pages.SetCard(round);
-        PageFrame.CornerRadius = PageSurface.CornerRadius = PageHost.CornerRadius = new CornerRadius(round ? 8 : 0);
+        // The frame round the page and the page's host stay square, and what in
+        // them should be round is cut on its own: a round corner on either of
+        // them cuts the page's place in the window too, smoothly, round the page's
+        // own hard cut, and a pale fringe showed along it (see Pages.CardRadius).
+        PageSurface.CornerRadius = new CornerRadius(CardCorner);
         RoundFrameParts();
     }
+
+    /// The card's corners now: PageCorner (Design.xaml), or square.
+    double CardCorner => _cardRound ? 8 : 0;
 
     bool _cardRound, _pageCovered;
 
@@ -117,7 +124,7 @@ public sealed partial class MainWindow
     void RoundFrameParts()
     {
         float w = (float)PageFrame.ActualWidth, h = (float)PageFrame.ActualHeight;
-        float r = (float)PageFrame.CornerRadius.TopLeft;
+        float r = (float)CardCorner;
         foreach (var part in new UIElement[] { WallImage, PageStills, LoadingBar })
             Look.RoundClip.Set(Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(part), w, h, r);
     }

@@ -17,10 +17,20 @@
             <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
 
-        <!-- The kind of file, then a check once it's done (or a mark if it stopped). -->
-        <Grid Width="16" Height="16" VerticalAlignment="Top" Margin="0,9,0,0">
-            <FontIcon x:Name="KindIcon" FontSize="13" Foreground="{ThemeResource IconBrush}" />
-            <FontIcon x:Name="EndIcon" FontSize="13" Foreground="{ThemeResource TextBrush}" Visibility="Collapsed" />
+        <!-- The file as Windows shows it: its kind's icon while it comes, then its own
+             icon, or the picture itself; a glyph for its kind if Windows has none. Once
+             it's done, a check on its corner (or a mark if it stopped). -->
+        <Grid x:Name="IconBox" Width="28" Height="28" VerticalAlignment="Center" Margin="2,0,0,0">
+            <Grid x:Name="IconTile" CornerRadius="6" Background="{ThemeResource PinTileBrush}">
+                <Image x:Name="PictureImage" Stretch="UniformToFill" Visibility="Collapsed" />
+                <Image x:Name="IconImage" Width="20" Height="20" Visibility="Collapsed" />
+                <FontIcon x:Name="KindIcon" FontSize="13" Foreground="{ThemeResource IconBrush}" />
+            </Grid>
+            <Border x:Name="EndBadge" Width="15" Height="15" CornerRadius="7.5" Margin="0,0,-4,-4"
+                    HorizontalAlignment="Right" VerticalAlignment="Bottom" Visibility="Collapsed"
+                    Background="{ThemeResource InkBrush}" BorderBrush="{ThemeResource PageSurfaceBrush}" BorderThickness="1.5">
+                <FontIcon x:Name="EndIcon" FontSize="7" FontWeight="Bold" Foreground="{ThemeResource PageSurfaceBrush}" />
+            </Border>
         </Grid>
 
         <Button x:Name="Body" Grid.Column="1" Style="{StaticResource QuietButton}" Width="Auto" Height="Auto"

@@ -9,9 +9,10 @@ namespace Dungaw;
 
 /// The download running now, at the foot of the side. It shows the newest one
 /// running (or the one it showed, paused there, so it can carry on), with how
-/// many more are running. When the one shown finishes, the card says so for a
-/// few seconds, its icon turning to a check, then goes, or moves on to the
-/// next; one that stops says why and offers to try again.
+/// many more are running, beside the file as Windows shows it. When the one
+/// shown finishes, the card says so for a few seconds, a check on its icon,
+/// then goes, or moves on to the next; one that stops says why and offers to
+/// try again.
 public sealed partial class DownloadCard : UserControl
 {
     static readonly TimeSpan DoneFor = TimeSpan.FromSeconds(5), StoppedFor = TimeSpan.FromSeconds(8);
@@ -85,6 +86,7 @@ public sealed partial class DownloadCard : UserControl
     {
         if (sender != _item || _item is not { } item) return;
         if (e.PropertyName == nameof(DownloadItem.Pieces)) { PieceMap.Pieces = item.Pieces; return; }
+        if (e.PropertyName == nameof(DownloadItem.FileIcon)) { ShowIcon(item, fresh: true); return; }
         if (e.PropertyName != nameof(DownloadItem.State)) { if (_ending is null) Render(); return; }
         switch (item.State)
         {
@@ -103,7 +105,7 @@ public sealed partial class DownloadCard : UserControl
     {
         if (_item is not { } item) return;
         NameText.Text = item.FileName;
-        KindIcon.Glyph = item.KindGlyph;
+        ShowIcon(item, fresh: false);
         int others = OthersRunning;
         StatusText.Text = item.Brief + (others > 0 ? $" · {others} more" : "");
 
@@ -121,6 +123,23 @@ public sealed partial class DownloadCard : UserControl
         ActionButton.Visibility = item.CanPause ? Visibility.Visible : Visibility.Collapsed;
         CancelButton.Visibility = item.CanCancel ? Visibility.Visible : Visibility.Collapsed;
         SetAction(item.IsPaused ? PlayGlyph : PauseGlyph, item.IsPaused ? "Resume" : "Pause");
+    }
+
+    /// The file as Windows shows it (its kind's icon, its own, or the picture it
+    /// is), else the glyph for its kind. fresh: it has just been read, so it comes in.
+    void ShowIcon(DownloadItem item, bool fresh)
+    {
+        if (item.FileIcon is null) item.LoadIconAsync();
+        KindIcon.Glyph = item.KindGlyph;
+        var picture = item.ShowsPicture ? item.FileIcon : null;
+        var icon = item.ShowsIcon ? item.FileIcon : null;
+        bool changed = PictureImage.Source != picture || IconImage.Source != icon;
+        PictureImage.Source = picture;
+        IconImage.Source = icon;
+        PictureImage.Visibility = picture is null ? Visibility.Collapsed : Visibility.Visible;
+        IconImage.Visibility = icon is null ? Visibility.Collapsed : Visibility.Visible;
+        KindIcon.Visibility = item.ShowKindGlyph ? Visibility.Visible : Visibility.Collapsed;
+        if (fresh && changed) _ = Motion.Pop(IconTile, 0, 0.85f);
     }
 
     void SetAction(string glyph, string tip)
@@ -141,17 +160,16 @@ public sealed partial class DownloadCard : UserControl
     {
         _ending = null;
         _away?.Cancel();
-        KindIcon.Visibility = Visibility.Visible;
-        EndIcon.Visibility = Visibility.Collapsed;
+        EndBadge.Visibility = Visibility.Collapsed;
         _ = Motion.Open(BarBox, e => { Motion.Rest(e); return Task.CompletedTask; });
-        Motion.Rest(KindIcon);
+        Motion.Rest(IconTile);
         SetBody("Show downloads");
     }
 
     // ------------------------------------------------------------ the ending
 
-    /// The one shown finished, or stopped: the bar gives way, the icon turns to a
-    /// check (or a stop mark), and the card says so, then goes.
+    /// The one shown finished, or stopped: the bar gives way, a check (or a stop
+    /// mark) comes onto the file's icon, and the card says so, then goes.
     void End(DownloadState how)
     {
         if (_item is not { } item) return;
@@ -161,10 +179,11 @@ public sealed partial class DownloadCard : UserControl
         _ = Motion.FadeIn(StatusText, 260, 0, 0.2f);
 
         _ = Motion.Close(BarBox, e => Motion.FadeOut(e, 220));
-        _ = Motion.FadeOut(KindIcon, 120);
+        // Finished: its own icon, or the picture it is, in place of its kind's.
+        if (done) item.LoadIconAsync();
         EndIcon.Glyph = done ? CheckGlyph : StopGlyph;
-        EndIcon.Visibility = Visibility.Visible;
-        _ = Motion.Pop(EndIcon, 80, 0.4f);
+        EndBadge.Visibility = Visibility.Visible;
+        _ = Motion.Pop(EndBadge, 80, 0.4f);
 
         CancelButton.Visibility = Visibility.Collapsed;
         ActionButton.Visibility = Visibility.Visible;
