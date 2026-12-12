@@ -161,4 +161,14 @@ public sealed partial class MainWindow
             if (w.Window.IsOpen) Dress(w);
         }
     }
+
+    /// The glass of a panel: its card (the panel itself fills the window).
+    /// (GlassShadow puts a card that is all its panel holds into a grid of its own,
+    /// after its shadow's layer: the card is the grid's last.)
+    static FrameworkElement GlassOf(FrameworkElement panel) => panel switch
+    {
+        UserControl { Content: Grid { Children: [Canvas, FrameworkElement card] } } => card,
+        UserControl { Content: FrameworkElement card } => card,
+        _ => panel,
+    };
 }

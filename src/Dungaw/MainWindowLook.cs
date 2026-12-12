@@ -119,13 +119,13 @@ public sealed partial class MainWindow
     }
 
     /// What the card shows of its own over its whole area (the picture behind a
-    /// blank tab, the stills of the page, the loading bar along its top) is cut
-    /// to its corners too; the card's round background doesn't cut what is on it.
+    /// blank tab, the loading bar along its top) is cut to its corners too; the
+    /// card's round background doesn't cut what is on it.
     void RoundFrameParts()
     {
         float w = (float)PageFrame.ActualWidth, h = (float)PageFrame.ActualHeight;
         float r = (float)CardCorner;
-        foreach (var part in new UIElement[] { WallImage, PageStills, LoadingBar })
+        foreach (var part in new UIElement[] { WallImage, LoadingBar })
             Look.RoundClip.Set(Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(part), w, h, r);
     }
 
@@ -331,7 +331,6 @@ public sealed partial class MainWindow
         // The drag area above the page starts past it, so its buttons take clicks.
         TitleStrip.Margin = new Thickness(_state.Settings.SidebarWidth, 0, 0, 0);
         SyncSelection();
-        TakeStills(Sidebar);
         _awayTurn++;
         _ = Look.Motion.SlideIn(Sidebar, -24, 260);
     }
@@ -389,7 +388,6 @@ public sealed partial class MainWindow
         Canvas.SetZIndex(Sidebar, 0);
         Canvas.SetZIndex(FoldedNavSlot, 0);
         SidebarGround.Visibility = Visibility.Collapsed;
-        if (!Look.Motion.IsShown(Scrim)) DropStills();
         TitleStrip.Margin = new Thickness(0);
         bool folded = _state.Settings.SidebarFolded && !_state.Settings.TabsOnTop;
         Sidebar.Visibility = folded || _state.Settings.TabsOnTop ? Visibility.Collapsed : Visibility.Visible;

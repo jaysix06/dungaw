@@ -37,6 +37,8 @@
             <SolidColorBrush x:Key="ScrimBrush" Color="#33000000" />
             <!-- Panels: glass on a glass window (Look.GlassLook), this colour on Solid and Mica. -->
             <look:GlassBrush x:Key="PanelBrush" Opaque="#FBFBFB" />
+            <!-- The side out over the page from the window's edge: solid, as Mica's base is (white). -->
+            <SolidColorBrush x:Key="SidebarEdgeBrush" Color="#FFFFFF" />
             <!-- A panel's edge, brighter at the top where light catches glass. -->
             <LinearGradientBrush x:Key="PanelBorderBrush" StartPoint="0,0" EndPoint="0,1">
                 <GradientStop Color="#1A000000" Offset="0" />
@@ -135,6 +137,8 @@
             <SolidColorBrush x:Key="ShieldBrush" Color="#6FD0A2" />
             <SolidColorBrush x:Key="ScrimBrush" Color="#66000000" />
             <look:GlassBrush x:Key="PanelBrush" Dark="True" Opaque="#2A2A2A" />
+            <!-- The side out over the page from the window's edge: solid, as Mica's base is (graphite). -->
+            <SolidColorBrush x:Key="SidebarEdgeBrush" Color="#202020" />
             <LinearGradientBrush x:Key="PanelBorderBrush" StartPoint="0,0" EndPoint="0,1">
                 <GradientStop Color="#26FFFFFF" Offset="0" />
                 <GradientStop Color="#26FFFFFF" Offset="1" />

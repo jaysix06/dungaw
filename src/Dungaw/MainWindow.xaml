@@ -239,9 +239,11 @@
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <!-- Its own ground, only while it is out over the page from the window's edge. -->
+            <!-- Its own ground, only while it is out over the page from the window's edge: solid
+                 white or graphite, as Mica's base is. Glass in the window can't see the page
+                 (it's drawn beneath the window's own drawing), so no glass here. -->
             <Border x:Name="SidebarGround" Grid.RowSpan="5" Margin="-8,0,-6,-8" Visibility="Collapsed"
-                    Background="{ThemeResource PanelBrush}" BorderBrush="{ThemeResource PanelBorderBrush}"
+                    Background="{ThemeResource SidebarEdgeBrush}" BorderBrush="{ThemeResource PanelBorderBrush}"
                     BorderThickness="0,0,1,0" CornerRadius="{StaticResource PageRightCorner}" />
 
             <!-- Past the window's dots (TrafficLights) and centred on them, or centred on
@@ -618,9 +620,6 @@
             <Border x:Name="PageEdge" BorderBrush="{ThemeResource PageBorderBrush}" BorderThickness="1"
                     CornerRadius="{StaticResource PageCorner}" IsHitTestVisible="False" />
             <Grid x:Name="PageHost" />
-            <!-- While a panel is over the page on frosted glass: a picture of the page, for the
-                 panel's glass to blur (it can't see the page itself; MainWindowGlass). -->
-            <Canvas x:Name="PageStills" IsHitTestVisible="False" Visibility="Collapsed" />
             <ProgressBar x:Name="LoadingBar" IsIndeterminate="True" VerticalAlignment="Top"
                          Visibility="Collapsed" Opacity="0.7" />
             <!-- On a blank tab the one field sits here, in the middle of the page. -->
