@@ -118,44 +118,67 @@ public sealed class History
     }
 
     /// The address without "https://" and "www.", which is how people type it.
-    public static string Bare(string url)
+    public static string Bare(string url) => BareSpan(url).ToString();
+
+    /// Bare, as a view into url rather than a new string: Suggest looks at every
+    /// visit on each key typed, and shouldn't make thousands of strings to do it.
+    static ReadOnlySpan<char> BareSpan(string url)
     {
-        var s = url;
+        var s = url.AsSpan();
         int scheme = s.IndexOf("://", StringComparison.Ordinal);
         if (scheme >= 0) s = s[(scheme + 3)..];
-        return Domains.WithoutWww(s);
+        return s.Length > 4 && s.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? s[4..] : s;
     }
 
     /// Up to limit pages for what's typed so far, best first. An address that
     /// starts with the text beats a title that contains it; within each, pages
-    /// visited often and lately come first.
+    /// visited often and lately come first (then the shorter address).
+    /// Runs on every key typed in the address field, over all of history: it
+    /// makes no strings per visit, and keeps only the best few as it goes
+    /// rather than sorting every match.
     public IReadOnlyList<Suggestion> Suggest(string typed, DateTime now, int limit = 6)
     {
         var text = typed.Trim();
-        if (text.Length == 0) return [];
+        if (text.Length == 0 || limit <= 0) return [];
         var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var bareTyped = Bare(text);
 
-        var scored = new List<(Visit Visit, double Score)>();
+        var best = new List<(Visit Visit, double Score)>(limit + 1);
         foreach (var v in _byUrl.Values)
         {
-            var bare = Bare(v.Url);
+            var bare = BareSpan(v.Url);
             double match;
             if (bare.StartsWith(bareTyped, StringComparison.OrdinalIgnoreCase))
                 match = bare.IndexOf('/') is var slash && (slash < 0 || bareTyped.Length <= slash) ? 3 : 2;
-            else if (words.All(w => v.Title.Contains(w, StringComparison.OrdinalIgnoreCase)
-                                 || bare.Contains(w, StringComparison.OrdinalIgnoreCase)))
+            else if (HasAllWords(words, v.Title, bare))
                 match = 1;
             else continue;
-            scored.Add((v, match * 1000 + Frecency(v, now)));
+            Keep(best, (v, match * 1000 + Frecency(v, now)), limit);
         }
-        return scored
-            .OrderByDescending(s => s.Score)
-            .ThenBy(s => s.Visit.Url.Length)
-            .Take(limit)
-            .Select(s => new Suggestion(s.Visit.Url, s.Visit.Title))
-            .ToList();
+        return best.Select(s => new Suggestion(s.Visit.Url, s.Visit.Title)).ToList();
     }
+
+    static bool HasAllWords(string[] words, string title, ReadOnlySpan<char> bare)
+    {
+        foreach (var w in words)
+            if (!title.Contains(w, StringComparison.OrdinalIgnoreCase) && !bare.Contains(w, StringComparison.OrdinalIgnoreCase))
+                return false;
+        return true;
+    }
+
+    /// Puts candidate among the best so far, in order, if it belongs there. It goes
+    /// after any that rank the same, so the first seen stays ahead, as a stable sort would keep it.
+    static void Keep(List<(Visit Visit, double Score)> best, (Visit Visit, double Score) candidate, int limit)
+    {
+        int at = best.Count;
+        while (at > 0 && Ahead(candidate, best[at - 1])) at--;
+        if (at >= limit) return;
+        best.Insert(at, candidate);
+        if (best.Count > limit) best.RemoveAt(limit);
+    }
+
+    static bool Ahead((Visit Visit, double Score) a, (Visit Visit, double Score) b) =>
+        a.Score > b.Score || (a.Score == b.Score && a.Visit.Url.Length < b.Visit.Url.Length);
 
     /// Visits, discounted by age: a page from today counts fully, from a month
     /// ago about a quarter. Capped so it never outweighs how well the text matches.

@@ -92,6 +92,44 @@ public class HistoryTests
     }
 
     [Fact]
+    public void Keeps_the_best_few_in_the_order_a_full_sort_gives()
+    {
+        // Suggest keeps the best as it goes rather than sorting every match: it must
+        // come out as sorting all of them would, ties (same score, same length) included.
+        var h = new History();
+        var rnd = new Random(7);
+        for (int i = 0; i < 3000; i++)
+        {
+            var url = $"https://{(i % 3 == 0 ? "www." : "")}site{i % 40}.example/{new string('p', rnd.Next(1, 6))}{i}";
+            int visits = rnd.Next(1, 4);
+            for (int v = 0; v < visits; v++) h.Record(url, $"Page {i % 17}", Now.AddDays(-rnd.Next(0, 3) * 7));
+        }
+        foreach (var typed in new[] { "site1", "site", "page 3", "s", "site3.example/pp" })
+            for (int limit = 1; limit <= 8; limit += 3)
+            {
+                var expected = h.Visits
+                    .Select(v => (v, Score: Expected(v, typed)))
+                    .Where(x => x.Score > 0)
+                    .OrderByDescending(x => x.Score).ThenBy(x => x.v.Url.Length)
+                    .Take(limit).Select(x => x.v.Url);
+                Assert.Equal(expected, h.Suggest(typed, Now, limit).Select(s => s.Url));
+            }
+
+        static double Expected(Visit v, string typed)
+        {
+            var bare = History.Bare(v.Url);
+            var bareTyped = History.Bare(typed);
+            double match;
+            if (bare.StartsWith(bareTyped, StringComparison.OrdinalIgnoreCase))
+                match = bare.IndexOf('/') is var slash && (slash < 0 || bareTyped.Length <= slash) ? 3 : 2;
+            else if (typed.Split(' ').All(w => v.Title.Contains(w, StringComparison.OrdinalIgnoreCase) || bare.Contains(w, StringComparison.OrdinalIgnoreCase)))
+                match = 1;
+            else return 0;
+            return match * 1000 + Math.Min(v.Count * Math.Pow(0.5, Math.Max(0, (Now - v.LastVisit).TotalDays) / 14), 999);
+        }
+    }
+
+    [Fact]
     public void Older_visits_count_for_less()
     {
         var h = new History();

@@ -1151,6 +1151,10 @@ public sealed class Pages
     /// A configured page view for tab (blocker, shortcuts, events) in parent.
     async Task<WebView2> BuildViewAsync(Tab tab, Panel parent, bool visible)
     {
+        // At launch the blocker's rules are still being read: the view is made
+        // meanwhile, and set up (its hiding stylesheet, then its first page) once
+        // they're in, so the first pages aren't loaded with nothing blocked.
+        var rules = _shield.WhenFirstRulesAsync(TimeSpan.FromSeconds(3));
         var environment = await EnvironmentAsync();
         var view = new WebView2 { Visibility = visible ? Visibility.Visible : Visibility.Collapsed };
         parent.Children.Add(view);
@@ -1161,6 +1165,12 @@ public sealed class Pages
         await view.EnsureCoreWebView2Async(environment, options);
         // The page's picture exists now: round it (the view's size came before it did).
         Round(view);
+        if (!rules.IsCompleted)
+        {
+            var waited = System.Diagnostics.Stopwatch.StartNew();
+            await rules;
+            App.Debug($"page view waited {waited.ElapsedMilliseconds} ms for the blocker's rules");
+        }
         await ConfigureAsync(tab, view.CoreWebView2, environment);
         _built.AddOrUpdate(tab, view);
         return view;

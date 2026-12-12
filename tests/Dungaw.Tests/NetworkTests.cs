@@ -255,4 +255,62 @@ public class NetworkTests
         Assert.True(Blocked(set, "https://www.googletagservices.com/tag/js/gpt.js"));
         Assert.False(Blocked(set, "https://www.googletagservices.com/tag/js/gpt.js", page: "https://example.com/"));
     }
+
+    // Regex rules are first checked for text they can't match without (see
+    // UrlPattern.RequiredText): these hold that check to never turn a match away.
+
+    [Theory]
+    [InlineData(@"/^https?:\/\/.*\/easylist\/[0-9]{5}/", "https://cdn.example/a/easylist/12345.js", true)]
+    [InlineData(@"/^https?:\/\/.*\/easylist\/[0-9]{5}/", "https://cdn.example/a/easylis/12345.js", false)]
+    [InlineData(@"/(https?:\/\/)104\.154\..{10,}/", "http://104.154.1.2/abcdefghijkl", true)]
+    [InlineData(@"/^https?:\/\/(?:www\.adsite\.net|cj\.other\.com)\/links(?:-t)?\/\d+\//", "https://cj.other.com/links-t/12/x", true)]
+    [InlineData(@"/^https?:\/\/(?:www\.adsite\.net|cj\.other\.com)\/links(?:-t)?\/\d+\//", "https://www.adsite.net/links/9/x", true)]
+    [InlineData(@"/^https?:\/\/(?:www\.adsite\.net|cj\.other\.com)\/links(?:-t)?\/\d+\//", "https://www.adsite.net/link/9/x", false)]
+    // Top-level alternation: neither side's text is required.
+    [InlineData(@"/banner123|promo456/", "https://site.example/promo456.js", true)]
+    // Optional and repeated characters, and classes, aren't required text.
+    [InlineData(@"/adverts?\/serve/", "https://site.example/advert/serve.js", true)]
+    [InlineData(@"/ad-boxx*\.js/", "https://site.example/ad-box.js", true)]
+    [InlineData(@"/track{1,3}er\.js/", "https://site.example/trackkker.js", true)]
+    [InlineData(@"/pix[el]+\.gif/", "https://site.example/pixel.gif", true)]
+    [InlineData(@"/[\]]abc[^x]def/", "https://site.example/]abcydef", true)]
+    public void Regex_rules_match_as_before(string rule, string url, bool blocked)
+    {
+        var set = Lists(rule);
+        Assert.Equal(blocked, Blocked(set, url, page: "https://page.example/", type: ResourceType.Script));
+    }
+
+    [Fact]
+    public void Untokenized_rules_limited_to_sites_apply_on_those_sites_only()
+    {
+        // No token to file them by: filed instead by the sites they're for.
+        var set = Lists("*$script,3p,domain=pirate.example|other.example\n*$image,domain=pics.*");
+        Assert.Equal(2, set.Network.UntokenizedRuleCount);
+        Assert.True(Blocked(set, "https://cdn.example/x.js", page: "https://pirate.example/"));
+        Assert.True(Blocked(set, "https://cdn.example/x.js", page: "https://www.pirate.example/"));
+        Assert.False(Blocked(set, "https://cdn.example/x.js", page: "https://news.example/"));
+        Assert.False(Blocked(set, "https://cdn.example/x.png", page: "https://pirate.example/", type: ResourceType.Image));
+        Assert.True(Blocked(set, "https://cdn.example/x.png", page: "https://pics.co.uk/", type: ResourceType.Image));
+        Assert.False(Blocked(set, "https://cdn.example/x.png", page: "https://news.example/", type: ResourceType.Image));
+    }
+
+    [Fact]
+    public void Untokenized_rules_limited_to_kinds_apply_to_those_kinds_only()
+    {
+        var set = Lists("*$ping\n*$websocket,domain=~safe.example");
+        Assert.True(Blocked(set, "https://t.example/p", type: ResourceType.Ping));
+        Assert.False(Blocked(set, "https://t.example/p", type: ResourceType.Image));
+        Assert.True(Blocked(set, "wss://t.example/s", type: ResourceType.WebSocket));
+        Assert.False(Blocked(set, "wss://t.example/s", page: "https://safe.example/", type: ResourceType.WebSocket));
+    }
+
+    [Fact]
+    public void A_block_is_the_same_rule_each_time()
+    {
+        var set = Lists("||tracker.example^");
+        var first = set.Network.Match(Request.Create("https://a.tracker.example/x", "https://page.example/", ResourceType.Image)).Rule;
+        var again = set.Network.Match(Request.Create("https://b.tracker.example/y", "https://page.example/", ResourceType.Script)).Rule;
+        Assert.Equal("||tracker.example^", first!.Text);
+        Assert.Same(first, again);
+    }
 }

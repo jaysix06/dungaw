@@ -41,9 +41,12 @@ public sealed class NetworkMatcher
     /// Rules with no token to file them under, checked against every request (tests keep it at 0).
     public int UntokenizedRuleCount => _blocks.FallbackCount + _exceptions.FallbackCount;
 
+    /// Runs for every request every page makes (on the UI thread, in the app), so
+    /// it makes no strings: tokens and parent domains are looked up as views into
+    /// the request's URL, and the token list is kept for the thread's next request.
     public MatchResult Match(Request request)
     {
-        var tokens = Tokenize(request.Url);
+        var tokens = Tokenize(request.Url, t_tokens ??= []);
         var block = BlockedHost(request) ?? _blocks.FirstMatch(request, tokens, importantOnly: false);
         if (block is null) return MatchResult.NoMatch;
         if (block.Important) return new(Verdict.Block, block, null);
@@ -57,18 +60,39 @@ public sealed class NetworkMatcher
             : new(Verdict.Allow, block, exception);
     }
 
+    [ThreadStatic] static List<Range>? t_tokens;
+
+    /// The rules the plain ||host^ blocks have been made back into, once each, as they matched.
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, NetworkRule> _hostRules = new(StringComparer.Ordinal);
+
     /// The plain ||host^ block for the request's host or a parent of it, made
     /// back into a rule only when it matches.
     NetworkRule? BlockedHost(Request request)
     {
         if (_blockedHosts.Count == 0 || (request.Type & ResourceType.AllSubresources) == 0) return null;
-        foreach (var host in Domains.SelfAndParents(request.Host))
-            if (_blockedHosts.Contains(host))
-            {
-                var text = "||" + host + "^";
-                return new NetworkRule { Text = text, Pattern = UrlPattern.Parse(text), HostKey = host };
-            }
+        var lookup = _blockedHosts.GetAlternateLookup<ReadOnlySpan<char>>();
+        var host = request.Host.AsSpan();
+        if (host.Length == 0) return null;
+        do
+        {
+            if (lookup.TryGetValue(host, out var blocked))
+                return _hostRules.GetOrAdd(blocked, static h =>
+                {
+                    var text = "||" + h + "^";
+                    return new NetworkRule { Text = text, Pattern = UrlPattern.Parse(text), HostKey = h };
+                });
+        }
+        while (!request.HostIsIp && NextParent(ref host));
         return null;
+    }
+
+    /// host's parent domain ("b.c" for "a.b.c"), as Domains.SelfAndParents steps; false at the top.
+    internal static bool NextParent(ref ReadOnlySpan<char> host)
+    {
+        int dot = host.IndexOf('.');
+        if (dot < 0 || dot == host.Length - 1) return false;
+        host = host[(dot + 1)..];
+        return true;
     }
 
     /// What page-level exceptions (@@...$document, $generichide, ...) apply to a page.
@@ -89,10 +113,11 @@ public sealed class NetworkMatcher
         return result;
     }
 
-    /// The distinct runs of letters, digits and % in a lower-case URL.
-    internal static HashSet<string> Tokenize(string url)
+    /// The distinct runs of letters, digits and % in a lower-case URL, in the order
+    /// they first appear, as ranges of it, into tokens (emptied first).
+    internal static List<Range> Tokenize(string url, List<Range> tokens)
     {
-        var tokens = new HashSet<string>(StringComparer.Ordinal);
+        tokens.Clear();
         int limit = Math.Min(url.Length, 2048);
         int i = 0;
         while (i < limit)
@@ -100,9 +125,16 @@ public sealed class NetworkMatcher
             if (!UrlPattern.IsTokenChar(url[i])) { i++; continue; }
             int start = i;
             while (i < limit && UrlPattern.IsTokenChar(url[i])) i++;
-            if (i - start >= 2) tokens.Add(url[start..i]);
+            if (i - start >= 2 && !Seen(url, tokens, url.AsSpan(start, i - start))) tokens.Add(start..i);
         }
         return tokens;
+    }
+
+    static bool Seen(string url, List<Range> tokens, ReadOnlySpan<char> token)
+    {
+        foreach (var t in tokens)
+            if (url.AsSpan()[t].SequenceEqual(token)) return true;
+        return false;
     }
 
     public sealed class Builder
@@ -130,6 +162,15 @@ internal sealed class RuleIndex
     readonly Dictionary<string, List<NetworkRule>> _byToken = new(StringComparer.Ordinal);
     readonly List<NetworkRule> _fallback = [];
 
+    /// The rules with no token, filed again so a request meets only those that
+    /// could apply to it: those limited to certain sites (domain=, no exclusions,
+    /// no example.* entities) by each of those sites, for the page's host and
+    /// its parents; the rest by each kind of request they apply to. The lists
+    /// have several hundred such rules, and nearly all are limited one way or the other.
+    readonly Dictionary<string, List<NetworkRule>> _fallbackBySite = new(StringComparer.Ordinal);
+    readonly List<NetworkRule>[] _fallbackByType = new List<NetworkRule>[TypeBits];
+    const int TypeBits = 12;
+
     public int Count { get; private set; }
     public int FallbackCount => _fallback.Count;
 
@@ -139,6 +180,37 @@ internal sealed class RuleIndex
         if (rule.HostKey is { } host) { Append(_byHost, host, rule); return; }
         if (rule.Pattern.BestToken() is { } token) { Append(_byToken, token, rule); return; }
         _fallback.Add(rule);
+        if (rule is { IncludeDomains: { Length: > 0 } sites, ExcludeDomains: null }
+            && !sites.Any(s => s.EndsWith(".*", StringComparison.Ordinal)))
+        {
+            foreach (var site in sites.Distinct(StringComparer.Ordinal)) Append(_fallbackBySite, site, rule);
+            return;
+        }
+        for (int bit = 0; bit < TypeBits; bit++)
+            if (((int)rule.Types & (1 << bit)) != 0) (_fallbackByType[bit] ??= []).Add(rule);
+    }
+
+    /// The untokenized rules that could apply to request.
+    NetworkRule? FirstFallback(Request request, bool importantOnly)
+    {
+        if (_fallback.Count == 0) return null;
+        if (_fallbackBySite.Count > 0 && request.PageHost.Length > 0)
+        {
+            var bySite = _fallbackBySite.GetAlternateLookup<ReadOnlySpan<char>>();
+            bool ip = Domains.IsIpAddress(request.PageHost);
+            var page = request.PageHost.AsSpan();
+            do
+            {
+                if (bySite.TryGetValue(page, out var rules) && First(rules, request, importantOnly) is { } r)
+                    return r;
+            }
+            while (!ip && NetworkMatcher.NextParent(ref page));
+        }
+        int type = (int)request.Type;
+        // One kind, as every request from a page is; anything else meets them all.
+        if (type == 0 || (type & (type - 1)) != 0) return First(_fallback, request, importantOnly);
+        var byType = _fallbackByType[System.Numerics.BitOperations.TrailingZeroCount(type)];
+        return byType is null ? null : First(byType, request, importantOnly);
     }
 
     static void Append(Dictionary<string, List<NetworkRule>> map, string key, NetworkRule rule)
@@ -147,15 +219,28 @@ internal sealed class RuleIndex
         list.Add(rule);
     }
 
-    public NetworkRule? FirstMatch(Request request, HashSet<string> tokens, bool importantOnly)
+    public NetworkRule? FirstMatch(Request request, List<Range> tokens, bool importantOnly)
     {
-        foreach (var host in Domains.SelfAndParents(request.Host))
-            if (_byHost.TryGetValue(host, out var rules) && First(rules, request, importantOnly) is { } r)
-                return r;
-        foreach (var token in tokens)
-            if (_byToken.TryGetValue(token, out var rules) && First(rules, request, importantOnly) is { } r)
-                return r;
-        return First(_fallback, request, importantOnly);
+        if (_byHost.Count > 0 && request.Host.Length > 0)
+        {
+            var byHost = _byHost.GetAlternateLookup<ReadOnlySpan<char>>();
+            var host = request.Host.AsSpan();
+            do
+            {
+                if (byHost.TryGetValue(host, out var rules) && First(rules, request, importantOnly) is { } r)
+                    return r;
+            }
+            while (!request.HostIsIp && NetworkMatcher.NextParent(ref host));
+        }
+        if (_byToken.Count > 0)
+        {
+            var byToken = _byToken.GetAlternateLookup<ReadOnlySpan<char>>();
+            var url = request.Url.AsSpan();
+            foreach (var token in tokens)
+                if (byToken.TryGetValue(url[token], out var rules) && First(rules, request, importantOnly) is { } r)
+                    return r;
+        }
+        return FirstFallback(request, importantOnly);
     }
 
     static NetworkRule? First(List<NetworkRule> rules, Request request, bool importantOnly)

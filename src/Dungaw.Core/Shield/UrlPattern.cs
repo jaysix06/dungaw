@@ -29,9 +29,78 @@ public sealed class UrlPattern
         Right = right;
         Body = body;
         _regexSource = regexSource;
+        _regexText = regexSource is null ? null : RequiredText(regexSource);
         _segments = regexSource is null
             ? body.Split('*', StringSplitOptions.RemoveEmptyEntries)
             : [];
+    }
+
+    /// Text every URL the regex matches must contain, looked for before the regex
+    /// is run: most /regex/ rules have no token to file them under, so every
+    /// request meets them, and looking for a word is far quicker than running one.
+    readonly string? _regexText;
+
+    /// The longest run of plain characters (at least 3) that the regex needs
+    /// wherever it matches: outside any group or [class], with no | at the top
+    /// level, a character followed by ?, * or {..} left out. Null when it has none,
+    /// or when it can't be sure (the regex is then always run).
+    internal static string? RequiredText(string regex)
+    {
+        string? best = null;
+        var run = new System.Text.StringBuilder();
+        void End()
+        {
+            if (run.Length >= 3 && (best is null || run.Length > best.Length)) best = run.ToString();
+            run.Clear();
+        }
+        int depth = 0;
+        for (int i = 0; i < regex.Length; i++)
+        {
+            char c = regex[i];
+            if (c == '[')
+            {
+                End();
+                // Skip the class: to its ], past escapes (and a ] straight after [ or [^).
+                int j = i + 1;
+                if (j < regex.Length && regex[j] == '^') j++;
+                if (j < regex.Length && regex[j] == ']') j++;
+                while (j < regex.Length && regex[j] != ']') j += regex[j] == '\\' ? 2 : 1;
+                if (j >= regex.Length) return null;
+                i = j;
+                continue;
+            }
+            if (c == '(') { End(); depth++; continue; }
+            if (c == ')') { End(); if (--depth < 0) return null; continue; }
+            if (c == '\\')
+            {
+                if (i + 1 >= regex.Length) return null;
+                char e = regex[++i];
+                // An escaped punctuation mark is itself; \d, \w, \b, \x.. and the like aren't plain text.
+                if (depth == 0 && !char.IsAsciiLetterOrDigit(e)) { AddPlain(e, ref i); continue; }
+                End();
+                continue;
+            }
+            if (c == '|')
+            {
+                if (depth == 0) return null; // either side may match: nothing is required
+                continue;
+            }
+            if (depth > 0) continue;
+            if (c is '.' or '^' or '$' or '*' or '+' or '?' or '{' or '}') { End(); continue; }
+            AddPlain(c, ref i);
+        }
+        End();
+        return depth == 0 ? best : null;
+
+        // c is a plain character in the run, unless what follows makes it optional
+        // or repeatable, which ends the run (with c, if it is still required once).
+        void AddPlain(char c, ref int i)
+        {
+            char next = i + 1 < regex.Length ? regex[i + 1] : '\0';
+            if (next is '?' or '*' || next == '{') { End(); return; }
+            run.Append(c);
+            if (next == '+') End();
+        }
     }
 
     /// pattern must already be lower case and have its $options removed.
@@ -175,6 +244,7 @@ public sealed class UrlPattern
     bool MatchesRegex(string url)
     {
         if (_regexFailed) return false;
+        if (_regexText is not null && !url.Contains(_regexText, StringComparison.Ordinal)) return false;
         try
         {
             _regex ??= new Regex(_regexSource!,

@@ -33,6 +33,17 @@ public static class JsonStore
         File.Move(temp, path, overwrite: true);
     }
 
+    /// value as the UTF-8 JSON Save would write, to write later (or on another thread) with WriteAtomic.
+    public static byte[] Serialize<T>(T value, JsonTypeInfo<T> type) => JsonSerializer.SerializeToUtf8Bytes(value, type);
+
+    /// Bytes to path, whole or not at all.
+    public static void WriteAtomic(string path, byte[] bytes)
+    {
+        var temp = path + ".tmp";
+        File.WriteAllBytes(temp, bytes);
+        File.Move(temp, path, overwrite: true);
+    }
+
     /// Any text file, written the same way: whole, or not at all.
     public static async Task WriteAtomicAsync(string path, string text, CancellationToken cancel = default)
     {

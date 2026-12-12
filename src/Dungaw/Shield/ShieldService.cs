@@ -34,6 +34,17 @@ public sealed class ShieldService
     }
 
     public FilterSet Rules => _set;
+
+    readonly TaskCompletionSource _firstRules = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// Waits, at most wait, for the rules to be read the first time. They're read
+    /// from the lists at launch, off the UI thread, in about half a second; a page
+    /// made before then would load with nothing blocked or hidden. At once when
+    /// they're ready, or the blocker is off.
+    public Task WhenFirstRulesAsync(TimeSpan wait) =>
+        _firstRules.Task.IsCompleted || !_state.Settings.BlockerOn
+            ? Task.CompletedTask
+            : Task.WhenAny(_firstRules.Task, Task.Delay(wait));
     public FilterLists Lists => _lists;
     public bool IsBuilding => _building;
 
@@ -66,14 +77,21 @@ public sealed class ShieldService
     {
         _building = true;
         var lists = EnabledLists();
-        var set = await Task.Run(() =>
+        try
         {
-            var texts = lists.Select(_lists.Cached).OfType<string>().ToList();
-            if (texts.Count == 0) texts.Add(BuiltinFilters.Text);
-            return FilterSet.FromLists(texts);
-        });
-        _set = set;
-        _building = false;
+            _set = await Task.Run(() =>
+            {
+                var texts = lists.Select(_lists.Cached).OfType<string>().ToList();
+                if (texts.Count == 0) texts.Add(BuiltinFilters.Text);
+                return FilterSet.FromLists(texts);
+            });
+        }
+        finally
+        {
+            _building = false;
+            // Ready or not, the first pages wait no longer.
+            _firstRules.TrySetResult();
+        }
         // Reading the lists leaves tens of megabytes behind, and a window sitting
         // idle never collects it: handed back to Windows now, off this thread.
         _ = Task.Run(() => GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true));
@@ -85,8 +103,24 @@ public sealed class ShieldService
     public bool IsOffFor(string pageUrl)
     {
         if (!_state.Settings.BlockerOn) return true;
+        var site = SiteOf(pageUrl);
+        return site.Length > 0 && _state.Settings.BlockerOffSites.Contains(site);
+    }
+
+    sealed record PageSite(string Url, string Site);
+    PageSite _lastSite = new("", "");
+
+    /// The site of a page's address. Asked for each request the page makes, with
+    /// the same address every time, so the last answer is kept rather than the
+    /// address being parsed again.
+    string SiteOf(string pageUrl)
+    {
+        var last = _lastSite;
+        if (string.Equals(last.Url, pageUrl, StringComparison.Ordinal)) return last.Site;
         var host = Domains.HostOf(pageUrl);
-        return host.Length > 0 && _state.Settings.BlockerOffSites.Contains(Domains.Site(host));
+        var site = host.Length > 0 ? Domains.Site(host) : "";
+        _lastSite = new(pageUrl, site);
+        return site;
     }
 
     public void SetOffFor(string pageUrl, bool off)

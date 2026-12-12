@@ -35,6 +35,8 @@ public sealed class Request
     public string PageHost { get; }
     public ResourceType Type { get; }
     public bool ThirdParty { get; }
+    /// The host is an IP address, which has no parent domains to look rules up by.
+    internal bool HostIsIp { get; }
 
     Request(string url, int hostStart, int hostEnd, string pageHost, ResourceType type)
     {
@@ -45,6 +47,7 @@ public sealed class Request
         PageHost = pageHost;
         Type = type;
         ThirdParty = Domains.IsThirdParty(Host, pageHost);
+        HostIsIp = Domains.IsIpAddress(Host);
     }
 
     /// pageUrl is the address of the tab's page; null or empty for the page itself.
@@ -52,8 +55,16 @@ public sealed class Request
     {
         var lower = url.ToLowerInvariant();
         var (start, end) = HostRange(lower);
-        var pageHost = string.IsNullOrEmpty(pageUrl) ? "" : HostOfLower(pageUrl.ToLowerInvariant());
-        return new Request(lower, start, end, pageHost, type);
+        return new Request(lower, start, end, PageHostOf(pageUrl), type);
+    }
+
+    /// The page's host in lower case. Only the host is lowered (HostRange finds it
+    /// the same in any case), not the whole address, for every request the page makes.
+    static string PageHostOf(string? pageUrl)
+    {
+        if (string.IsNullOrEmpty(pageUrl)) return "";
+        var (start, end) = HostRange(pageUrl);
+        return pageUrl[start..end].ToLowerInvariant();
     }
 
     /// Where the host is in a lower-case URL: after "scheme://" and any "user@",
@@ -78,11 +89,5 @@ public sealed class Request
             while (hostEnd < end && url[hostEnd] != ':') hostEnd++;
         }
         return (start, hostEnd);
-    }
-
-    static string HostOfLower(string url)
-    {
-        var (start, end) = HostRange(url);
-        return url[start..end];
     }
 }

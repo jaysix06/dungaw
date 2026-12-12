@@ -50,38 +50,52 @@ public static class Domains
 
     public static bool IsHttps(string url) => url.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
 
-    public static bool IsIpAddress(string host) =>
+    public static bool IsIpAddress(string host) => IsIpAddress(host.AsSpan());
+
+    static bool IsIpAddress(ReadOnlySpan<char> host) =>
         host.Length > 0 && (host[0] == '[' || IPAddress.TryParse(host, out _));
 
     /// The public suffix of a host: "co.uk" for "news.bbc.co.uk", "com" for "example.com".
-    public static string PublicSuffix(string host)
+    public static string PublicSuffix(string host) => Same(host, SuffixOf(host));
+
+    /// The site a host belongs to: "bbc.co.uk" for "news.bbc.co.uk".
+    public static string Site(string host) => Same(host, SiteOf(host));
+
+    /// Whether the two hosts are on different sites. Asked for every request a
+    /// page makes, so it compares views into the two names rather than making new ones.
+    public static bool IsThirdParty(string requestHost, string pageHost)
     {
-        if (host.Length == 0 || IsIpAddress(host)) return "";
+        if (requestHost.Length == 0 || pageHost.Length == 0) return false;
+        return !SiteOf(requestHost).SequenceEqual(SiteOf(pageHost));
+    }
+
+    static readonly HashSet<string>.AlternateLookup<ReadOnlySpan<char>> MultiLabelLookup =
+        MultiLabelSuffixes.GetAlternateLookup<ReadOnlySpan<char>>();
+
+    /// part (a view into host) as a string: host itself when it is all of it.
+    static string Same(string host, ReadOnlySpan<char> part) => part.Length == host.Length ? host : part.ToString();
+
+    static ReadOnlySpan<char> SuffixOf(ReadOnlySpan<char> host)
+    {
+        if (host.Length == 0 || IsIpAddress(host)) return [];
         int last = host.LastIndexOf('.');
         if (last <= 0) return host;
-        int secondLast = host.LastIndexOf('.', last - 1);
+        int secondLast = host[..last].LastIndexOf('.');
         var lastTwo = secondLast < 0 ? host : host[(secondLast + 1)..];
-        if (MultiLabelSuffixes.Contains(lastTwo)) return lastTwo;
+        if (MultiLabelLookup.Contains(lastTwo)) return lastTwo;
         return host[(last + 1)..];
     }
 
-    /// The site a host belongs to: "bbc.co.uk" for "news.bbc.co.uk".
-    public static string Site(string host)
+    static ReadOnlySpan<char> SiteOf(ReadOnlySpan<char> host)
     {
         if (host.Length == 0 || IsIpAddress(host)) return host;
-        var suffix = PublicSuffix(host);
+        var suffix = SuffixOf(host);
         if (suffix.Length >= host.Length) return host;
         // host = ...label.suffix — keep one label before the suffix.
         int beforeSuffix = host.Length - suffix.Length - 1;
         if (beforeSuffix <= 0) return host;
-        int start = host.LastIndexOf('.', beforeSuffix - 1);
+        int start = host[..beforeSuffix].LastIndexOf('.');
         return start < 0 ? host : host[(start + 1)..];
-    }
-
-    public static bool IsThirdParty(string requestHost, string pageHost)
-    {
-        if (requestHost.Length == 0 || pageHost.Length == 0) return false;
-        return !string.Equals(Site(requestHost), Site(pageHost), StringComparison.Ordinal);
     }
 
     /// Whether host is domain or one of its subdomains. A domain ending in ".*"

@@ -5,6 +5,10 @@ namespace Dungaw;
 
 /// The app's files (settings, history, open tabs, bookmarks, sites, hidden elements), loaded at
 /// launch and written a moment after they change, so a burst of changes is one write.
+///
+/// What's written is taken on the UI thread (where everything changes), but the
+/// larger files (history: up to 20,000 visits, several megabytes) are turned
+/// into JSON and written on another thread, so a page load never waits on a save.
 public sealed class AppState
 {
     static readonly string SettingsPath = AppInfo.PathFor("settings.json");
@@ -24,58 +28,116 @@ public sealed class AppState
     /// Supplies the current tabs when the session is written.
     public Func<SessionState>? CaptureSession { get; set; }
 
+    [Flags]
+    enum Files { None = 0, Settings = 1, History = 2, Session = 4, Hidden = 8, Bookmarks = 16, Sites = 32 }
+
+    /// One file to write: its JSON made on the writing thread, from a copy taken on this one.
+    readonly record struct Write(Files File, string Path, Func<byte[]> Json);
+
+    readonly DispatcherQueue _queue;
     readonly Look.Debounce _save;
-    bool _settingsDirty, _historyDirty, _sessionDirty, _hiddenDirty, _bookmarksDirty, _sitesDirty;
+    Files _dirty;
+    /// The writes in flight, one after another, so an older copy never lands after a newer one.
+    Task _writing = Task.CompletedTask;
 
     /// No settings file yet: Dungaw's first launch on this computer (or in this profile).
     public bool FirstRun { get; }
 
     public AppState(DispatcherQueue queue)
     {
+        _queue = queue;
         FirstRun = !File.Exists(SettingsPath);
         Settings = JsonStore.Load(SettingsPath, StoreJson.Default.Settings);
         History = History.FromVisits(JsonStore.Load(HistoryPath, StoreJson.Default.ListVisit));
         Session = JsonStore.Load(SessionPath, StoreJson.Default.SessionState);
         Hidden = new HiddenElements(JsonStore.Load(HiddenPath, StoreJson.Default.DictionaryStringListHiddenEntry));
-        History.Changed += () => MarkDirty(ref _historyDirty);
-        Hidden.Changed += () => MarkDirty(ref _hiddenDirty);
+        History.Changed += () => MarkDirty(Files.History);
+        Hidden.Changed += () => MarkDirty(Files.Hidden);
         Bookmarks = new Bookmarks(JsonStore.Load(BookmarksPath, StoreJson.Default.ListBookmark));
-        Bookmarks.Changed += () => MarkDirty(ref _bookmarksDirty);
+        Bookmarks.Changed += () => MarkDirty(Files.Bookmarks);
         Sites = new Sites(JsonStore.Load(SitesPath, StoreJson.Default.DictionaryStringSitePrefs));
-        Sites.Changed += () => MarkDirty(ref _sitesDirty);
+        Sites.Changed += () => MarkDirty(Files.Sites);
 
-        _save = new Look.Debounce(queue, 1500, Flush);
+        _save = new Look.Debounce(queue, 1500, SaveInBackground);
     }
 
-    public void SettingsChanged() => MarkDirty(ref _settingsDirty);
-    public void SessionChanged() => MarkDirty(ref _sessionDirty);
+    public void SettingsChanged() => MarkDirty(Files.Settings);
+    public void SessionChanged() => MarkDirty(Files.Session);
 
-    void MarkDirty(ref bool flag)
+    void MarkDirty(Files files)
     {
-        flag = true;
+        _dirty |= files;
         _save.Poke();
     }
 
-    /// Writes whatever changed; also called when the window closes.
+    /// A moment after the last change: what changed, written on another thread.
+    void SaveInBackground()
+    {
+        var writes = TakeWrites();
+        if (writes.Count == 0) return;
+        _writing = _writing.ContinueWith(_ =>
+        {
+            var failed = WriteAll(writes);
+            // A busy file: tried again at the next change rather than lost.
+            if (failed != Files.None) _queue.TryEnqueue(() => _dirty |= failed);
+        }, TaskScheduler.Default);
+    }
+
+    /// Writes whatever changed, now, once any write in flight is done; called when the window closes.
     public void Flush()
     {
         _save.Cancel();
-        try
+        var writes = TakeWrites();
+        _writing.Wait();
+        _dirty |= WriteAll(writes);
+    }
+
+    /// What changed, as copies the writing thread can turn into JSON while this
+    /// one carries on. The small files are made into JSON here and now, since
+    /// their objects are the live ones; history and the session are fresh copies.
+    List<Write> TakeWrites()
+    {
+        var writes = new List<Write>();
+        var dirty = _dirty;
+        _dirty = Files.None;
+        if ((dirty & Files.Settings) != 0)
+            writes.Add(Now(Files.Settings, SettingsPath, JsonStore.Serialize(Settings, StoreJson.Default.Settings)));
+        if ((dirty & Files.History) != 0)
         {
-            if (_settingsDirty) { JsonStore.Save(SettingsPath, Settings, StoreJson.Default.Settings); _settingsDirty = false; }
-            if (_historyDirty) { JsonStore.Save(HistoryPath, History.Visits.ToList(), StoreJson.Default.ListVisit); _historyDirty = false; }
-            if (_hiddenDirty) { JsonStore.Save(HiddenPath, Hidden.Snapshot(), StoreJson.Default.DictionaryStringListHiddenEntry); _hiddenDirty = false; }
-            if (_bookmarksDirty) { JsonStore.Save(BookmarksPath, Bookmarks.All.ToList(), StoreJson.Default.ListBookmark); _bookmarksDirty = false; }
-            if (_sitesDirty) { JsonStore.Save(SitesPath, Sites.Snapshot(), StoreJson.Default.DictionaryStringSitePrefs); _sitesDirty = false; }
-            if (_sessionDirty && CaptureSession is not null)
+            var visits = History.Visits
+                .Select(v => new Visit { Url = v.Url, Title = v.Title, Count = v.Count, LastVisit = v.LastVisit })
+                .ToList();
+            writes.Add(new(Files.History, HistoryPath, () => JsonStore.Serialize(visits, StoreJson.Default.ListVisit)));
+        }
+        if ((dirty & Files.Hidden) != 0)
+            writes.Add(Now(Files.Hidden, HiddenPath, JsonStore.Serialize(Hidden.Snapshot(), StoreJson.Default.DictionaryStringListHiddenEntry)));
+        if ((dirty & Files.Bookmarks) != 0)
+            writes.Add(Now(Files.Bookmarks, BookmarksPath, JsonStore.Serialize(Bookmarks.All.ToList(), StoreJson.Default.ListBookmark)));
+        if ((dirty & Files.Sites) != 0)
+            writes.Add(Now(Files.Sites, SitesPath, JsonStore.Serialize(Sites.Snapshot(), StoreJson.Default.DictionaryStringSitePrefs)));
+        if ((dirty & Files.Session) != 0)
+        {
+            if (CaptureSession is null) _dirty |= Files.Session;
+            else
             {
-                JsonStore.Save(SessionPath, CaptureSession(), StoreJson.Default.SessionState);
-                _sessionDirty = false;
+                var session = CaptureSession();
+                writes.Add(new(Files.Session, SessionPath, () => JsonStore.Serialize(session, StoreJson.Default.SessionState)));
             }
         }
-        catch (IOException)
+        return writes;
+    }
+
+    static Write Now(Files file, string path, byte[] json) => new(file, path, () => json);
+
+    /// Writes each file whole; which couldn't be written.
+    static Files WriteAll(List<Write> writes)
+    {
+        var failed = Files.None;
+        foreach (var w in writes)
         {
-            // Try again at the next change rather than lose the window over a busy file.
+            try { JsonStore.WriteAtomic(w.Path, w.Json()); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { failed |= w.File; }
         }
+        return failed;
     }
 }
