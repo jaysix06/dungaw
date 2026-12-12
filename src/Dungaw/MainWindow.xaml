@@ -241,10 +241,15 @@
             </Grid.RowDefinitions>
             <!-- Its own ground, only while it is out over the page from the window's edge: solid
                  white or graphite, as Mica's base is. Glass in the window can't see the page
-                 (it's drawn beneath the window's own drawing), so no glass here. -->
-            <Border x:Name="SidebarGround" Grid.RowSpan="5" Margin="-8,0,-6,-8" Visibility="Collapsed"
-                    Background="{ThemeResource SidebarEdgeBrush}" BorderBrush="{ThemeResource PanelBorderBrush}"
-                    BorderThickness="0,0,1,0" CornerRadius="{StaticResource PageRightCorner}" />
+                 (it's drawn beneath the window's own drawing), so no glass here. On a Mica
+                 window, Mica of its own over the solid (Mica is the desk's picture, not the
+                 page, so it can be had here); the solid shows until it draws. -->
+            <Grid x:Name="SidebarGround" Grid.RowSpan="5" Margin="-8,0,-6,-8" Visibility="Collapsed">
+                <Border Background="{ThemeResource SidebarEdgeBrush}" CornerRadius="{StaticResource PageRightCorner}" />
+                <SystemBackdropElement x:Name="SidebarMica" Visibility="Collapsed" CornerRadius="{StaticResource PageRightCorner}" />
+                <Border BorderBrush="{ThemeResource PanelBorderBrush}" BorderThickness="0,0,1,0"
+                        CornerRadius="{StaticResource PageRightCorner}" />
+            </Grid>
 
             <!-- Past the window's dots (TrafficLights) and centred on them, or centred on
                  Windows' own buttons (PlaceWindowButtons). -->

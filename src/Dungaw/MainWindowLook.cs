@@ -46,6 +46,7 @@ public sealed partial class MainWindow
         // Panels, fields, flyouts and the dim behind a panel follow the ground.
         Look.GlassLook.Apply(look.GroundNow, accent, look.GlassClear, LookPrefs.GrainOpacity(look.GlassGrain));
         RedressPanelWindows();
+        if (_sidebarAtEdge) DressSidebarGround();
         StyleAddressField();
         Look.Palette.TintText(accent);
         Look.Palette.TintPrivate(accent);
@@ -326,6 +327,7 @@ public sealed partial class MainWindow
         Sidebar.HorizontalAlignment = HorizontalAlignment.Left;
         Canvas.SetZIndex(Sidebar, 15);
         Canvas.SetZIndex(FoldedNavSlot, 16); // back, forward and reload stay put, over it
+        DressSidebarGround();
         SidebarGround.Visibility = Visibility.Visible;
         Sidebar.Visibility = Visibility.Visible;
         // The drag area above the page starts past it, so its buttons take clicks.
@@ -333,6 +335,16 @@ public sealed partial class MainWindow
         SyncSelection();
         _awayTurn++;
         _ = Look.Motion.SlideIn(Sidebar, -24, 260);
+    }
+
+    /// The side out over the page: Mica on a Mica window, as the column is; solid on
+    /// a solid window and on glass (glass can't see the page under it).
+    void DressSidebarGround()
+    {
+        bool mica = LookNow.GroundNow == "mica" && Microsoft.UI.Composition.SystemBackdrops.MicaController.IsSupported();
+        if (mica && SidebarMica.SystemBackdrop is not MicaBackdrop) SidebarMica.SystemBackdrop = new MicaBackdrop();
+        else if (!mica) SidebarMica.SystemBackdrop = null;
+        SidebarMica.Visibility = mica ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// Counts the side's comings and goings at the edge, so one that slides off
