@@ -184,7 +184,8 @@ public sealed partial class MainWindow
         double from = SidebarColumn.Width.Value;
         var held = new List<Action<bool>>();
 
-        if (glide && away && shown)
+        bool slidingAway = glide && away && shown;
+        if (slidingAway)
         {
             // Going away: the side keeps its width, over where the column was, as it slides off.
             Grid.SetColumnSpan(Sidebar, 2);
@@ -201,10 +202,41 @@ public sealed partial class MainWindow
             });
         }
 
+        // The field above the page is centred on the window, so it mostly ends where
+        // it was: where it is now, to move it only by as much as it really moves.
+        bool titleField = glide && _addressPlace == AddressPlace.Title && TitleStrip.Visibility == Visibility.Visible;
+        double fieldWas = titleField ? XOf(TitleAddressSlot) : 0;
+
         _foldedBeforeAddress = false;
         _state.Settings.SidebarFolded = folding;
         _state.SettingsChanged();
         ApplyLayout();
+
+        float fieldShift = 0;
+        if (titleField)
+        {
+            // Laid out and fitted now, in the same frame as the column's new width,
+            // so the field never shows a frame at the old place in the new strip.
+            Root.UpdateLayout();
+            SizeTitleAddress();
+            Root.UpdateLayout();
+            fieldShift = (float)(fieldWas - XOf(TitleAddressSlot));
+        }
+
+        // Back, forward and reload are at the window's top left either way: coming
+        // out, the side would carry them in from past the edge, so they stay where
+        // they are until it has arrived, then go into it.
+        if (glide && !folding && FoldedNavSlot.Visibility != Visibility.Visible)
+        {
+            MoveNavButtons(FoldedNavButtons);
+            FoldedNavSlot.Visibility = Visibility.Visible;
+            held.Add(_ =>
+            {
+                if (_state.Settings.SidebarFolded || _state.Settings.TabsOnTop) return;
+                MoveNavButtons(NavButtons);
+                FoldedNavSlot.Visibility = Visibility.Collapsed;
+            });
+        }
 
         if (!glide)
         {
@@ -214,7 +246,7 @@ public sealed partial class MainWindow
         }
 
         float shift = (float)(from - SidebarColumn.Width.Value);
-        if (held.Count > 0)
+        if (slidingAway)
         {
             Sidebar.Visibility = Visibility.Visible;
             _ = Motion.DrawTo(Sidebar, (float)-from);
@@ -240,7 +272,8 @@ public sealed partial class MainWindow
             });
         }
         if (shift != 0)
-            foreach (var e in PageSide) _ = Motion.Carry(e, shift);
+            foreach (var e in PageSide)
+                _ = Motion.Carry(e, titleField && e == TitleStrip ? fieldShift : shift);
 
         _foldHeld = arrived => { foreach (var undo in held) undo(arrived); };
         await Task.Delay(Motion.Drawn);
@@ -283,6 +316,9 @@ public sealed partial class MainWindow
         foreach (var strip in new UIElement[] { TitleStrip, TopBar, BookmarksBar })
             if (strip.Visibility == Visibility.Visible) _ = Motion.FadeIn(strip, 320, 160);
     }
+
+    /// Where an element sits across the window, as laid out (moves under way aside).
+    double XOf(UIElement e) => e.TransformToVisual(Root).TransformPoint(new Windows.Foundation.Point(0, 0)).X;
 
     /// The sidebar is about to fold, become a strip or slide away with the keyboard
     /// on something in it (a click there leaves it on a button): the page in front
