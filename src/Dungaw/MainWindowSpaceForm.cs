@@ -64,8 +64,8 @@ public sealed partial class MainWindow
         // ---- icon and colour
         var icons = new Grid { ColumnSpacing = 2, RowSpacing = 2 };
         for (int c = 0; c < 6; c++) icons.ColumnDefinitions.Add(new ColumnDefinition());
-        icons.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        icons.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        for (int r = 0; r < (SpaceLook.Icons.Length + 5) / 6; r++)
+            icons.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var iconButtons = new List<Button>();
         var rings = new List<(Border Ring, string Hex)>();
         for (int i = 0; i < SpaceLook.Icons.Length; i++)

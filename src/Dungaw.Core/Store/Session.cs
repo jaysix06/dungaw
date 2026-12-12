@@ -136,9 +136,14 @@ public sealed class SessionState
 /// The icons and colours a space can have.
 public static class SpaceLook
 {
-    /// Home, briefcase, globe, heart, book, game, music, shopping, code, star, leaf, camera.
+    /// Home, briefcase, globe, heart, book, game, music, shopping, code, star, leaf, camera,
+    /// then movies, travel, school, money, art, people. Glyphs of Segoe Fluent Icons.
     public static readonly string[] Icons =
-        ["", "", "", "", "", "", "", "", "", "", "", ""];
+    [
+        "", "", "", "", "", "",
+        "", "", "", "", "", "",
+        "", "", "", "", "", "",
+    ];
 
     public static readonly string[] Accents =
         ["#3D8BFD", "#2F9E6E", "#E0812B", "#D9467A", "#8A5CF6", "#16A3B8", "#C9A227", "#6B7280"];
