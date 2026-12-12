@@ -322,18 +322,74 @@ public sealed partial class Downloads
         item.Total = Math.Max(0, op.TotalBytesToReceive);
         item.Starting = false;
         if (shown is null) Items.Insert(0, item);
-        op.BytesReceivedChanged += (_, _) => item.Received = op.BytesReceived;
+        op.BytesReceivedChanged += (_, _) =>
+        {
+            item.Received = op.BytesReceived;
+            if (item.Total > 0 && item.Received >= item.Total && _watchingEnd.Add(item)) _ = WatchEndAsync(item, op);
+        };
         op.StateChanged += (_, _) => OnStateChanged(item, op);
         ActivityChanged?.Invoke();
     }
 
-    void OnStateChanged(DownloadItem item, CoreWebView2DownloadOperation op)
+    /// Engine downloads with every byte in, watched for their end (WatchEndAsync).
+    readonly HashSet<DownloadItem> _watchingEnd = [];
+
+    /// The engine has every byte, yet sometimes never says it finished: an .exe
+    /// sat in the folder under its own name while its row stayed at 100%. So once
+    /// every byte is in, its state is read again each second, and a file already
+    /// under its own name, at its full size, counts as finished. (The engine
+    /// writes to a .crdownload and gives the file its name only at the end.)
+    async Task WatchEndAsync(DownloadItem item, CoreWebView2DownloadOperation op)
     {
+        try
+        {
+            for (int second = 1; second <= 600; second++)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(1));
+                if (!item.IsActive || item.Operation != op) return;
+                CoreWebView2DownloadState state;
+                string path;
+                long received;
+                try { (state, path, received) = (op.State, op.ResultFilePath, op.BytesReceived); }
+                catch (Exception e) when (e is System.Runtime.InteropServices.COMException or ObjectDisposedException
+                                              or InvalidOperationException) { return; }
+                // It ended, and the event for it never came.
+                if (state != CoreWebView2DownloadState.InProgress) { OnStateChanged(item, op); return; }
+                // Started over from nothing: watched again once every byte is back.
+                if (received < item.Total) return;
+                if (item.State == DownloadState.InProgress && second >= 2 && IsWholeFile(path, item.Total, item.Started))
+                {
+                    App.Debug($"download finished on disk without the engine saying so: {System.IO.Path.GetFileName(path)}");
+                    OnStateChanged(item, op, onDisk: true);
+                    return;
+                }
+            }
+        }
+        finally { _watchingEnd.Remove(item); }
+    }
+
+    /// The finished file itself: under its own name, at its full size, written
+    /// since the download began.
+    static bool IsWholeFile(string path, long total, DateTime startedUtc)
+    {
+        try
+        {
+            if (path.EndsWith(".crdownload", StringComparison.OrdinalIgnoreCase)) return false;
+            var file = new FileInfo(path);
+            return file.Exists && file.Length == total && file.LastWriteTimeUtc >= startedUtc.AddMinutes(-1);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return false; }
+    }
+
+    /// onDisk: the engine never said, but the finished file is there.
+    void OnStateChanged(DownloadItem item, CoreWebView2DownloadOperation op, bool onDisk = false)
+    {
+        var was = item.State;
         item.Path = op.ResultFilePath;
         item.Notify(nameof(DownloadItem.FileName));
         if (op.TotalBytesToReceive > 0) item.Total = op.TotalBytesToReceive;
-        item.Received = op.BytesReceived;
-        item.State = op.State switch
+        item.Received = onDisk ? item.Total : op.BytesReceived;
+        item.State = onDisk ? DownloadState.Completed : op.State switch
         {
             CoreWebView2DownloadState.Completed => DownloadState.Completed,
             CoreWebView2DownloadState.InProgress => DownloadState.InProgress,
@@ -341,6 +397,8 @@ public sealed partial class Downloads
             _ => op.InterruptReason == CoreWebView2DownloadInterruptReason.UserCanceled
                 ? DownloadState.Canceled : DownloadState.Interrupted,
         };
+        // Already counted as finished, and the engine says so after all: told once.
+        if (item.State == was && !item.IsActive) return;
         if (item.State == DownloadState.Completed) item.LoadIconAsync();
         if (!item.IsActive)
         {
