@@ -44,7 +44,17 @@ public sealed partial class MainWindow
             // Opens its own flyout beside the tab (a menu can't hold a slider).
             var volume = Item(tab.Sound.IsPlain ? "Control volume" : $"Control volume ({tab.Sound.Tip})", "",
                 () => ShowSoundFlyout(tab, anchor));
-            volume.KeyboardAcceleratorTextOverride = "›";
+            // The same chevron a submenu draws (its glyph, icon font and size), not a small "›" in caption text.
+            volume.KeyboardAcceleratorTextOverride = "";
+            volume.Loaded += (_, _) =>
+            {
+                if (Look.VisualTree.FindChild<TextBlock>(volume, t => t.Name == "KeyboardAcceleratorTextBlock") is { } chevron)
+                {
+                    chevron.FontFamily = (Microsoft.UI.Xaml.Media.FontFamily)Application.Current.Resources["SymbolThemeFontFamily"];
+                    chevron.FontSize = 12;
+                    chevron.VerticalAlignment = VerticalAlignment.Center;
+                }
+            };
         }
 
         // Split view (a pinned tab stays pinned as half of one).
