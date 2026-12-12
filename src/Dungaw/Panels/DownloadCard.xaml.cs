@@ -15,7 +15,8 @@ namespace Dungaw;
 /// try again.
 public sealed partial class DownloadCard : UserControl
 {
-    static readonly TimeSpan DoneFor = TimeSpan.FromSeconds(5), StoppedFor = TimeSpan.FromSeconds(8);
+    // Done: long enough to reach for it and drag the file out.
+    static readonly TimeSpan DoneFor = TimeSpan.FromSeconds(10), StoppedFor = TimeSpan.FromSeconds(8);
     // Glyphs: pause, play, show in folder, try again; the check and the stop mark.
     const string PauseGlyph = "", PlayGlyph = "", FolderGlyph = "", RetryGlyph = "";
     const string CheckGlyph = "", StopGlyph = "";
@@ -26,6 +27,14 @@ public sealed partial class DownloadCard : UserControl
     DownloadState? _ending;
     Debounce? _away;
     bool _over;
+    /// The finished file is being dragged out: the card stays till it's dropped.
+    bool _dragging;
+    /// It shows a finished file, which can be dragged out.
+    bool _canDrag;
+    /// Where a press on the card went down, while it may still become a drag.
+    Windows.Foundation.Point? _pressedAt;
+    /// How far a press moves before it's a drag rather than a click.
+    const double DragAfter = 6;
 
     /// Every download, in the Downloads panel.
     public event Action? ListRequested;
@@ -39,9 +48,22 @@ public sealed partial class DownloadCard : UserControl
     {
         InitializeComponent();
         HoverReveal.Attach(Card, CancelButton);
+        Card.PointerEntered += (_, _) => Motion.FadeTo(HoverTint, 1, Motion.Quick);
+        Card.PointerExited += (_, _) => Motion.FadeTo(HoverTint, 0, Motion.Fade);
+        Card.PointerCanceled += (_, _) => Motion.FadeTo(HoverTint, 0, Motion.Fade);
         // An ending waits while the pointer is on the card, and goes a moment after it leaves.
         Card.PointerEntered += (_, _) => { _over = true; _away?.Cancel(); };
+        // A card that comes up under a resting pointer never sees it enter: a move on it counts too.
+        Card.AddHandler(PointerMovedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) =>
+        {
+            if (!_over) { _over = true; _away?.Cancel(); }
+        }), true);
         Card.PointerExited += (_, _) => { _over = false; if (_ending is not null) Away(TimeSpan.FromSeconds(1.5)); };
+        // A finished one drags out (see Draggable): handled presses too, as the body's a button.
+        Card.AddHandler(PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler(OnCardPressed), true);
+        Card.AddHandler(PointerMovedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler(OnCardMoved), true);
+        Card.AddHandler(PointerReleasedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => OnCardLetGo()), true);
+        Card.AddHandler(PointerCanceledEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => OnCardLetGo()), true);
     }
 
     public void Attach(Downloads downloads)
@@ -160,6 +182,7 @@ public sealed partial class DownloadCard : UserControl
     {
         _ending = null;
         _away?.Cancel();
+        Draggable(false);
         EndBadge.Visibility = Visibility.Collapsed;
         _ = Motion.Open(BarBox, e => { Motion.Rest(e); return Task.CompletedTask; });
         Motion.Rest(IconTile);
@@ -190,7 +213,9 @@ public sealed partial class DownloadCard : UserControl
         if (done) SetAction(FolderGlyph, "Show in folder");
         else SetAction(RetryGlyph, "Try again");
         _ = Motion.Pop(ActionButton, 160, 0.7f);
-        SetBody(done ? "Open " + item.FileName : "Show downloads");
+        SetBody(done ? $"Open {item.FileName}, or drag it into another app" : "Show downloads");
+        // Finished: the file can be dragged out, into a chat or a folder.
+        Draggable(done);
 
         Away(done ? DoneFor : StoppedFor);
     }
@@ -200,7 +225,8 @@ public sealed partial class DownloadCard : UserControl
         _away?.Cancel();
         _away = new Debounce(DispatcherQueue, after, () =>
         {
-            if (_over || _ending is null) return;
+            // Not while it's under the pointer, held down, or being dragged out.
+            if (_over || _pressedAt is not null || _dragging || _ending is null) return;
             Finish();
         });
         _away.Poke();
@@ -210,6 +236,7 @@ public sealed partial class DownloadCard : UserControl
     void Finish()
     {
         _ending = null;
+        Draggable(false);
         if (_item is not null) _item.PropertyChanged -= OnItemChanged;
         _item = null;
         var next = _downloads?.Items.FirstOrDefault(i => i.IsRunning);
@@ -220,6 +247,78 @@ public sealed partial class DownloadCard : UserControl
         }
         Show(next);
         _ = Motion.FadeUp(Body, 0, 4, 260);
+    }
+
+    // ------------------------------------------------------------ dragging the file out
+
+    /// The finished file, dragged out of the card: another app gets the file
+    /// itself (Discord or a chat attaches it, a folder copies it). The drag is
+    /// started here rather than by WinUI (CanDrag): most of the card is a button,
+    /// which keeps a press to itself, and WinUI's own watch for a drag then holds
+    /// back the pointer's moves without ever starting one.
+    void Draggable(bool can)
+    {
+        _canDrag = can;
+        if (!can) _pressedAt = null;
+    }
+
+    void OnCardPressed(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
+    {
+        var point = e.GetCurrentPoint(Card);
+        _pressedAt = _canDrag && point.Properties.IsLeftButtonPressed && !OnButton(e.OriginalSource as DependencyObject)
+            ? point.Position : null;
+        // Off the body (the icon), nothing holds the pointer: the card does, till it moves off.
+        if (_pressedAt is not null && !Body.PointerCaptures.Any()) Card.CapturePointer(e.Pointer);
+    }
+
+    /// On the cancel or the folder button: those stay buttons.
+    bool OnButton(DependencyObject? at)
+    {
+        for (; at is not null && at != Card; at = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(at))
+            if (at == CancelButton || at == ActionButton) return true;
+        return false;
+    }
+
+    async void OnCardMoved(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
+    {
+        if (_pressedAt is not { } from || !_canDrag) return;
+        var point = e.GetCurrentPoint(Card);
+        double dx = point.Position.X - from.X, dy = point.Position.Y - from.Y;
+        if (dx * dx + dy * dy < DragAfter * DragAfter) return;
+        _pressedAt = null;
+        // Let go of the pointer, so the body neither stays pressed nor clicks at the drop.
+        Body.ReleasePointerCaptures();
+        Card.ReleasePointerCaptures();
+        try { await Card.StartDragAsync(point); }
+        catch (Exception) { _dragging = false; }  // a drag that can't start never takes Dungaw down
+    }
+
+    void OnCardLetGo()
+    {
+        _pressedAt = null;
+        Card.ReleasePointerCaptures();
+    }
+
+    async void OnDragStarting(UIElement sender, DragStartingEventArgs e)
+    {
+        if (_ending != DownloadState.Completed || _item is not { } item) { e.Cancel = true; return; }
+        // The card itself goes along under the pointer, as WinUI draws a drag.
+        e.AllowedOperations = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Copy;
+        _dragging = true;
+        var wait = e.GetDeferral();
+        try
+        {
+            if (!await Downloads.OfferFileAsync(item, e.Data)) { e.Cancel = true; _dragging = false; }
+        }
+        catch (Exception) { e.Cancel = true; _dragging = false; }  // a drag that can't start never takes Dungaw down
+        finally { wait.Complete(); }
+    }
+
+    void OnDropCompleted(UIElement sender, DropCompletedEventArgs e)
+    {
+        _dragging = false;
+        // Handed over (or let go elsewhere): the card goes as it would have.
+        if (_ending is not null && !_over) Away(TimeSpan.FromSeconds(1.5));
     }
 
     // ------------------------------------------------------------ clicks

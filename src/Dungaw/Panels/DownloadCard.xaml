@@ -7,15 +7,21 @@
 
     <!-- The download running now, at the foot of the side above what's playing: its
          name, its pieces filling, and how it's going. Click it for every download;
-         once done, click it to open the file. Cancel shows under the pointer. -->
+         once done, click it to open the file, or drag it into another app (a chat,
+         a folder) to hand it the file. Cancel shows under the pointer. -->
     <Grid x:Name="Card" ColumnSpacing="4" Padding="6,2,2,4" CornerRadius="{StaticResource CardCorner}"
-          Background="{ThemeResource PinTileBrush}">
+          Background="{ThemeResource PinTileBrush}"
+          DragStarting="OnDragStarting" DropCompleted="OnDropCompleted">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
+
+        <!-- Under the pointer: a tint over the whole card, edge to edge (past its padding). -->
+        <Border x:Name="HoverTint" Grid.ColumnSpan="4" Margin="-6,-2,-2,-4" CornerRadius="{StaticResource CardCorner}"
+                Background="{ThemeResource PinTileHoverBrush}" Opacity="0" IsHitTestVisible="False" />
 
         <!-- The file as Windows shows it: its kind's icon while it comes, then its own
              icon, or the picture itself; a glyph for its kind if Windows has none. Once
@@ -36,7 +42,12 @@
         <Button x:Name="Body" Grid.Column="1" Style="{StaticResource QuietButton}" Width="Auto" Height="Auto"
                 Padding="4,5,4,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                 VerticalContentAlignment="Top" Click="OnBodyClick" ToolTipService.ToolTip="Show downloads"
-                AutomationProperties.Name="Show downloads">
+                AutomationProperties.Name="Show downloads" look:Lift.On="False">
+            <!-- The card lights up as a whole (HoverTint), so the body paints no fill of its own. -->
+            <Button.Resources>
+                <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="Transparent" />
+                <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="Transparent" />
+            </Button.Resources>
             <StackPanel Spacing="6">
                 <TextBlock x:Name="NameText" FontSize="12" FontFamily="{StaticResource UiFont}" MaxLines="1"
                            TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextBrush}" />

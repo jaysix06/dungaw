@@ -49,7 +49,9 @@
                 </ListView.GroupStyle>
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="tabs:DownloadItem">
-                        <Grid ColumnSpacing="12" Padding="0,8" Background="Transparent" RightTapped="OnRowRightTapped">
+                        <!-- A finished one drags out into another app as the file itself. -->
+                        <Grid ColumnSpacing="12" Padding="0,8" Background="Transparent" RightTapped="OnRowRightTapped"
+                              CanDrag="True" DragStarting="OnRowDragStarting">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="36" />
                                 <ColumnDefinition Width="*" />

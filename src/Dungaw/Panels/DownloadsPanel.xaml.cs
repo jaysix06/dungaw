@@ -122,6 +122,22 @@ public sealed partial class DownloadsPanel : UserControl
         _downloads.Remove(item); // the list changes, and Refresh follows
     }
 
+    /// A finished download dragged out of the list: another app gets the file
+    /// itself. One still coming, stopped, or deleted since doesn't drag.
+    async void OnRowDragStarting(UIElement sender, DragStartingEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: DownloadItem item } || !item.CanOpen) { e.Cancel = true; return; }
+        // The row itself goes along under the pointer, as WinUI draws a drag.
+        e.AllowedOperations = DataPackageOperation.Copy;
+        var wait = e.GetDeferral();
+        try
+        {
+            if (!await Downloads.OfferFileAsync(item, e.Data)) e.Cancel = true;
+        }
+        catch (Exception) { e.Cancel = true; }  // a drag that can't start never takes Dungaw down
+        finally { wait.Complete(); }
+    }
+
     void OnRowRightTapped(object sender, RightTappedRoutedEventArgs e)
     {
         if (sender is not FrameworkElement element || element.DataContext is not DownloadItem item) return;

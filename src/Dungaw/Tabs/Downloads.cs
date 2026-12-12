@@ -352,8 +352,17 @@ public sealed partial class Downloads
 
     public void Cancel(DownloadItem item)
     {
-        if (IsOwn(item)) CancelOwn(item);
-        else item.Operation?.Cancel();
+        if (IsOwn(item)) { CancelOwn(item); return; }
+        try { item.Operation?.Cancel(); }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            // The engine won't cancel one it already gave up on (its connection died,
+            // 0x8007139F): it's stopped either way, so it's shown and kept as stopped.
+            if (!item.IsActive) return;
+            item.State = DownloadState.Canceled;
+            Save();
+            ActivityChanged?.Invoke();
+        }
     }
 
     /// A pause the engine can resume from (it reports a paused download as interrupted).
@@ -400,6 +409,29 @@ public sealed partial class Downloads
     public static void Open(DownloadItem item)
     {
         if (File.Exists(item.Path)) Process.Start(new ProcessStartInfo(item.Path) { UseShellExecute = true });
+    }
+
+    /// A finished download dragged out of Dungaw: the file itself, for another app
+    /// to take as File Explorer would hand it over (a chat attaches it, a folder
+    /// copies it). Copied, never moved, so the download stays where it is. False
+    /// when there's no file to give (not finished, or gone since).
+    public static async Task<bool> OfferFileAsync(DownloadItem item, Windows.ApplicationModel.DataTransfer.DataPackage data)
+    {
+        if (!item.CanOpen) return false;
+        try
+        {
+            var file = await Windows.Storage.StorageFile.GetFileFromPathAsync(item.Path);
+            // A plain List: WinRT can't pass on the compiler's own one-item list ([file]).
+            data.SetStorageItems(new List<Windows.Storage.IStorageItem> { file }, readOnly: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException
+            or System.Runtime.InteropServices.COMException)
+        {
+            return false;
+        }
+        data.RequestedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Copy;
+        data.Properties.Title = item.FileName;
+        return true;
     }
 
     public static void ShowInFolder(DownloadItem item)
