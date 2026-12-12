@@ -40,7 +40,7 @@ public sealed class Updater
         // For testing an update without publishing: point this at a folder vpk wrote.
         var source = Environment.GetEnvironmentVariable("DUNGAW_UPDATE_SOURCE");
         _manager = string.IsNullOrEmpty(source)
-            ? new UpdateManager(new GithubSource(ReleasesUrl, null, false))
+            ? new UpdateManager(new GithubSource(ReleasesUrl, null, false, new FastUpdateDownloader()))
             : new UpdateManager(source);
 
         _timer = queue.CreateTimer();
