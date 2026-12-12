@@ -1326,6 +1326,8 @@ public sealed class Pages
             }
             bool held = tab.HeldUri == e.Uri;
             tab.HeldUri = null;
+            // Anywhere asked for now replaces a page still waiting on its script.
+            tab.HoldingUri = null;
             tab.PendingTopUri = e.Uri;
             tab.PageUrl = e.Uri;
             tab.IsLoading = true;
@@ -1347,8 +1349,13 @@ public sealed class Pages
                 e.Cancel = true;
                 var headers = string.Join(Environment.NewLine, e.RequestHeaders.Select(h => h.Key + ": " + h.Value));
                 var uri = e.Uri;
+                // Cancelling ends this navigation (NavigationCompleted, as cancelled),
+                // which would otherwise take the page still shown for the one to keep
+                // rules for, and the page asked for would never be asked for again.
+                tab.HoldingUri = uri;
                 await SwapPageScriptAsync(tab, core);
-                if (tab.PageUrl != uri) return;  // Somewhere else was asked for meanwhile.
+                if (tab.HoldingUri != uri) return;  // Somewhere else was asked for meanwhile.
+                tab.HoldingUri = null;
                 tab.HeldUri = uri;
                 core.NavigateWithWebResourceRequest(environment.CreateWebResourceRequest(uri, "GET", null, headers));
                 return;
@@ -1383,7 +1390,8 @@ public sealed class Pages
         };
         core.NavigationCompleted += (sender, e) =>
         {
-            tab.IsLoading = false;
+            // Still loading while a page held back for its script waits to be asked for again.
+            tab.IsLoading = tab.HoldingUri is not null;
             tab.PendingTopUri = null;
             if (e.IsSuccess) App.Debug($"page loaded: {Domains.HostOf(core.Source)}");
             else if (e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
@@ -1919,6 +1927,8 @@ public sealed class Pages
         string source;
         try { source = core.Source; }
         catch (Exception e) when (e is System.Runtime.InteropServices.COMException or ObjectDisposedException) { return false; }
+        // A page held back for its script: the one shown is being left.
+        if (tab.HoldingUri is not null) return false;
         if (source.Length == 0 || source == tab.PageUrl || !Domains.IsWeb(source)) return false;
         tab.PageUrl = source;
         tab.Exemption = _shield.ExemptionsFor(source);

@@ -209,6 +209,9 @@ public sealed partial class Tab : Observable
     internal string? PageScriptId { get; set; }
     /// One page-script swap at a time, so two never leave each other's script behind.
     internal SemaphoreSlim PageScriptLock { get; } = new(1, 1);
+    /// A page held back until its page script is in, while it's being put in (Pages):
+    /// the page still loaded is the one being left, not the one to keep rules for.
+    internal string? HoldingUri { get; set; }
     /// A page held back until its page script was in, now asked for again (Pages).
     internal string? HeldUri { get; set; }
     /// The sites of the page's frames seen so far, whose scriptlets its page script carries.
