@@ -127,6 +127,25 @@
     }
     const d = getOwnPropertyDescriptor(owner, prop);
     if (d && !d.configurable) return;
+    // Something already watches this property (Dungaw's own YouTube trap on
+    // ytInitialPlayerResponse): kept, and the rest of the chain reached through
+    // it, rather than replaced, which would let what it takes out back in.
+    if (d && (d.get || d.set)) {
+      const getter = d.get, setter = d.set;
+      try {
+        defineProperty(owner, prop, {
+          configurable: true,
+          enumerable: d.enumerable,
+          get() { return getter ? apply(getter, this, []) : undefined; },
+          set(v) {
+            if (setter) apply(setter, this, [v]);
+            const now = getter ? apply(getter, this, []) : v;
+            if (isObject(now)) reach(now, rest, leaf);
+          },
+        });
+      } catch (e) { }
+      return;
+    }
     let current = value;
     try {
       defineProperty(owner, prop, {

@@ -356,11 +356,11 @@ public sealed class ShieldService
           const json = Response.prototype.json;
           Response.prototype.json = function (...args) { return json.apply(this, args).then(strip); };
 
-          // An ad playing all the same: muted, skipped as soon as YouTube lets it be,
-          // and the sound given back after. Checked the moment the player turns to
+          // An ad playing all the same: muted, sped through, skipped as soon as
+          // YouTube lets it be, and the sound and speed given back after. Checked the moment the player turns to
           // an ad, not only on the timer: out of sight, a page's timers slow to
           // once a second or less, and an ad would be heard until the next one.
-          let mutedHere = false;
+          let mutedHere = false, rateHere = null;
           const watched = new WeakSet();
           const check = () => {
             if (off()) return;
@@ -372,11 +372,19 @@ public sealed class ShieldService
             }
             const video = player.querySelector('video');
             if (!video) return;
-            if (player.classList.contains('ad-showing')) {
+            if (player.classList.contains('ad-showing') || player.classList.contains('ad-interrupting')) {
               if (!video.muted) { video.muted = true; mutedHere = true; }
               const skip = player.querySelector('.ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern');
               if (skip) skip.click();
-            } else if (mutedHere) { video.muted = false; mutedHere = false; }
+              // One that can't be skipped (yet) is played through as fast as it goes.
+              if (video.playbackRate !== 16) {
+                if (rateHere === null) rateHere = video.playbackRate;
+                try { video.playbackRate = 16; } catch (e) { }
+              }
+            } else {
+              if (mutedHere) { video.muted = false; mutedHere = false; }
+              if (rateHere !== null) { video.playbackRate = rateHere; rateHere = null; }
+            }
           };
           setInterval(check, 300);
 
