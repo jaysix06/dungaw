@@ -4,6 +4,22 @@
 // any of the three lists may be left out.
 [
   {
+    "version": "1.1.18",
+    "date": "2026-12-12",
+    "added": [
+      "Six more icons for a space: movies, travel, school, money, art and people."
+    ],
+    "changed": [
+      "A sleeping tab shows its page as you last saw it while it wakes, instead of a blank page.",
+      "On Mica, the side that comes out over the page from the window's edge is Mica too.",
+      "YouTube ads that can't be skipped play through at once, muted.",
+      "Control volume in the tab menu shows the same arrow as other submenus."
+    ],
+    "optimized": [
+      "Saving history, typing in the address bar and blocking ads no longer hold up the window."
+    ]
+  },
+  {
     "version": "1.1.17",
     "date": "2026-12-12",
     "optimized": [
