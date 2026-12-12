@@ -124,6 +124,8 @@ internal sealed partial class GaussianBlurEffect(IGraphicsEffectSource source, f
     // Standard deviation; optimization: balanced; border: hard, so the edges don't darken.
     protected override object[] Properties() => [deviation, 1u, 1u];
     protected override IGraphicsEffectSource[] Sources => [source];
+    // The deviation, animated as "Name.BlurAmount" (Win2D's name for it), when a brush lists it.
+    protected override (string Name, uint Index, int Mapping)[] Live => [("BlurAmount", 0, Direct)];
 }
 
 internal sealed partial class ColorMatrixEffect(IGraphicsEffectSource source, float[] matrix) : D2DEffect

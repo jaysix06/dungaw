@@ -194,6 +194,11 @@ public sealed partial class Tab : Observable
     }
     public double DimOpacity => _asleep ? 0.5 : 1;
 
+    /// The last picture of its page as it was on screen (a JPEG), and the address it
+    /// shows: laid over the page while the tab wakes. Kept only while Dungaw runs.
+    public byte[]? Picture { get; internal set; }
+    public string? PictureUrl { get; internal set; }
+
     /// Keep awake, for a private tab (whose choices last only as long as the tab).
     public bool KeepAwake { get; set; }
     /// A private tab's permission choices, gone with the tab.

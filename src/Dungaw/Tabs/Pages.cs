@@ -189,6 +189,126 @@ public sealed class Pages
         return true;
     }
 
+    // ------------------------------------------------------------ pictures
+
+    // A sleeping tab's page is made again when it's shown, and a new page view is
+    // blank (white) until its page draws. So each page's picture is taken as it
+    // leaves the screen (and once it has loaded there), and a waking tab shows that
+    // picture over its page, blurred while the page loads and dissolving into it
+    // once it has (see Look.WakePicture). The engine draws a page only while it's
+    // shown, so a picture can't be taken any later.
+
+    /// Pictures over waking pages, each until its page has loaded.
+    readonly Dictionary<Tab, Look.WakePicture> _wakePictures = [];
+
+    /// The longest a picture stays over a waking page that hasn't finished loading.
+    const int WakePictureMostMs = 5000;
+
+    async Task TakePictureAsync(Tab tab, CoreWebView2 core)
+    {
+        string url = tab.Url;
+        if (url.Length == 0) return;
+        var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
+        try
+        {
+            if (core.IsSuspended) return;
+            await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Jpeg, stream);
+        }
+        catch (Exception ex) { App.Debug($"page picture not taken: {ex.Message}"); return; } // closed meanwhile
+        if (stream.Size == 0 || tab.Url != url) return;
+        var bytes = new byte[stream.Size];
+        stream.Seek(0);
+        await using (var read = stream.AsStreamForRead()) await read.ReadExactlyAsync(bytes);
+        tab.Picture = bytes;
+        tab.PictureUrl = url;
+        App.Debug($"page picture: {Domains.HostOf(url)}, {bytes.Length / 1024} KB");
+    }
+
+    /// A page that has loaded on screen: its picture, a moment later, if still on screen.
+    async Task PictureSoonAsync(Tab tab, CoreWebView2 core)
+    {
+        await Task.Delay(1200);
+        if ((tab == _shown || tab == _shown?.Partner) && !_wakePictures.ContainsKey(tab)
+            && _views.TryGetValue(tab, out var view) && view.CoreWebView2 == core)
+            await TakePictureAsync(tab, core);
+    }
+
+    /// Lays a picture over each sleeping tab on screen that has one (where its page
+    /// will be), and takes away those of tabs no longer on screen.
+    void ArrangeWakePictures(Tab? tab, Tab? partner)
+    {
+        foreach (var t in _wakePictures.Keys.ToList())
+            if (t != tab && t != partner) DropWakePicture(t, fade: false);
+        foreach (var t in (Tab?[])[tab, partner])
+        {
+            if (t is null) continue;
+            if (!_wakePictures.TryGetValue(t, out var cover))
+            {
+                if (!t.IsAsleep || _views.ContainsKey(t) || t.Picture is not { } bytes || t.PictureUrl != t.Url) continue;
+                // Over the page, under a split's veil and outline. (Without it, the page as before.)
+                try { cover = new Look.WakePicture(bytes, _card ? CardRadius : 0); }
+                catch (Exception e) { App.Debug($"no wake picture: {e.Message}"); continue; }
+                Canvas.SetZIndex(cover, 5);
+                _wakePictures[t] = cover;
+                _host.Children.Add(cover);
+                App.Debug($"waking under its picture: {Domains.HostOf(t.Url)}");
+                _ = DropWakePictureLaterAsync(t, cover);
+            }
+            Grid.SetRow(cover, 1);
+            if (partner is null) { Grid.SetColumn(cover, 0); Grid.SetColumnSpan(cover, 3); }
+            else { Grid.SetColumn(cover, t.IsSplitLeft ? 0 : 2); Grid.SetColumnSpan(cover, 1); }
+        }
+    }
+
+    /// The waking page has loaded: its picture dissolves into it. Once the page's
+    /// document is in, a slow page (an advert, a large image still coming) isn't
+    /// waited for long.
+    void WatchWake(Tab tab, CoreWebView2 core)
+    {
+        void Loaded(CoreWebView2 sender, CoreWebView2DOMContentLoadedEventArgs e)
+        {
+            sender.DOMContentLoaded -= Loaded;
+            _ = RevealAsync(tab, 1200);
+        }
+        void Done(CoreWebView2 sender, CoreWebView2NavigationCompletedEventArgs e)
+        {
+            sender.NavigationCompleted -= Done;
+            // A frame for the page to draw what it has just loaded.
+            _ = RevealAsync(tab, 120);
+        }
+        core.DOMContentLoaded += Loaded;
+        core.NavigationCompleted += Done;
+    }
+
+    async Task RevealAsync(Tab tab, int delay)
+    {
+        await Task.Delay(delay);
+        DropWakePicture(tab, fade: true);
+    }
+
+    async Task DropWakePictureLaterAsync(Tab tab, Look.WakePicture cover)
+    {
+        await Task.Delay(WakePictureMostMs);
+        if (_wakePictures.TryGetValue(tab, out var still) && still == cover) DropWakePicture(tab, fade: true);
+    }
+
+    async void DropWakePicture(Tab tab, bool fade)
+    {
+        if (!_wakePictures.Remove(tab, out var cover)) return;
+        if (fade)
+        {
+            App.Debug($"woken, its picture dissolves: {Domains.HostOf(tab.Url)}");
+            // The page comes into focus below as the picture goes: a little smaller, settling to its size.
+            if (_views.TryGetValue(tab, out var view))
+            {
+                try { _ = Look.Motion.SettleScale(view, 0.985f, Look.WakePicture.SettleMs); }
+                catch (Exception e) { App.Debug($"page not settled: {e.Message}"); }
+            }
+            await cover.DissolveAsync();
+        }
+        _host.Children.Remove(cover);
+    }
+
     /// Debugging only (DUNGAW_DEBUG_SW): attaches to extensions' background service
     /// workers through DevTools and copies their console and errors to debug.log,
     /// since extensions' own logic (Bitwarden's passkeys, say) runs there, out of sight.
@@ -294,6 +414,8 @@ public sealed class Pages
     {
         if (_views.ContainsKey(tab)) Remove(tab);
         Forget(tab);
+        tab.Picture = null;
+        tab.PictureUrl = null;
         tab.IsLoading = tab.CanGoBack = tab.CanGoForward = false;
         tab.Title = "";
         tab.Url = "";
@@ -636,6 +758,9 @@ public sealed class Pages
             bool visible = t == tab || (partner is not null && t == partner);
             // Asked before it's shown: the engine may wake it itself as it becomes visible.
             bool wasFrozen = visible && v.CoreWebView2 is { IsSuspended: true };
+            // Leaving the screen: its picture, as last seen, asked for before it's hidden.
+            if (!visible && v.Visibility == Visibility.Visible && v.CoreWebView2 is { } leaving && !_wakePictures.ContainsKey(t))
+                _ = TakePictureAsync(t, leaving);
             v.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
             // Out of sight, the engine is asked to keep as little as it can (caches
             // and the like) until the page is shown again or frozen.
@@ -654,6 +779,7 @@ public sealed class Pages
             if (partner is null) { Grid.SetColumn(v, 0); Grid.SetColumnSpan(v, 3); }
             else { Grid.SetColumn(v, t.IsSplitLeft ? 0 : 2); Grid.SetColumnSpan(v, 1); }
         }
+        ArrangeWakePictures(tab, partner);
         if (tab is null || partner is null)
         {
             SetColumns(new GridLength(1, GridUnitType.Star), new GridLength(0), new GridLength(0));
@@ -1097,6 +1223,7 @@ public sealed class Pages
             _closedWhileDownloading.Add(tab);
             return;
         }
+        DropWakePicture(tab, fade: false);
         if (!_views.Remove(tab, out var view)) return;
         _staleScripts.Remove(tab);
         tab.IsPlayingAudio = false;
@@ -1139,6 +1266,7 @@ public sealed class Pages
             // A new view (a tab waking, or the first time) keeps the tab's volume and tone.
             tab.SoundScriptId = null;
             await KeepSoundScriptAsync(tab, view.CoreWebView2);
+            if (_wakePictures.ContainsKey(tab)) WatchWake(tab, view.CoreWebView2);
             if (navigate && tab.Url.Length > 0) view.CoreWebView2.Navigate(tab.Url);
             return view;
         }
@@ -1395,6 +1523,8 @@ public sealed class Pages
                 _state.History.Record(core.Source, core.DocumentTitle, DateTime.UtcNow);
             if (tab == _shown || tab == _shown?.Partner) ResyncSoon();
             ReadGround(tab);
+            // Loaded on screen: its picture, once it has settled (taken again as it leaves).
+            if (e.IsSuccess) _ = PictureSoonAsync(tab, core);
         };
         core.FaviconChanged += async (_, _) =>
         {

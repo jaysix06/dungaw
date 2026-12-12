@@ -27,13 +27,13 @@ public static class Motion
     static Compositor C => CompositionTarget.GetCompositorForCurrentThread();
 
     /// Fast out, long settle: things arrive and come to rest.
-    static CompositionEasingFunction Out() => C.CreateCubicBezierEasingFunction(new(0.2f, 0.8f), new(0.2f, 1f));
+    internal static CompositionEasingFunction Out() => C.CreateCubicBezierEasingFunction(new(0.2f, 0.8f), new(0.2f, 1f));
     /// Slow start, quick finish: things leaving.
     static CompositionEasingFunction In() => C.CreateCubicBezierEasingFunction(new(0.4f, 0f), new(1f, 1f));
     /// Ease in and out, for things that drift.
     static CompositionEasingFunction InOut() => C.CreateCubicBezierEasingFunction(new(0.45f, 0f), new(0.55f, 1f));
     /// A soft start and a long, even settle: large surfaces moving together (the side and the page).
-    static CompositionEasingFunction Drawer() => C.CreateCubicBezierEasingFunction(new(0.2f, 0f), new(0f, 1f));
+    internal static CompositionEasingFunction Drawer() => C.CreateCubicBezierEasingFunction(new(0.2f, 0f), new(0f, 1f));
 
     /// The window's durations, in milliseconds: a small thing going (a ring, a
     /// row), a panel going, a fade in, and a card or screen settling.
@@ -49,7 +49,7 @@ public static class Motion
     public static Task Wait(int ms, int withoutMotion = 0) => Task.Delay(On ? ms : withoutMotion);
     static TimeSpan T(int ms) => TimeSpan.FromMilliseconds(Math.Max(1, Ms(ms)));
 
-    static ScalarKeyFrameAnimation Scalar(string target, float from, float to, int ms, int delay, CompositionEasingFunction ease)
+    internal static ScalarKeyFrameAnimation Scalar(string target, float from, float to, int ms, int delay, CompositionEasingFunction ease)
     {
         var a = C.CreateScalarKeyFrameAnimation();
         a.Target = target;
@@ -61,7 +61,7 @@ public static class Motion
         return a;
     }
 
-    static Vector3KeyFrameAnimation Vector(string target, Vector3 from, Vector3 to, int ms, int delay, CompositionEasingFunction ease)
+    internal static Vector3KeyFrameAnimation Vector(string target, Vector3 from, Vector3 to, int ms, int delay, CompositionEasingFunction ease)
     {
         var a = C.CreateVector3KeyFrameAnimation();
         a.Target = target;
@@ -81,7 +81,7 @@ public static class Motion
         e.StartAnimation(center);
     }
 
-    static Task Done(int delay, int ms) => On ? Task.Delay(delay + ms) : Task.CompletedTask;
+    internal static Task Done(int delay, int ms) => On ? Task.Delay(delay + ms) : Task.CompletedTask;
 
     // ------------------------------------------------------------ arriving and leaving
 
@@ -185,6 +185,15 @@ public static class Motion
         e.StartAnimation(Scalar("Opacity", 0, 1, ms, delay, Out()));
         e.StartAnimation(Vector("Scale", new(from, from, 1), Vector3.One, ms, delay, Drawer()));
         return Done(delay, ms);
+    }
+
+    /// Settles to its size from a little smaller (or larger), about its middle,
+    /// without fading: a surface already on screen coming into focus.
+    public static Task SettleScale(UIElement e, float from, int ms = 420)
+    {
+        CenterScale(e);
+        e.StartAnimation(Vector("Scale", new(from, from, 1), Vector3.One, ms, 0, Drawer()));
+        return Done(0, ms);
     }
 
     /// How long the side and the page take to move together.
