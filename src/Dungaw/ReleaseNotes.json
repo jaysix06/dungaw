@@ -4,6 +4,14 @@
 // any of the three lists may be left out.
 [
   {
+    "version": "1.1.19",
+    "date": "2026-12-13",
+    "changed": [
+      "Opening a tab's menu no longer closes Dungaw.",
+      "A window a page opens (a call, a sign-in) no longer closes Dungaw."
+    ]
+  },
+  {
     "version": "1.1.18",
     "date": "2026-12-12",
     "added": [
