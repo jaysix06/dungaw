@@ -50,7 +50,7 @@ public sealed partial class MainWindow
             {
                 if (Look.VisualTree.FindChild<TextBlock>(volume, t => t.Name == "KeyboardAcceleratorTextBlock") is { } chevron)
                 {
-                    chevron.FontFamily = (Microsoft.UI.Xaml.Media.FontFamily)Application.Current.Resources["SymbolThemeFontFamily"];
+                    chevron.FontFamily = Look.Fonts.Symbols;
                     chevron.FontSize = 12;
                     chevron.VerticalAlignment = VerticalAlignment.Center;
                 }

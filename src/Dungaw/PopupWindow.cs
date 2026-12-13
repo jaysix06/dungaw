@@ -89,7 +89,7 @@ public sealed class PopupWindow : Window
 
         Grid.SetRow(_host, 2);
         _root.Children.Add(_host);
-        Content = new UserControl { Content = _root, FontFamily = (FontFamily)Application.Current.Resources["UiFont"], IsTabStop = false };
+        Content = new UserControl { Content = _root, FontFamily = Fonts.Ui, IsTabStop = false };
         SetTitleBar(_titleBar);
 
         var bar = AppWindow.TitleBar;
