@@ -1,6 +1,6 @@
 // Draws the app icon from its two masters in tools/icon: dungaw.svg for 32 px and up,
 // dungaw-small.svg (heavier bars, no glints) for 16-24 px. Writes Dungaw.ico with every
-// size Windows asks for, Dungaw.png at 256 px, and the website's copy of it.
+// size Windows asks for, Dungaw.png at 256 px, and the website's copies of it (256, 32 and 16 px).
 //   dotnet run tools/make-icon.cs
 #:package Svg.Skia@5.2.5
 
@@ -31,6 +31,12 @@ foreach (var size in sizes)
     else
     {
         images.Add(ToIcoBitmap(bmp));
+        // The website's tab icons, so a browser tab shows the small cut rather than a shrunk 256 px one.
+        if (size is 16 or 32)
+        {
+            using var png = bmp.Encode(SKEncodedImageFormat.Png, 100);
+            File.WriteAllBytes(Path.Combine(root, "site", "assets", $"icon-{size}.png"), png.ToArray());
+        }
     }
 }
 
@@ -50,7 +56,7 @@ using (var w = new BinaryWriter(file))
     }
     foreach (var image in images) w.Write(image);
 }
-Console.WriteLine($"Wrote Dungaw.ico ({string.Join(", ", sizes)} px), Dungaw.png and site/assets/icon.png");
+Console.WriteLine($"Wrote Dungaw.ico ({string.Join(", ", sizes)} px), Dungaw.png and site/assets/icon.png, icon-16.png and icon-32.png");
 
 static SKSvg Load(string path)
 {
