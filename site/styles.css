@@ -434,46 +434,27 @@ code { font: 500 .88em var(--mono); color: var(--ink); background: rgba(255,255,
   user-select: none;
 }
 
-/* ---------- Android: the panel and a phone drawn in CSS ---------- */
-.droid { grid-template-columns: 1.2fr 1fr; align-items: center; overflow: hidden; }
-.droid-get { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
-.phone {
-  justify-self: center;
-  width: min(100%, 268px); aspect-ratio: 9 / 19;
-  padding: 9px; border-radius: 42px;
-  background: linear-gradient(160deg, #2A2A30, #121215 55%, #1C1C21);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 0 0 1px rgba(0,0,0,.7), 0 40px 80px -20px rgba(0,0,0,.85), 0 0 80px rgba(255,255,255,.05);
+/* ---------- Android: the real phone, upright as it scrolls in ---------- */
+.droid-in { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: clamp(40px, 8vw, 120px); }
+.droid-copy { display: grid; justify-items: start; gap: 22px; }
+.droid-copy h2 { font: 700 clamp(40px, 5.6vw, 76px)/1 var(--font); letter-spacing: -.04em; text-wrap: balance; }
+.droid-copy .section-sub { max-width: 26em; margin-top: -6px; }
+.droid-copy .fine a { color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-2); transition: color .2s; }
+.droid-copy .fine a:hover { color: var(--ink); text-decoration-color: currentColor; }
+.droid-phone {
+  width: clamp(220px, min(24vw, 32vh), 300px);
+  padding: 7px; border-radius: 48px;
+  background: linear-gradient(155deg, #34343B, #141417 42%, #0B0B0D 70%, #25252B);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.16), inset 0 0 0 1px rgba(255,255,255,.05), 0 50px 90px -30px rgba(0,0,0,.9), 0 24px 40px -24px rgba(0,0,0,.7);
+  transform-origin: 50% 100%;
 }
-.phone-screen {
-  position: relative; height: 100%; overflow: hidden;
-  border-radius: 34px; background: #0C0C0F;
-  display: flex; flex-direction: column;
+.droid-phone img { display: block; width: 100%; height: auto; border-radius: 41px; }
+@supports (animation-timeline: view()) {
+  .droid-phone { animation: droid-up linear both; animation-timeline: view(); animation-range: entry 0% cover 45%; }
 }
-.phone-page { flex: 1; display: grid; align-content: start; gap: 10px; padding: 36px 16px 0; }
-.pl { display: block; height: 9px; border-radius: 6px; background: rgba(255,255,255,.07); }
-.pl-hero { height: 128px; border-radius: 16px; background: linear-gradient(150deg, rgba(255,255,255,.13), rgba(255,255,255,.03)); margin-bottom: 6px; }
-.pl-title { height: 16px; width: 82%; background: rgba(255,255,255,.16); margin-bottom: 4px; }
-.pl-short { width: 58%; }
-.pl-card { height: 70px; border-radius: 14px; margin: 8px 0 4px; background: rgba(255,255,255,.05); border: 1px solid var(--line); }
-/* The one bar, at the foot where the thumb is: back, the address capsule and the tabs. */
-.phone-bar {
-  display: grid; grid-template-columns: 34px 1fr 34px; align-items: center; gap: 8px;
-  padding: 10px 12px 22px;
-  background: linear-gradient(to top, #0C0C0F 70%, rgba(12,12,15,0));
-}
-.pb-btn { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; color: var(--ink); font-size: 17px; }
-.pb-capsule {
-  height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 12px;
-  border-radius: 999px; background: rgba(255,255,255,.08); border: 1px solid var(--line-2);
-  box-shadow: inset 0 1px 0 var(--glass-hi);
-  font-size: 13px; font-weight: 500; color: var(--ink); min-width: 0;
-}
-.pb-capsule span { flex: 1; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pb-capsule i { font-size: 16px; color: var(--ink-2); }
-.pb-tabs span {
-  width: 20px; height: 20px; display: grid; place-items: center;
-  border: 1.6px solid var(--ink); border-radius: 6px;
-  font: 700 11px/1 var(--font);
+@keyframes droid-up {
+  from { transform: translateY(90px) rotate(-7deg) scale(.94); opacity: .2; }
+  to { transform: none; opacity: 1; }
 }
 
 /* ---------- Smaller screens ---------- */
@@ -482,12 +463,10 @@ code { font: 500 .88em var(--mono); color: var(--ink); background: rgba(255,255,
   .bento { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .charts { grid-template-columns: 1fr; max-width: 620px; }
   .local { grid-template-columns: 1fr; }
-  .phone { width: min(100%, 260px); }
 }
-@media (max-width: 720px) {
-  .phone-bar { grid-template-columns: 28px 1fr 28px; gap: 5px; padding: 10px 8px 20px; }
-  .pb-btn { width: 28px; }
-  .pb-capsule { gap: 5px; padding: 0 9px; font-size: 12px; }
+@media (max-width: 760px) {
+  .droid-in { grid-template-columns: 1fr; gap: 56px; }
+  .droid-phone { justify-self: center; width: min(72vw, 290px); }
 }
 @media (max-width: 720px) {
   :root { --nav-h: 58px; }
@@ -540,5 +519,6 @@ code { font: 500 .88em var(--mono); color: var(--ink); background: rgba(255,255,
   .reveal-s2 { opacity: 1; transform: none; }
   .shot-frame { transform: none; opacity: 1; }
   .rise { opacity: 1; transform: none; }
+  .droid-phone { animation: none; }
   .mark { transform: none; }
 }

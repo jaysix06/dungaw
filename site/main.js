@@ -51,7 +51,7 @@
     // On a phone, the hero's download is the Android one.
     $$('.ctas .btn:not(.btn-ghost), .nav-end .btn').forEach(el => {
       el.setAttribute('data-android-apk', '');
-      el.href = $('.droid [data-android-apk]').href;
+      el.href = $('.droid-copy [data-android-apk]').href;
       const note = $('[data-download-size]', el);
       if (note) { note.removeAttribute('data-download-size'); note.setAttribute('data-android-size', ''); }
       const icon = $('i', el);
@@ -62,7 +62,7 @@
     });
     const tag = $('.s2 .pill-tag');
     if (tag) tag.innerHTML = '<i class="ph ph-android-logo"></i> Version <span data-android-version>' + ($('[data-android-version]')?.textContent || '') + '</span> for Android 10 and later';
-    $$('[data-android-size]').forEach(el => { el.textContent = $('.droid [data-android-size]')?.textContent || el.textContent; });
+    $$('[data-android-size]').forEach(el => { el.textContent = $('.droid-copy [data-android-size]')?.textContent || el.textContent; });
   }
   fetch('https://api.github.com/repos/jaysix06/dungaw/releases?per_page=30', { headers: { Accept: 'application/vnd.github+json' } })
     .then(r => (r.ok ? r.json() : null))
@@ -348,6 +348,11 @@
     const open = btn.getAttribute('aria-expanded') !== 'true';
     btn.setAttribute('aria-expanded', String(open));
     btn.closest('.qa').classList.toggle('is-open', open);
+  }));
+  // A link to a question opens its answer as it arrives.
+  $$('a[href^="#q"]').forEach(a => a.addEventListener('click', () => {
+    const btn = $(a.getAttribute('href'));
+    if (btn && btn.getAttribute('aria-expanded') !== 'true') btn.click();
   }));
 
   /* ---------- Start ---------- */

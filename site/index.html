@@ -236,52 +236,21 @@
   </div>
 </section>
 
-<!-- Android -->
-<section class="section" id="android" aria-labelledby="android-title">
+<!-- Android: the phone itself, and one way to get it -->
+<section class="section droid" id="android" aria-labelledby="android-title">
   <div class="field field-soft" aria-hidden="true"><i class="bl b1"></i><i class="bl b2"></i><i class="bl b3"></i></div>
-  <div class="wrap">
-    <header class="section-head rise">
-      <p class="lb">Android</p>
+  <div class="wrap droid-in">
+    <div class="droid-copy rise">
       <h2 id="android-title">On your phone, too.</h2>
-      <p class="section-sub">The same quiet browser for Android 10 and later, with the bar where your thumb is.</p>
-    </header>
-
-    <div class="local droid glass rise">
-      <div class="local-text">
-        <span class="chip"><i class="ph ph-device-mobile"></i></span>
-        <h3>Dungaw for Android</h3>
-        <p>Pages are drawn by Android System WebView, already on your phone, so the app is only a few MB. It has the same blocker and lists as on Windows, private tabs with their own cookies, and tabs that come back after a restart.</p>
-        <ul class="promises">
-          <li><i class="ph ph-shield-check"></i> Same blocker</li>
-          <li><i class="ph ph-link-simple"></i> Can be your default browser</li>
-          <li><i class="ph ph-detective"></i> Private tabs</li>
-          <li><i class="ph ph-arrows-clockwise"></i> Updates itself</li>
-        </ul>
-        <div class="droid-get">
-          <a class="btn" data-android-apk href="https://github.com/jaysix06/dungaw/releases/download/android-v0.0.2/Dungaw-android-0.0.2.apk">
-            <i class="ph ph-android-logo"></i> Download for Android <span class="btn-note" data-android-size>2 MB</span>
-          </a>
-        </div>
-        <p class="fine">Version <span data-android-version>0.0.2</span>, an APK from GitHub Releases. The first time, Android asks you to allow installs from your browser or Files app; allow it, then open the file. Once it's in, Settings › Default browser makes Dungaw the one links open in.</p>
-      </div>
-
-      <div class="phone" aria-hidden="true">
-        <div class="phone-screen">
-          <div class="phone-page">
-            <i class="pl pl-hero"></i>
-            <i class="pl pl-title"></i>
-            <i class="pl"></i><i class="pl"></i><i class="pl pl-short"></i>
-            <i class="pl pl-card"></i>
-            <i class="pl"></i><i class="pl pl-short"></i>
-          </div>
-          <div class="phone-bar">
-            <span class="pb-btn"><i class="ph ph-caret-left"></i></span>
-            <span class="pb-capsule"><i class="ph ph-shield-check"></i><span>theverge.com</span><i class="ph ph-dots-three"></i></span>
-            <span class="pb-btn pb-tabs"><span>3</span></span>
-          </div>
-        </div>
-      </div>
+      <p class="section-sub">Android 10 and later. The same blocker, and the bar where your thumb is.</p>
+      <a class="btn" data-android-apk href="https://github.com/jaysix06/dungaw/releases/download/android-v0.0.2/Dungaw-android-0.0.2.apk">
+        <i class="ph ph-android-logo"></i> Download for Android <span class="btn-note" data-android-size>2 MB</span>
+      </a>
+      <p class="fine">Version <span data-android-version>0.0.2</span> · <a href="#q10">How to install</a></p>
     </div>
+    <figure class="droid-phone">
+      <img src="assets/shots/android.webp" width="720" height="1632" alt="Dungaw on an Android phone showing The Verge, with the address bar at the bottom of the screen." loading="lazy">
+    </figure>
   </div>
 </section>
 
@@ -328,6 +297,10 @@
       <div class="qa rise">
         <h3><button aria-expanded="false" aria-controls="a9" id="q9">Is there a Mac version?<span class="chev glass"><i class="ph ph-caret-down"></i></span></button></h3>
         <div class="a" id="a9" role="region" aria-labelledby="q9"><div><p>No, Dungaw is for Windows and <a href="#android">Android</a>. It follows the ideas of <a href="https://github.com/driceroland/Search">Search</a>, a minimal browser for the Mac.</p></div></div>
+      </div>
+      <div class="qa rise">
+        <h3><button aria-expanded="false" aria-controls="a10" id="q10">How do I install it on Android?<span class="chev glass"><i class="ph ph-caret-down"></i></span></button></h3>
+        <div class="a" id="a10" role="region" aria-labelledby="q10"><div><p>Download the APK on your phone and open it. The first time, Android asks you to allow installs from your browser or Files app. Dungaw updates itself after that. To have links from other apps open in it, choose Settings, then Make Dungaw the default.</p></div></div>
       </div>
     </div>
   </div>
