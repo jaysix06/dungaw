@@ -219,12 +219,12 @@ fun MenuContent(
             Updates.available?.let { update ->
                 add {
                     SettingsRow(
-                        "Install update",
+                        "Update to ${update.version}",
                         icon = Glyphs.Update,
-                        note = "Version ${update.version} is ready.",
+                        note = "See what’s new and install it.",
                         onClick = {
-                            Updates.install(context as android.app.Activity)
                             onClose()
+                            Updates.showCard()
                         },
                     )
                 }

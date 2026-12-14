@@ -354,6 +354,8 @@ private fun Browser(model: BrowserModel) {
             onDismiss = { ask = null },
         )
 
+        UpdateCard(allowed = model.welcomed && model.fullscreen == null)
+
         Welcome(model)
 
         FullScreenView(model.fullscreen)

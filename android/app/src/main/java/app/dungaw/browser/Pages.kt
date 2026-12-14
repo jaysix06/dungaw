@@ -203,17 +203,18 @@ fun SettingsPage(
                         if (update != null) {
                             add {
                                 SettingsRow(
-                                    "Install update",
+                                    "Update to ${update.version}",
                                     icon = Glyphs.Update,
                                     note = when (Updates.state) {
-                                        Updates.State.Downloading -> "Downloading version ${update.version}…"
-                                        Updates.State.Failed -> "Couldn’t download version ${update.version}. Tap to try again."
-                                        else -> "Version ${update.version} is ready. Android asks before installing it."
+                                        Updates.State.Downloading -> "Downloading…"
+                                        Updates.State.Ready -> "Downloaded. Android asks before installing it."
+                                        Updates.State.Failed -> "Couldn’t download it. Tap to try again."
+                                        else -> "See what’s new and install it."
                                     },
-                                    onClick = { Updates.install(activity) },
+                                    onClick = { Updates.showCard() },
                                 ) {
-                                    if (Updates.state == Updates.State.Downloading) {
-                                        Txt("${(Updates.progress * 100).toInt()}%", Type.BodySmall, LocalColors.current.secondaryLabel)
+                                    if (Updates.state == Updates.State.Downloading && Updates.total > 0) {
+                                        Txt("${(Updates.done * 100 / Updates.total).toInt()}%", Type.BodySmall, LocalColors.current.secondaryLabel)
                                     }
                                 }
                             }
@@ -222,8 +223,13 @@ fun SettingsPage(
                                 SettingsRow(
                                     "Check for updates",
                                     icon = Glyphs.Update,
-                                    note = if (Updates.state == Updates.State.Checking) "Checking…" else "Dungaw also looks once a day.",
-                                    onClick = { Updates.check() },
+                                    note = when {
+                                        Updates.state == Updates.State.Checking -> "Checking…"
+                                        Updates.checkFailed -> "Couldn’t check. Check your connection and try again."
+                                        Updates.upToDate -> "You have the newest version. Dungaw also looks when you open it."
+                                        else -> "Dungaw also looks when you open it."
+                                    },
+                                    onClick = { Updates.check(manual = true) },
                                 )
                             }
                         }
