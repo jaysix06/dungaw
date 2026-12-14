@@ -16,6 +16,7 @@ Dungaw for Android phones (Android 10 and later), in native Kotlin and Jetpack C
 - **Downloads** go to the phone's Downloads folder (no storage permission needed). They keep going in the background with a notification, can be paused and resumed where the server allows it, and are listed in Library with open, pause and retry. Files a page makes itself (`blob:` links) can't be saved yet.
 - **Pull a page down** past its top to reload it. Pages that couldn't load, or whose certificate isn't valid, say so plainly; a bad certificate is never let through.
 - **Full-screen video** covers everything and turns the phone the way the video fits.
+- **The default browser**: Android lists Dungaw among its browsers (any http or https link, `APP_BROWSER`), and Settings › Default browser, or the welcome's last step, asks Android to make it the default. Once someone has said no twice Android stops asking, so the row opens Android's Default apps page instead. A link from another app opens in a new tab, and Back at its first page closes that tab and goes back to the app. "Search the web" from other apps and text shared to Dungaw open the same way (shared text opens its first link, or is searched for).
 - **Welcome** on first launch: theme, search engine and blocker, each applied as you choose. Settings can bring it back.
 - **Updates** from this repository's releases, tagged `android-v1.2.3`. Dungaw looks once a day; a dot on ⋯ says one is ready, and Android asks before installing it. Each check is written to `updates.log` in the app's own folder, on the phone only.
 

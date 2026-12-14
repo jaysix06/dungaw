@@ -44,6 +44,7 @@ import app.dungaw.ui.components.Footnote
 import app.dungaw.ui.components.Group
 import app.dungaw.ui.components.OptionRow
 import app.dungaw.ui.components.PillButton
+import app.dungaw.ui.components.PillStyle
 import app.dungaw.ui.components.Segmented
 import app.dungaw.ui.components.Txt
 import app.dungaw.ui.components.rememberPresence
@@ -208,5 +209,16 @@ private fun Ready() {
         Txt("You’re all set", Type.LargeTitle, c.label, align = TextAlign.Center)
         Spacer(Modifier.height(Space.S2))
         Txt("A quieter window to the web.", Type.Body, c.secondaryLabel, align = TextAlign.Center)
+        if (DefaultBrowser.available) {
+            val main = androidx.compose.ui.platform.LocalContext.current as app.dungaw.MainActivity
+            Spacer(Modifier.height(Space.S8))
+            if (DefaultBrowser.held) {
+                Txt("Links from other apps open in Dungaw.", Type.BodySmall, c.secondaryLabel, align = TextAlign.Center)
+            } else {
+                PillButton("Make Dungaw the default", { main.makeDefault() }, style = PillStyle.Tonal)
+                Spacer(Modifier.height(Space.S2))
+                Txt("Links from other apps will open here.", Type.BodySmall, c.secondaryLabel, align = TextAlign.Center)
+            }
+        }
     }
 }

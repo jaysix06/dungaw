@@ -41,7 +41,44 @@
       }
     })
     .catch(() => {});
-  const fmt = (v, decimals = 0) => Number(v).toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+
+  /* ---------- The Android app ---------- */
+  // Android releases are tagged android-v1.2.3 and never marked Latest (that stays the
+  // Windows one), so the newest is looked for among the recent releases. The link written
+  // in the page is used if GitHub can't be reached.
+  const isAndroid = /Android/i.test(navigator.userAgent);
+  if (isAndroid) {
+    // On a phone, the hero's download is the Android one.
+    $$('.ctas .btn:not(.btn-ghost), .nav-end .btn').forEach(el => {
+      el.setAttribute('data-android-apk', '');
+      el.href = $('.droid [data-android-apk]').href;
+      const note = $('[data-download-size]', el);
+      if (note) { note.removeAttribute('data-download-size'); note.setAttribute('data-android-size', ''); }
+      const icon = $('i', el);
+      if (icon) icon.className = 'ph ph-android-logo';
+      [...el.childNodes].filter(n => n.nodeType === 3 && n.textContent.trim()).forEach(n => {
+        n.textContent = el.closest('.nav') ? 'Download' : ' Download for Android ';
+      });
+    });
+    const tag = $('.s2 .pill-tag');
+    if (tag) tag.innerHTML = '<i class="ph ph-android-logo"></i> Version <span data-android-version>' + ($('[data-android-version]')?.textContent || '') + '</span> for Android 10 and later';
+    $$('[data-android-size]').forEach(el => { el.textContent = $('.droid [data-android-size]')?.textContent || el.textContent; });
+  }
+  fetch('https://api.github.com/repos/jaysix06/dungaw/releases?per_page=30', { headers: { Accept: 'application/vnd.github+json' } })
+    .then(r => (r.ok ? r.json() : null))
+    .then(releases => {
+      const release = (releases || []).find(r => !r.draft && !r.prerelease && /^android-v/i.test(r.tag_name));
+      const apk = release && (release.assets || []).find(a => /\.apk$/i.test(a.name));
+      if (!apk) return;
+      $$('[data-android-apk]').forEach(el => { el.href = apk.browser_download_url; });
+      $$('[data-android-version]').forEach(el => { el.textContent = release.tag_name.replace(/^android-v/i, ''); });
+      if (apk.size) {
+        const mb = Math.max(1, Math.round(apk.size / (1024 * 1024)));
+        $$('[data-android-size]').forEach(el => { el.textContent = `${mb} MB`; });
+      }
+    })
+    .catch(() => {});
+  const fmt =(v, decimals = 0) => Number(v).toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 
   function countUp(el, duration = 1200) {
     const target = parseFloat(el.dataset.value || el.textContent) || 0;

@@ -73,6 +73,32 @@ fun SettingsPage(
         item { LargeTitle("Settings", Modifier.padding(bottom = Space.S2)) }
         item {
             Column(Modifier.widthIn(max = Size.PageMaxWidth)) {
+                if (DefaultBrowser.available) {
+                    val main = androidx.compose.ui.platform.LocalContext.current as app.dungaw.MainActivity
+                    GroupHeader("Default browser")
+                    Group(
+                        rows = listOf(
+                            @Composable {
+                                if (DefaultBrowser.held) {
+                                    SettingsRow(
+                                        "Dungaw is the default",
+                                        icon = Glyphs.Check,
+                                        note = "Links from other apps open here. Change it in Android’s settings.",
+                                        onClick = { DefaultBrowser.openSettings(main) },
+                                    )
+                                } else {
+                                    NavRow(
+                                        "Make Dungaw the default",
+                                        { main.makeDefault() },
+                                        icon = Glyphs.Globe,
+                                        note = "Links from other apps will open here.",
+                                    )
+                                }
+                            },
+                        ),
+                    )
+                }
+
                 GroupHeader("Search")
                 Group(
                     rows = listOf(

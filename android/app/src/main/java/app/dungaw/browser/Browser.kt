@@ -158,6 +158,12 @@ private fun Browser(model: BrowserModel) {
         tab.error = null
         tab.web?.goBack()
     }
+    // A link another app opened goes back to that app, and its tab closes behind it.
+    BackHandler(tab.openedByApp && !tab.canGoBack && !editing) {
+        tab.openedByApp = false
+        model.close(tab)
+        (view.context as Activity).moveTaskToBack(true)
+    }
 
     Box(Modifier.fillMaxSize().background(c.background)) {
         Column(Modifier.fillMaxSize()) {

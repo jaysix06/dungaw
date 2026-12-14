@@ -84,6 +84,8 @@ class Tab(val id: Long, val private: Boolean, initialUrl: String = "") {
     /** Opened by a page (a link to a new window) and waiting for its first address. */
     var pending by mutableStateOf(false)
     var openedByPage = false
+    /** Opened for another app's link: Back at its first page closes it and goes back there. */
+    var openedByApp = false
 
     /** The pages behind and ahead of this one, kept from the last time Dungaw ran. */
     var restore: Bundle? = null
