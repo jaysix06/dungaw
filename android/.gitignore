@@ -1,0 +1,11 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+*.apk
+captures/
+
+# Release signing (never commit)
+keystore.properties
+*.jks
+*.keystore

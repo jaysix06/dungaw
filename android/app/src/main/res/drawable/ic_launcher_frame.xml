@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The window's fanlight arch, transom and mullion, with their shadows and lit edges. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="18" android:translateY="18" android:scaleX="0.28125" android:scaleY="0.28125">
+        <path android:fillColor="#59000000" android:pathData="M-64,130 H320 V140 H-64 Z M125,140 H135 V320 H125 Z" />
+        <path android:strokeColor="#59000000" android:strokeWidth="9" android:pathData="M47.5,134.5 A82,82 0 0,1 211.5,134.5" />
+        <path android:pathData="M-64,127 H320 V137 H-64 Z M123,137 H133 V320 H123 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="0" android:startY="40" android:endX="0" android:endY="256">
+                    <item android:offset="0" android:color="#FF585B62" />
+                    <item android:offset="1" android:color="#FF26282C" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:strokeWidth="9" android:pathData="M46,132 A82,82 0 0,1 210,132">
+            <aapt:attr name="android:strokeColor">
+                <gradient android:type="linear" android:startX="0" android:startY="40" android:endX="0" android:endY="256">
+                    <item android:offset="0" android:color="#FF585B62" />
+                    <item android:offset="1" android:color="#FF26282C" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:fillColor="#38FFFFFF" android:pathData="M-64,127 H320 V128.2 H-64 Z" />
+        <path android:fillColor="#29FFFFFF" android:pathData="M123,137 H124.2 V320 H123 Z" />
+        <path android:strokeColor="#33FFFFFF" android:strokeWidth="1.2" android:pathData="M42.1,132 A85.9,85.9 0 0,1 213.9,132" />
+    </group>
+</vector>

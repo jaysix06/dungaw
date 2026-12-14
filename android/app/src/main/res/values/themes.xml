@@ -1,0 +1,12 @@
+<resources>
+    <!-- DayNight, so pages are darkened along with the phone. The window is the page's
+         own ground until the first frame, so launch never flashes a colour. -->
+    <style name="Theme.Dungaw" parent="android:Theme.DeviceDefault.DayNight">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowBackground">@color/ground</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31" xmlns:tools="http://schemas.android.com/tools">@color/ground</item>
+    </style>
+</resources>

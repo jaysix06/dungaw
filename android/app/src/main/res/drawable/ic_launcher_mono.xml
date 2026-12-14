@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Themed icon: the window's arch, transom and mullion alone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="18" android:translateY="18" android:scaleX="0.28125" android:scaleY="0.28125">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M-64,124 H320 V140 H-64 Z M120,140 H136 V320 H120 Z" />
+        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="16" android:pathData="M46,132 A82,82 0 0,1 210,132" />
+    </group>
+</vector>

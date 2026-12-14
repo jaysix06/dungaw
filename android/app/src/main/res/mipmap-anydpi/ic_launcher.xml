@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The tile is the window: the launcher's own mask becomes the window's frame, with the
+     dusk view behind and the fanlight and mullion in front (they shift a little in parallax). -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ic_launcher_view" />
+    <foreground android:drawable="@drawable/ic_launcher_frame" />
+    <monochrome android:drawable="@drawable/ic_launcher_mono" />
+</adaptive-icon>
