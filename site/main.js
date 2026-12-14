@@ -73,7 +73,7 @@
       $$('[data-android-apk]').forEach(el => { el.href = apk.browser_download_url; });
       $$('[data-android-version]').forEach(el => { el.textContent = release.tag_name.replace(/^android-v/i, ''); });
       if (apk.size) {
-        const mb = Math.max(1, Math.round(apk.size / (1024 * 1024)));
+        const mb = (apk.size / (1024 * 1024)).toFixed(2);   // small enough that 2.44 says more than 2
         $$('[data-android-size]').forEach(el => { el.textContent = `${mb} MB`; });
       }
     })
