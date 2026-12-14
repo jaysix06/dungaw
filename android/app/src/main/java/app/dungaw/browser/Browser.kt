@@ -1,5 +1,7 @@
 package app.dungaw.browser
 
+import android.content.Context
+import kotlinx.coroutines.delay
 import android.app.Activity
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -98,6 +100,21 @@ private fun Browser(model: BrowserModel) {
     var snack by remember { mutableStateOf<Snack?>(null) }
     if (sheet != null) lastSheet = sheet!!
     if (options != null) lastOptions = options
+
+    // Once a page is in, the bar tucks itself away into a small pill and the site has the screen;
+    // not while something of Dungaw's is open, after the reader opened it themselves, or for
+    // TalkBack, where a bar that moves away is hard to find again.
+    val exploring = remember {
+        (context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? android.view.accessibility.AccessibilityManager)?.isTouchExplorationEnabled == true
+    }
+    val tuckable = model.foldBar && model.welcomed && !exploring && !tab.blank && tab.error == null && !editing &&
+        sheet == null && options == null && ask == null && !tabsOpen && !settingsOpen && !libraryOpen &&
+        !model.finding && model.fullscreen == null && model.prompt == null
+    LaunchedEffect(tab.id, tab.loading, tuckable) {
+        if (!tuckable || tab.loading || model.barFolded || model.barHeld) return@LaunchedEffect
+        delay(1600)
+        model.barFolded = true
+    }
     if (model.link != null) lastLink = model.link
     if (ask != null) lastAsk = ask
 
@@ -184,6 +201,18 @@ private fun Browser(model: BrowserModel) {
                 if (tab.blank && !tab.pending) BlankPage(tab.private)
                 tab.error?.let { ErrorPage(model, tab, it) }
                 PullIndicator(model, Modifier.align(Alignment.TopCenter))
+            }
+            // A page that keeps something at the bottom (a tab bar, a cookie banner) ends above the
+            // address bar, which tucks away onto a strip in the page's colour, as at the top.
+            if (tab.pinnedBottom && !tab.blank && tab.error == null) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(strip)
+                        .windowInsetsPadding(WindowInsets.navigationBars)
+                        // Sized for the tucked pill: the open bar covers the page's own bar only while it's wanted.
+                        .height((if (model.foldBar) Size.BarFolded else Size.Bar) + Space.S2 * 2),
+                )
             }
         }
 

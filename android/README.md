@@ -4,7 +4,7 @@ Dungaw for Android phones (Android 10 and later), in native Kotlin and Jetpack C
 
 ## What's in it
 
-- **One bar at the foot of the screen**, where the thumb is: back, the address capsule (shield · site · ⋯) and the tabs. Reading down a page folds it to the site's name; tapping the name opens it for typing.
+- **One bar at the foot of the screen**, where the thumb is: back, the address capsule (shield · site · ⋯) and the tabs. Once a page loads it tucks away to a small pill with the site's icon, so the page has the screen; a tap or a swipe up on the pill, or scrolling up, brings it back.
 - **Typing** shows suggestions from your own history and bookmarks only. Nothing is sent until you press Go.
 - **Tabs come back** after a restart, each with its back and forward pages, and load only when you open them. Private tabs are never kept.
 - **Tabs overview**: the page shrinks into its card, and a card grows back into the page. Swipe a card away to close it (with Undo). Holding the tabs button opens a new tab. Links that open a new window open a new tab beside their page.

@@ -172,11 +172,11 @@ fun SettingsPage(
                         },
                         @Composable {
                             SwitchRow(
-                                "Fold the bar while reading",
+                                "Tuck the bar away",
                                 model.foldBar,
                                 model::chooseFoldBar,
                                 icon = Glyphs.Reader,
-                                note = "Shrinks the address bar to the site’s name as you scroll down.",
+                                note = "Once a page loads, the address bar shrinks to a small pill. Tap it, swipe it up or scroll up to bring the bar back.",
                             )
                         },
                     ),

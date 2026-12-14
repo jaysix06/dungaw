@@ -48,8 +48,8 @@ object Size {
     val ControlVisual = 40.dp
     /** The address bar, its circles and the tabs dock. */
     val Bar = 52.dp
-    /** The bar folded to the site's name while reading. */
-    val BarFolded = 30.dp
+    /** The bar tucked away to a small pill with the site's icon. */
+    val BarFolded = 28.dp
     val ButtonLarge = 56.dp
     val ButtonMedium = 48.dp
     val Chip = 34.dp

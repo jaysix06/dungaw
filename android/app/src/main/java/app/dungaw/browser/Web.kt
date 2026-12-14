@@ -122,6 +122,37 @@ var e=[document.body,document.documentElement];
 for(var j=0;j<e.length;j++){if(!e[j])continue;var c=getComputedStyle(e[j]).backgroundColor;if(c&&c!=='transparent'&&c!=='rgba(0, 0, 0, 0)'){b=c;break;}}
 return t+'|'+b;})()"""
 
+    /**
+     * Whether the page keeps something at the bottom of the screen: looks at what's under three
+     * points just above the bottom edge for a fixed or sticky element that reaches the edge and
+     * isn't a whole-page overlay.
+     */
+    private const val PINNED_SCRIPT = """(function(){
+var h=innerHeight,w=innerWidth;if(!h||!w||!document.elementsFromPoint)return false;
+var xs=[0.15,0.5,0.85];
+for(var i=0;i<xs.length;i++){var s=document.elementsFromPoint(w*xs[i],h-6);
+for(var j=0;j<s.length;j++){for(var el=s[j];el&&el!==document.body&&el!==document.documentElement;el=el.parentElement){
+var cs=getComputedStyle(el);if(cs.position!=='fixed'&&cs.position!=='sticky')continue;
+var r=el.getBoundingClientRect();
+if(r.bottom>=h-2&&r.height>=24&&r.height<h*0.5&&cs.visibility!=='hidden'&&parseFloat(cs.opacity)>0.05)return true;}}}
+return false;})()"""
+
+    /**
+     * Looks for something kept at the bottom of the page (see [PINNED_SCRIPT]). Once found it
+     * stays found until a [fresh] look at a changed page, so a bar that hides while scrolling
+     * doesn't make the page resize under the reader.
+     */
+    private fun checkPinned(view: WebView, tab: Tab, model: BrowserModel, fresh: Boolean = false) {
+        view.evaluateJavascript(PINNED_SCRIPT) { raw ->
+            val pinned = raw == "true"
+            if (pinned && !tab.pinnedBottom) {
+                tab.pinnedBottom = true
+            } else if (!pinned && fresh) {
+                tab.pinnedBottom = false
+            }
+        }
+    }
+
     /** The colour an icon is made of (see SiteColour.iconAccent), read from a copy at most 48 px across. */
     fun iconAccent(icon: Bitmap): Int? = runCatching {
         val soft = if (icon.config == Bitmap.Config.HARDWARE) icon.copy(Bitmap.Config.ARGB_8888, false) else icon
@@ -229,6 +260,7 @@ return v&&v.videoWidth?(v.videoWidth+'x'+v.videoHeight):'';})()"""
                 if (hostOf(url) != tab.host) {
                     tab.favicon = favicon?.asImageBitmap()
                     tab.pageColor = null
+                    tab.pinnedBottom = false
                     tab.url = url
                     model.siteChanged(tab)
                     if (favicon != null) {
@@ -245,17 +277,20 @@ return v&&v.videoWidth?(v.videoWidth+'x'+v.videoHeight):'';})()"""
                 tab.blocked = 0
                 tab.error = null
                 model.barFolded = false
+                model.barHeld = false
             }
 
             override fun onPageCommitVisible(view: WebView, url: String) {
                 lateScripts(view, tab)
                 readColour(view, tab, model)
+                checkPinned(view, tab, model)
             }
 
             override fun onPageFinished(view: WebView, url: String) {
                 tab.loading = false
                 tab.progress = 1f
                 readColour(view, tab, model, final = true)
+                checkPinned(view, tab, model, fresh = true)
                 if (!tab.private) model.sessionChanged()
             }
 
@@ -264,6 +299,8 @@ return v&&v.videoWidth?(v.videoWidth+'x'+v.videoHeight):'';})()"""
                 tab.canGoBack = view.canGoBack()
                 tab.canGoForward = view.canGoForward()
                 if (!isReload && !tab.private) model.recordVisit(url, view.title.orEmpty())
+                // A page that changes in place (a web app moving between its screens) is looked at again once it has drawn.
+                if (!isReload) view.postDelayed({ if (tab.web === view) checkPinned(view, tab, model, fresh = true) }, 700)
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -474,14 +511,21 @@ return v&&v.videoWidth?(v.videoWidth+'x'+v.videoHeight):'';})()"""
             tab.pending = false
         }
 
-        // Reading down a page folds the bar to the site's name; scrolling back up opens it.
+        // Reading down a page tucks the bar away; scrolling back up opens it, except on a page that
+        // keeps its own bar at the bottom (YouTube's tabs), where the open bar would cover it: there
+        // only the pill opens it. Once scrolling stops, look again for something kept at the bottom.
+        val settled = Runnable { checkPinned(web, tab, model) }
         web.setOnScrollChangeListener { _, _, y, _, oldY ->
+            web.removeCallbacks(settled)
+            web.postDelayed(settled, 350)
             if (!model.foldBar || model.currentId != tab.id || model.finding) return@setOnScrollChangeListener
             val dy = y - oldY
             when {
-                y < 24 -> model.barFolded = false
-                dy > 10 -> model.barFolded = true
-                dy < -18 -> model.barFolded = false
+                dy > 10 -> {
+                    model.barFolded = true
+                    model.barHeld = false
+                }
+                dy < -18 && !tab.pinnedBottom -> model.barFolded = false
             }
         }
 

@@ -1,5 +1,10 @@
 package app.dungaw.browser
 
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.Image
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -138,10 +143,10 @@ fun AddressBar(
                     .graphicsLayer {
                         val f = fold.value
                         alpha = (1f - f * 1.6f).coerceIn(0f, 1f)
-                        val s = lerp(1f, 0.86f, f)
+                        val s = lerp(1f, 0.8f, f)
                         scaleX = s
                         scaleY = s
-                        translationY = f * 14.dp.toPx()
+                        translationY = f * 18.dp.toPx()
                     },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -196,7 +201,10 @@ fun AddressBar(
                     ) { Txt("Cancel", Type.Label, LocalColors.current.label) }
                 }
             }
-            FoldedPill(tab, fold, onOpen = { model.barFolded = false })
+            FoldedPill(tab, fold, onOpen = {
+                model.barHeld = true
+                model.barFolded = false
+            })
         }
     }
 }
@@ -389,47 +397,72 @@ private fun TabsButton(count: Int, onClick: () -> Unit, onNew: () -> Unit, enabl
     }
 }
 
-/** The bar folded while reading: the site's name in a small pill. A tap opens it again. */
+/**
+ * The bar tucked away: a small glass pill with the site's icon, so the page has the screen. A tap
+ * or a swipe up on it opens the bar again; it takes touches across a full 48 dp target.
+ */
 @Composable
 private fun FoldedPill(tab: Tab, fold: androidx.compose.runtime.State<Float>, onOpen: () -> Unit) {
     val c = LocalColors.current
     val haptics = LocalHaptics.current
     val folded = fold.value > 0.5f
-    Row(
+    val open = {
+        haptics.play(Haptic.Expand)
+        onOpen()
+    }
+    Box(
         Modifier
-            .graphicsLayer {
-                val f = fold.value
-                alpha = ((f - 0.35f) / 0.65f).coerceIn(0f, 1f)
-                val s = lerp(1.25f, 1f, f)
-                scaleX = s
-                scaleY = s
-                translationY = (1f - f) * -10.dp.toPx()
-            }
-            .height(Size.BarFolded)
-            .glass(Shapes.Pill, c, Layer.Bar, elevation = 10.dp)
-            .progressLine(tab)
-            // Only a folded pill takes touches: open, the capsule under it gets them.
+            .size(width = 96.dp, height = 48.dp)
+            // Only a tucked pill takes touches: open, the capsule under it gets them.
             .then(
                 if (folded) {
-                    Modifier.clickable(remember { MutableInteractionSource() }, indication = null) {
-                        haptics.play(Haptic.Expand)
-                        onOpen()
-                    }
+                    Modifier
+                        .semantics { contentDescription = tab.host }
+                        .clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = "Show the address bar", onClick = open)
+                        .pointerInput(Unit) {
+                            var pulled = 0f
+                            detectVerticalDragGestures(
+                                onDragStart = { pulled = 0f },
+                                onVerticalDrag = { change, dy ->
+                                    pulled += dy
+                                    if (pulled < -12.dp.toPx()) {
+                                        pulled = Float.NEGATIVE_INFINITY
+                                        change.consume()
+                                        open()
+                                    }
+                                },
+                            )
+                        }
                 } else {
                     Modifier
                 },
-            )
-            .padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            ),
+        contentAlignment = Alignment.BottomCenter,
     ) {
-        if (tab.private) {
-            Glyph(Glyphs.Private, c.secondaryLabel, size = 12.dp)
-            Spacer(Modifier.width(5.dp))
-        } else if (tab.secure) {
-            Glyph(Glyphs.Lock, c.secondaryLabel, size = 12.dp)
-            Spacer(Modifier.width(5.dp))
+        Box(
+            Modifier
+                .graphicsLayer {
+                    val f = fold.value
+                    alpha = ((f - 0.35f) / 0.65f).coerceIn(0f, 1f)
+                    // It grows out of the bar as the bar shrinks into it.
+                    val s = lerp(1.7f, 1f, f)
+                    scaleX = s
+                    scaleY = s
+                    translationY = (1f - f) * -12.dp.toPx()
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+                }
+                .size(width = 52.dp, height = Size.BarFolded)
+                .glass(Shapes.Pill, c, Layer.Bar, elevation = 10.dp)
+                .progressLine(tab),
+            contentAlignment = Alignment.Center,
+        ) {
+            val icon = tab.favicon
+            when {
+                tab.private -> Glyph(Glyphs.Private, c.label, size = 14.dp)
+                icon != null -> Image(icon, null, Modifier.size(15.dp).clip(RoundedCornerShape(4.dp)), contentScale = ContentScale.Fit)
+                else -> Glyph(if (tab.secure) Glyphs.Lock else Glyphs.Globe, c.secondaryLabel, size = 13.dp)
+            }
         }
-        Txt(tab.host, Type.Caption.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, fontSize = Type.Overline.fontSize), c.label)
     }
 }
 

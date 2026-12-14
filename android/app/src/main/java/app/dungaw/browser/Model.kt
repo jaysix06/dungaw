@@ -74,6 +74,11 @@ class Tab(val id: Long, val private: Boolean, initialUrl: String = "") {
     var blocked by mutableIntStateOf(0)
     /** The page's own colour (its theme-color, else its background), once read. */
     var pageColor by mutableStateOf<Color?>(null)
+    /**
+     * The page keeps something at the bottom of the screen (a tab bar, a cookie banner), so it
+     * ends above the address bar instead of running under it, and the bar doesn't fold.
+     */
+    var pinnedBottom by mutableStateOf(false)
     var favicon by mutableStateOf<ImageBitmap?>(null)
     /** The site's own colour, for Dungaw to take on (see SiteColour); held while a new page loads. */
     var seed by mutableStateOf<Int?>(null)
@@ -171,6 +176,8 @@ class BrowserModel(context: Context) {
 
     /** The bar folds to the site's name while reading down a page. */
     var barFolded by mutableStateOf(false)
+    /** The reader opened the bar themselves on this page, so it doesn't tuck itself away again. */
+    var barHeld = false
 
     var prompt by mutableStateOf<SitePrompt?>(null)
     var fullscreen by mutableStateOf<FullScreen?>(null)
@@ -198,6 +205,7 @@ class BrowserModel(context: Context) {
         if (select) {
             currentId = tab.id
             barFolded = false
+            barHeld = false
             finding = false
         }
         sessionChanged()
@@ -207,6 +215,7 @@ class BrowserModel(context: Context) {
     fun select(tab: Tab) {
         currentId = tab.id
         barFolded = false
+        barHeld = false
         finding = false
         sessionChanged()
     }
@@ -277,6 +286,7 @@ class BrowserModel(context: Context) {
         tab.progress = 0.08f
         tab.error = null
         barFolded = false
+        barHeld = false
         tab.web?.loadUrl(url)
     }
 
