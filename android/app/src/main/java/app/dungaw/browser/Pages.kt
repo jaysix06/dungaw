@@ -22,7 +22,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import app.dungaw.browser.downloads.Download
+import app.dungaw.browser.downloads.DownloadState
+import app.dungaw.browser.downloads.Downloads
+import app.dungaw.browser.downloads.sizeLabel
+import app.dungaw.ui.Glyph
 import app.dungaw.ui.Glyphs
+import app.dungaw.ui.components.Gap
+import app.dungaw.ui.components.Layer
+import app.dungaw.ui.components.NavRow
+import app.dungaw.ui.components.RoundButton
+import app.dungaw.ui.components.Snack
+import app.dungaw.ui.theme.Corner
 import app.dungaw.ui.Haptic
 import app.dungaw.ui.LocalHaptics
 import app.dungaw.ui.components.ChoiceRow
@@ -44,7 +60,15 @@ import app.dungaw.ui.theme.Type
 
 /** Settings: every change applies at once. */
 @Composable
-fun SettingsPage(model: BrowserModel, open: Boolean, onBack: () -> Unit, onOptions: (Options) -> Unit, onClearHistory: () -> Unit) {
+fun SettingsPage(
+    model: BrowserModel,
+    open: Boolean,
+    onBack: () -> Unit,
+    onOptions: (Options) -> Unit,
+    onClearHistory: () -> Unit,
+    onLicences: () -> Unit,
+    onWelcome: () -> Unit,
+) {
     PushedPage(open, onBack) {
         item { LargeTitle("Settings", Modifier.padding(bottom = Space.S2)) }
         item {
@@ -69,8 +93,8 @@ fun SettingsPage(model: BrowserModel, open: Boolean, onBack: () -> Unit, onOptio
 
                 GroupHeader("Blocker")
                 Group(
-                    rows = listOf(
-                        @Composable {
+                    rows = buildList<@Composable () -> Unit> {
+                        add {
                             Column(Modifier.padding(Space.S4)) {
                                 Segmented(
                                     Blocker.Level.entries.map { it.label },
@@ -79,10 +103,29 @@ fun SettingsPage(model: BrowserModel, open: Boolean, onBack: () -> Unit, onOptio
                                     Modifier.fillMaxWidth(),
                                 )
                             }
-                        },
-                    ),
+                        }
+                        if (model.level != Blocker.Level.Off) {
+                            add {
+                                val updated = Shield.lastUpdated
+                                SettingsRow(
+                                    "Update lists now",
+                                    icon = Glyphs.Reload,
+                                    note = when {
+                                        Shield.building -> "Reading the lists…"
+                                        updated == null -> "Downloading the lists. A short built-in list is used meanwhile."
+                                        else -> "Updated " + DateUtils.getRelativeTimeSpanString(updated, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS) + ". They’re refreshed once a day."
+                                    },
+                                    onClick = { Shield.refresh(force = true) },
+                                )
+                            }
+                        }
+                    },
                 )
-                Footnote(model.level.note + if (model.allowedSites.isNotEmpty()) " Off for ${plural(model.allowedSites.size, "site")} you chose." else "")
+                Footnote(
+                    model.level.note +
+                        (if (model.allowedSites.isNotEmpty()) " Off for ${plural(model.allowedSites.size, "site")} you chose." else "") +
+                        (if (model.level != Blocker.Level.Off && Shield.skipped > 0) " ${plural(Shield.skipped, "rule")} Dungaw can’t use yet are skipped." else ""),
+                )
 
                 GroupHeader("Appearance")
                 Group(
@@ -122,84 +165,215 @@ fun SettingsPage(model: BrowserModel, open: Boolean, onBack: () -> Unit, onOptio
                 Footnote("Private tabs never add to history. Bookmarks stay when history is cleared.")
 
                 GroupHeader("About")
+                val activity = androidx.compose.ui.platform.LocalContext.current as android.app.Activity
                 Group(
-                    rows = listOf(
-                        @Composable {
+                    rows = buildList<@Composable () -> Unit> {
+                        add {
                             SettingsRow("Dungaw for Android", note = "A quieter window to the web.") {
-                                Txt("0.1 prototype", Type.BodySmall, LocalColors.current.secondaryLabel)
+                                Txt(Updates.installed, Type.BodySmall, LocalColors.current.secondaryLabel)
                             }
-                        },
-                    ),
+                        }
+                        val update = Updates.available
+                        if (update != null) {
+                            add {
+                                SettingsRow(
+                                    "Install update",
+                                    icon = Glyphs.Update,
+                                    note = when (Updates.state) {
+                                        Updates.State.Downloading -> "Downloading version ${update.version}…"
+                                        Updates.State.Failed -> "Couldn’t download version ${update.version}. Tap to try again."
+                                        else -> "Version ${update.version} is ready. Android asks before installing it."
+                                    },
+                                    onClick = { Updates.install(activity) },
+                                ) {
+                                    if (Updates.state == Updates.State.Downloading) {
+                                        Txt("${(Updates.progress * 100).toInt()}%", Type.BodySmall, LocalColors.current.secondaryLabel)
+                                    }
+                                }
+                            }
+                        } else {
+                            add {
+                                SettingsRow(
+                                    "Check for updates",
+                                    icon = Glyphs.Update,
+                                    note = if (Updates.state == Updates.State.Checking) "Checking…" else "Dungaw also looks once a day.",
+                                    onClick = { Updates.check() },
+                                )
+                            }
+                        }
+                        add { NavRow("Licences", onLicences) }
+                        add { NavRow("Show the welcome again", onWelcome) }
+                    },
                 )
+                Gap(Space.S12)
             }
         }
     }
 }
 
-/** Bookmarks and history, searchable, in one page. Swipe a row away to remove it. */
+/** Bookmarks, history and downloads, searchable, in one page. Swipe a row away to remove it. */
 @Composable
-fun LibraryPage(model: BrowserModel, open: Boolean, onBack: () -> Unit, onOpen: (String) -> Unit, onRemoved: (String, () -> Unit) -> Unit) {
-    var section by remember { mutableIntStateOf(0) }
+fun LibraryPage(
+    model: BrowserModel,
+    open: Boolean,
+    section: Int,
+    onSection: (Int) -> Unit,
+    onBack: () -> Unit,
+    onOpen: (String) -> Unit,
+    onSnack: (Snack) -> Unit,
+) {
     var query by remember { mutableStateOf("") }
     val context = androidx.compose.ui.platform.LocalContext.current
     PushedPage(open, onBack) {
         item { LargeTitle("Library", Modifier.padding(bottom = Space.S3)) }
         item {
             Column(Modifier.padding(horizontal = Space.S4)) {
-                Segmented(listOf("Bookmarks", "History"), section, { section = it }, Modifier.fillMaxWidth())
+                Segmented(listOf("Bookmarks", "History", "Downloads"), section, onSection, Modifier.fillMaxWidth())
                 Spacer(Modifier.padding(top = Space.S3))
-                SearchField(query, { query = it }, if (section == 0) "Search bookmarks" else "Search history")
+                SearchField(query, { query = it }, when (section) { 0 -> "Search bookmarks"; 1 -> "Search history"; else -> "Search downloads" })
                 Spacer(Modifier.padding(top = Space.S2))
             }
         }
         val q = query.trim().lowercase()
         fun matches(url: String, title: String) = q.isEmpty() || title.lowercase().contains(q) || url.lowercase().contains(q)
-        if (section == 0) {
-            val marks = model.bookmarks.filter { matches(it.url, it.title) }
-            if (marks.isEmpty()) {
-                item {
-                    EmptyState(
-                        if (q.isEmpty()) "Keep the pages you return to" else "No bookmarks match",
-                        if (q.isEmpty()) "Choose Bookmark this page from the ⋯ menu to keep it here." else "Try other words, or look in History.",
-                        Modifier.fillMaxWidth().padding(top = 96.dp),
-                    )
+        when (section) {
+            0 -> {
+                val marks = model.bookmarks.filter { matches(it.url, it.title) }
+                if (marks.isEmpty()) {
+                    item {
+                        EmptyState(
+                            if (q.isEmpty()) "Keep the pages you return to" else "No bookmarks match",
+                            if (q.isEmpty()) "Choose Bookmark this page from the ⋯ menu to keep it here." else "Try other words, or look in History.",
+                            Modifier.fillMaxWidth().padding(top = 96.dp),
+                        )
+                    }
+                }
+                items(marks, key = { "b" + it.url }) { b ->
+                    PageRow(b.title, hostOf(b.url), Modifier.animateItem().swipeAway {
+                        val at = model.bookmarks.indexOf(b)
+                        model.removeBookmark(b)
+                        onSnack(Snack("Bookmark removed", undo = { model.restoreBookmark(b, at) }))
+                    }) { onOpen(b.url) }
                 }
             }
-            items(marks, key = { "b" + it.url }) { b ->
-                PageRow(b.title, hostOf(b.url), Modifier.animateItem().swipeAway {
-                    model.removeBookmark(b)
-                    onRemoved("Bookmark removed") { model.bookmarks.add(0, b) }
-                }) { onOpen(b.url) }
-            }
-        } else {
-            val visits = model.history.filter { matches(it.url, it.title) }
-            if (visits.isEmpty()) {
-                item {
-                    EmptyState(
-                        if (q.isEmpty()) "Where you’ve been shows here" else "Nothing in history matches",
-                        if (q.isEmpty()) "Pages you open in ordinary tabs are listed here. Private tabs leave nothing." else "Try other words.",
-                        Modifier.fillMaxWidth().padding(top = 96.dp),
-                    )
+            1 -> {
+                val visits = model.history.filter { matches(it.url, it.title) }
+                if (visits.isEmpty()) {
+                    item {
+                        EmptyState(
+                            if (q.isEmpty()) "Where you’ve been shows here" else "Nothing in history matches",
+                            if (q.isEmpty()) "Pages you open in ordinary tabs are listed here. Private tabs leave nothing." else "Try other words.",
+                            Modifier.fillMaxWidth().padding(top = 96.dp),
+                        )
+                    }
+                }
+                var lastDay = ""
+                visits.forEach { v ->
+                    val day = dayLabel(context, v.time)
+                    if (day != lastDay) {
+                        lastDay = day
+                        item(key = "d$day") { GroupHeader(day) }
+                    }
+                    item(key = "h" + v.url) {
+                        PageRow(
+                            v.title.ifBlank { hostOf(v.url) },
+                            hostOf(v.url) + " · " + DateUtils.formatDateTime(context, v.time, DateUtils.FORMAT_SHOW_TIME),
+                            Modifier.animateItem().swipeAway {
+                                model.removeVisit(v)
+                                onSnack(Snack("Removed from history", undo = { model.restoreVisit(v) }))
+                            },
+                        ) { onOpen(v.url) }
+                    }
                 }
             }
-            var lastDay = ""
-            visits.forEach { v ->
-                val day = dayLabel(context, v.time)
-                if (day != lastDay) {
-                    lastDay = day
-                    item(key = "d$day") { GroupHeader(day) }
+            else -> {
+                val list = Downloads.items.filter { matches(it.url, it.name) }
+                if (list.isEmpty()) {
+                    item {
+                        EmptyState(
+                            if (q.isEmpty()) "Files you download show here" else "No downloads match",
+                            if (q.isEmpty()) "They’re saved to the Downloads folder on this phone." else "Try other words.",
+                            Modifier.fillMaxWidth().padding(top = 96.dp),
+                        )
+                    }
                 }
-                item(key = "h" + v.url) {
-                    PageRow(
-                        v.title.ifBlank { hostOf(v.url) },
-                        hostOf(v.url) + " · " + DateUtils.formatDateTime(context, v.time, DateUtils.FORMAT_SHOW_TIME),
+                items(list, key = { "f" + it.id }) { d ->
+                    DownloadRow(
+                        d,
                         Modifier.animateItem().swipeAway {
-                            model.removeVisit(v)
-                            onRemoved("Removed from history") { model.history.add(0, v) }
+                            val finished = d.state == DownloadState.Done
+                            Downloads.remove(d)
+                            onSnack(Snack(if (finished) "Removed from the list. The file stays in Downloads." else "Download cancelled"))
                         },
-                    ) { onOpen(v.url) }
+                    ) {
+                        when (d.state) {
+                            DownloadState.Done -> if (!Downloads.open(context, d)) onSnack(Snack("No app on this phone opens this file"))
+                            DownloadState.Running -> Downloads.pause(d)
+                            DownloadState.Paused, DownloadState.Failed -> Downloads.resume(d)
+                        }
+                    }
                 }
             }
+        }
+    }
+}
+
+/** A download: its name, where it's got to, and the one control that fits its state. */
+@Composable
+private fun DownloadRow(d: Download, modifier: Modifier, onClick: () -> Unit) {
+    val c = LocalColors.current
+    val haptics = LocalHaptics.current
+    val source = remember { MutableInteractionSource() }
+    val known = d.total > 0
+    val progress = if (known) (d.received.toFloat() / d.total).coerceIn(0f, 1f) else 0f
+    val of = if (known) "${sizeLabel(d.received)} of ${sizeLabel(d.total)}" else sizeLabel(d.received)
+    val subtitle = when (d.state) {
+        DownloadState.Running -> if (d.speed > 0) "$of · ${sizeLabel(d.speed)}/s" else of
+        DownloadState.Paused -> "Paused · $of"
+        DownloadState.Done -> listOf(sizeLabel(d.total), d.host).filter { it.isNotEmpty() }.joinToString(" · ")
+        DownloadState.Failed -> "Couldn’t finish. Tap to try again."
+    }
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 68.dp)
+            .padding(horizontal = Space.S2)
+            .pressWash(source, c.pressedFill)
+            .clickable(source, indication = null, role = Role.Button) {
+                haptics.play(Haptic.Tap)
+                onClick()
+            }
+            .padding(horizontal = Space.S2, vertical = Space.S2),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(Size.SiteTile).background(c.controlFill, RoundedCornerShape(Corner.Card)), contentAlignment = Alignment.Center) {
+            Glyph(Glyphs.File, c.label, size = Size.IconSmall)
+        }
+        Spacer(Modifier.width(Space.S3))
+        Column(Modifier.weight(1f)) {
+            Txt(d.name, Type.Body, c.label)
+            Txt(subtitle, Type.BodySmall, if (d.state == DownloadState.Failed) c.destructive else c.secondaryLabel)
+            if (d.state == DownloadState.Running || d.state == DownloadState.Paused) {
+                Spacer(Modifier.height(6.dp))
+                Box(Modifier.fillMaxWidth().height(3.dp).background(c.controlFill, RoundedCornerShape(2.dp))) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth(if (known) progress else 0.15f)
+                            .height(3.dp)
+                            .background(if (d.state == DownloadState.Running) c.label else c.tertiaryLabel, RoundedCornerShape(2.dp)),
+                    )
+                }
+            }
+        }
+        val action = when (d.state) {
+            DownloadState.Running -> Glyphs.Pause to "Pause"
+            DownloadState.Paused -> Glyphs.Play to "Resume"
+            DownloadState.Failed -> Glyphs.Reload to "Try again"
+            DownloadState.Done -> null
+        }
+        if (action != null) {
+            Spacer(Modifier.width(Space.S2))
+            RoundButton(action.first, action.second, onClick, visual = 36.dp, layer = Layer.Control, haptic = Haptic.Tick)
         }
     }
 }

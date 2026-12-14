@@ -23,8 +23,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -39,6 +41,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
+import app.dungaw.browser.downloads.Downloads
 import app.dungaw.ui.Glyph
 import app.dungaw.ui.Glyphs
 import app.dungaw.ui.Haptic
@@ -66,7 +69,7 @@ fun DungawApp(model: BrowserModel) {
     DungawTheme(dark) { Browser(model) }
 }
 
-private enum class SheetKind { Site, Menu }
+private enum class SheetKind { Site, Menu, Licences }
 
 private data class Ask(val title: String, val message: String, val confirm: String, val run: () -> Unit)
 
@@ -78,24 +81,29 @@ private data class Ask(val title: String, val message: String, val confirm: Stri
 private fun Browser(model: BrowserModel) {
     val c = LocalColors.current
     val haptics = LocalHaptics.current
+    val context = LocalContext.current
     val tab = model.current
     var editing by remember { mutableStateOf(false) }
     var tabsOpen by remember { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
     var libraryOpen by remember { mutableStateOf(false) }
+    var librarySection by remember { mutableIntStateOf(0) }
     var sheet by remember { mutableStateOf<SheetKind?>(null) }
     var lastSheet by remember { mutableStateOf(SheetKind.Menu) }
     var options by remember { mutableStateOf<Options?>(null) }
     var lastOptions by remember { mutableStateOf<Options?>(null) }
+    var lastLink by remember { mutableStateOf<LinkTarget?>(null) }
     var ask by remember { mutableStateOf<Ask?>(null) }
     var lastAsk by remember { mutableStateOf<Ask?>(null) }
     var snack by remember { mutableStateOf<Snack?>(null) }
     if (sheet != null) lastSheet = sheet!!
     if (options != null) lastOptions = options
+    if (model.link != null) lastLink = model.link
     if (ask != null) lastAsk = ask
 
     fun openTabs() {
         editing = false
+        model.finding = false
         Web.capture(tab)
         haptics.play(Haptic.Expand)
         tabsOpen = true
@@ -108,25 +116,57 @@ private fun Browser(model: BrowserModel) {
         editing = true
     }
 
+    fun openLibrary(section: Int) {
+        sheet = null
+        librarySection = section
+        libraryOpen = true
+    }
+
+    // Downloads speak up in the snackbar; a notification can ask for their list.
+    // New blocker rules reach the pages already open.
+    LaunchedEffect(Shield.version) {
+        if (Shield.version > 0) model.tabs.forEach { t -> t.web?.let { Web.refreshBlocker(it, t, model) } }
+    }
+    LaunchedEffect(Downloads.notice) {
+        val n = Downloads.notice ?: return@LaunchedEffect
+        Downloads.notice = null
+        snack = if (n.startsWith("Dungaw can’t")) Snack(n) else Snack(n, undo = { openLibrary(2) }, action = "Show")
+    }
+    LaunchedEffect(model.showDownloads) {
+        if (model.showDownloads) {
+            model.showDownloads = false
+            tabsOpen = false
+            settingsOpen = false
+            openLibrary(2)
+        }
+    }
+
     // The strip above the page wears the site's own colour, crossfading as pages change.
-    val pageColour = if (model.siteColours && !tab.blank && !tab.private) tab.pageColor ?: c.background else c.background
+    val pageColour = if (model.siteColours && !tab.blank && !tab.private && tab.error == null) tab.pageColor ?: c.background else c.background
     val strip by animateColorAsState(pageColour, Motion.timed(380, LocalReducedMotion.current), label = "strip")
     val view = LocalView.current
-    val lightIcons = if (tabsOpen || settingsOpen || libraryOpen) !c.dark else strip.luminance() > 0.55f
+    val lightIcons = if (tabsOpen || settingsOpen || libraryOpen || !model.welcomed) !c.dark else strip.luminance() > 0.55f
+    val screenOn = !tab.blank && tab.host in model.screenOnSites
     SideEffect {
         val window = (view.context as Activity).window
         WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = lightIcons
+        view.keepScreenOn = screenOn
     }
 
     // Back steps back through the page's own history first.
-    BackHandler(tab.canGoBack && !editing) { tab.web?.goBack() }
+    BackHandler(tab.canGoBack && !editing) {
+        tab.error = null
+        tab.web?.goBack()
+    }
 
     Box(Modifier.fillMaxSize().background(c.background)) {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxWidth().background(strip).windowInsetsPadding(WindowInsets.statusBars))
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 PageView(model, tab)
-                if (tab.blank) BlankPage(tab.private)
+                if (tab.blank && !tab.pending) BlankPage(tab.private)
+                tab.error?.let { ErrorPage(model, tab, it) }
+                PullIndicator(model, Modifier.align(Alignment.TopCenter))
             }
         }
 
@@ -142,20 +182,37 @@ private fun Browser(model: BrowserModel) {
             )
         }
 
-        AddressBar(
-            model,
-            tab,
-            editing,
-            onEdit = { editing = it },
-            onShield = {
-                haptics.play(Haptic.Tap)
-                sheet = SheetKind.Site
-            },
-            onMenu = { sheet = SheetKind.Menu },
-            onTabs = ::openTabs,
-            modifier = Modifier.align(Alignment.BottomCenter),
-        )
+        if (model.finding) {
+            FindBar(tab, onDone = { model.finding = false }, modifier = Modifier.align(Alignment.BottomCenter))
+            BackHandler { model.finding = false }
+        } else {
+            AddressBar(
+                model,
+                tab,
+                editing,
+                onEdit = { editing = it },
+                onShield = {
+                    haptics.play(Haptic.Tap)
+                    sheet = SheetKind.Site
+                },
+                onMenu = { sheet = SheetKind.Menu },
+                onTabs = ::openTabs,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
         if (editing) BackHandler { editing = false }
+
+        PermissionBar(
+            model.prompt.takeIf { it?.tabId == tab.id && !editing },
+            onAnswer = { allow ->
+                haptics.play(if (allow) Haptic.ToggleOn else Haptic.ToggleOff)
+                model.answerPrompt(allow)
+            },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(bottom = Size.Bar + Space.S4),
+        )
 
         SnackPill(
             snack,
@@ -193,17 +250,24 @@ private fun Browser(model: BrowserModel) {
                     snack = Snack("History cleared")
                 }
             },
+            onLicences = { sheet = SheetKind.Licences },
+            onWelcome = {
+                settingsOpen = false
+                model.chooseWelcomed(false)
+            },
         )
 
         LibraryPage(
             model,
             libraryOpen,
+            section = librarySection,
+            onSection = { librarySection = it },
             onBack = { libraryOpen = false },
             onOpen = { url ->
                 libraryOpen = false
                 model.go(url)
             },
-            onRemoved = { text, undo -> snack = Snack(text, undo) },
+            onSnack = { snack = it },
         )
 
         Sheet(sheet != null, onDismiss = { sheet = null }) {
@@ -233,10 +297,12 @@ private fun Browser(model: BrowserModel) {
                     tab,
                     onClose = { sheet = null },
                     onNewTab = ::newTab,
-                    onLibrary = {
+                    onFind = {
                         sheet = null
-                        libraryOpen = true
+                        model.finding = true
                     },
+                    onLibrary = { openLibrary(0) },
+                    onDownloads = { openLibrary(2) },
                     onSettings = {
                         sheet = null
                         settingsOpen = true
@@ -246,7 +312,12 @@ private fun Browser(model: BrowserModel) {
                         snack = Snack(if (on) "Bookmarked" else "Bookmark removed")
                     },
                 )
+                SheetKind.Licences -> LicencesContent()
             }
+        }
+
+        Sheet(model.link != null, onDismiss = { model.link = null }) {
+            lastLink?.let { LinkContent(model, it, onDone = { model.link = null }, onSnack = { s -> snack = s }) }
         }
 
         Sheet(options != null, onDismiss = { options = null }) {
@@ -265,12 +336,17 @@ private fun Browser(model: BrowserModel) {
             },
             onDismiss = { ask = null },
         )
+
+        Welcome(model)
+
+        FullScreenView(model.fullscreen)
+        if (model.fullscreen != null) BackHandler { model.fullscreen?.exit?.invoke() }
     }
 }
 
 /**
  * The page: one container that holds whichever tab's WebView is current. A tab's WebView is
- * made the first time it has somewhere to go, and kept while the tab is open.
+ * made the first time it's shown with somewhere to go, and kept while the tab is open.
  */
 @Composable
 private fun PageView(model: BrowserModel, tab: Tab) {
@@ -281,6 +357,8 @@ private fun PageView(model: BrowserModel, tab: Tab) {
         factory = { FrameLayout(it) },
         modifier = Modifier.fillMaxSize(),
         update = { frame ->
+            // The first page waits for the blocker's rules, so nothing slips through as Dungaw starts.
+            if (tab.web == null && !Shield.ready) return@AndroidView
             val web = tab.web ?: if (!blank) Web.create(context as Activity, model, tab, c.background) else null
             if (web == null) {
                 frame.removeAllViews()

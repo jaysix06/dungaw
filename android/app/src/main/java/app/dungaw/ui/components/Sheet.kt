@@ -234,7 +234,8 @@ private fun AlertWord(text: String, color: androidx.compose.ui.graphics.Color, w
 }
 
 /** A past-tense result in a floating pill, with Undo where it can be undone. */
-data class Snack(val text: String, val undo: (() -> Unit)? = null, val id: Long = System.nanoTime())
+/** [undo] is the action's work; [action] its word (Undo, unless it does something else). */
+data class Snack(val text: String, val undo: (() -> Unit)? = null, val id: Long = System.nanoTime(), val action: String = "Undo")
 
 @Composable
 fun SnackPill(snack: Snack?, onGone: () -> Unit, modifier: Modifier = Modifier) {
@@ -280,7 +281,7 @@ fun SnackPill(snack: Snack?, onGone: () -> Unit, modifier: Modifier = Modifier) 
                     }
                     .padding(horizontal = Space.S4),
                 contentAlignment = Alignment.Center,
-            ) { Txt("Undo", Type.Label, c.secondaryLabel) }
+            ) { Txt(s.action, Type.Label, c.secondaryLabel) }
         }
     }
 }

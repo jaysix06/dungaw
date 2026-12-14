@@ -2,6 +2,11 @@ package app.dungaw.browser
 
 import android.content.Context
 import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.Parcel
+import android.view.View
 import android.webkit.CookieManager
 import android.webkit.WebStorage
 import android.webkit.WebView
@@ -10,11 +15,13 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import java.net.URLEncoder
+import androidx.webkit.ScriptHandler
+import app.dungaw.browser.shield.PageExemption
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -31,8 +38,30 @@ enum class ThemeChoice(val label: String) { System("Same as phone"), Light("Ligh
 
 enum class Permission(val label: String) { Ask("Ask"), Allow("Allow"), Block("Block") }
 
+/** What a site can ask for. WebView has no web notifications, so they aren't offered. */
+enum class SiteAccess(val key: String, val label: String, val noun: String) {
+    Location("location", "Location", "your location"),
+    Camera("camera", "Camera and microphone", "your camera and microphone"),
+}
+
 data class Visit(val url: String, val title: String, val time: Long)
 data class Bookmark(val url: String, val title: String)
+
+/** Why a page couldn't be shown. */
+sealed interface PageError {
+    val host: String
+    data class Unreachable(override val host: String) : PageError
+    data class Certificate(override val host: String) : PageError
+}
+
+/** A site asking for something, shown as a bar above the address bar until answered. */
+data class SitePrompt(val tabId: Long, val host: String, val access: SiteAccess, val answer: (Boolean) -> Unit)
+
+/** A video (or anything) a page put in full screen, and how to bring it back. */
+data class FullScreen(val view: View, val exit: () -> Unit)
+
+/** What was long-pressed on a page: a link, an image, or an image that is a link. */
+data class LinkTarget(val link: String?, val image: String?, val private: Boolean)
 
 /** One tab. Everything the interface reads is state, so the bar and the tabs follow it. */
 class Tab(val id: Long, val private: Boolean, initialUrl: String = "") {
@@ -48,9 +77,27 @@ class Tab(val id: Long, val private: Boolean, initialUrl: String = "") {
     var favicon by mutableStateOf<ImageBitmap?>(null)
     var thumbnail by mutableStateOf<ImageBitmap?>(null)
     var desktop by mutableStateOf(false)
+    var error by mutableStateOf<PageError?>(null)
+    /** Find on page: which match is lit (from 0) and how many there are. */
+    var findIndex by mutableIntStateOf(0)
+    var findCount by mutableIntStateOf(0)
+    /** Opened by a page (a link to a new window) and waiting for its first address. */
+    var pending by mutableStateOf(false)
+    var openedByPage = false
+
+    /** The pages behind and ahead of this one, kept from the last time Dungaw ran. */
+    var restore: Bundle? = null
 
     /** The site whose page this is, read from the network thread by the blocker. */
     @Volatile var pageHost: String = hostOf(initialUrl)
+    @Volatile var pageUrl: String = initialUrl
+    /** Page-wide exceptions the lists make for this page ($document, $generichide…). */
+    @Volatile var exemption: PageExemption = PageExemption.None
+    /** The blocker's scripts registered in this tab's view, and which rules the shared one has. */
+    var sharedScript: ScriptHandler? = null
+    var sharedVersion = -1
+    var pageScript: ScriptHandler? = null
+    var lateScript = ""
     var web: WebView? = null
     /** Switches the page between the phone and desktop versions of a site. */
     var desktopAgent: (Boolean) -> Unit = {}
@@ -67,6 +114,8 @@ fun hostOf(url: String): String =
 /** The browser's state: tabs, history, bookmarks and settings, kept above every screen. */
 class BrowserModel(context: Context) {
     private val prefs = context.getSharedPreferences("dungaw", Context.MODE_PRIVATE)
+    val files = Files(context.filesDir)
+    private val main = Handler(Looper.getMainLooper())
 
     val tabs = mutableStateListOf<Tab>()
     var currentId by mutableLongStateOf(0L)
@@ -86,6 +135,8 @@ class BrowserModel(context: Context) {
         private set
     var foldBar by mutableStateOf(prefs.getBoolean("foldBar", true))
         private set
+    var welcomed by mutableStateOf(prefs.getBoolean("welcomed", false))
+        private set
 
     /** Sites the shield was turned off for, and a copy the network thread can read. */
     val allowedSites = mutableStateListOf<String>().apply { addAll(prefs.getStringSet("allowed", emptySet()).orEmpty()) }
@@ -94,31 +145,51 @@ class BrowserModel(context: Context) {
     @Volatile var levelSnapshot: Blocker.Level = level
         private set
 
-    val awakeSites = mutableStateListOf<String>()
-    val permissions = mutableStateListOf<Pair<String, Permission>>()
+    /** Sites that keep the screen on while they're open. */
+    val screenOnSites = mutableStateListOf<String>().apply { addAll(prefs.getStringSet("screenOn", emptySet()).orEmpty()) }
+
+    /** Answers sites were given, by "host|access". Private tabs' answers are kept apart, in memory. */
+    private val permissions = mutableStateMapOf<String, Permission>()
+    private val privatePermissions = mutableStateMapOf<String, Permission>()
 
     /** The bar folds to the site's name while reading down a page. */
     var barFolded by mutableStateOf(false)
 
+    var prompt by mutableStateOf<SitePrompt?>(null)
+    var fullscreen by mutableStateOf<FullScreen?>(null)
+    var link by mutableStateOf<LinkTarget?>(null)
+    var finding by mutableStateOf(false)
+    /** Set when a notification asks for the Downloads list. */
+    var showDownloads by mutableStateOf(false)
+    /** How far the page has been pulled down past its top, in pixels, to reload it. */
+    var pull by mutableFloatStateOf(0f)
+
     init {
         load()
-        newTab(private = false)
+        restoreSession()
+        if (tabs.isEmpty()) newTab(private = false)
     }
 
     // Tabs
 
-    fun newTab(private: Boolean, url: String = ""): Tab {
+    fun newTab(private: Boolean, url: String = "", select: Boolean = true): Tab {
         val tab = Tab(nextId++, private, url)
         val i = tabs.indexOfFirst { it.id == currentId }
         if (i >= 0 && tabs[i].private == private) tabs.add(i + 1, tab) else tabs.add(tab)
-        currentId = tab.id
-        barFolded = false
+        if (select) {
+            currentId = tab.id
+            barFolded = false
+            finding = false
+        }
+        sessionChanged()
         return tab
     }
 
     fun select(tab: Tab) {
         currentId = tab.id
         barFolded = false
+        finding = false
+        sessionChanged()
     }
 
     private var closed: Pair<Int, Tab>? = null
@@ -130,12 +201,15 @@ class BrowserModel(context: Context) {
         if (i < 0) return
         tabs.removeAt(i)
         closed = i to tab
+        if (prompt?.tabId == tab.id) answerPrompt(false)
         if (tabs.none { it.private == tab.private } && !tab.private) {
             newTab(private = false)
         } else if (currentId == tab.id) {
             val same = tabs.filter { it.private == tab.private }
             currentId = (same.getOrNull((i - 1).coerceAtLeast(0)) ?: same.firstOrNull() ?: tabs.first()).id
         }
+        if (tabs.isEmpty()) newTab(private = false)
+        sessionChanged()
     }
 
     fun undoClose() {
@@ -143,6 +217,7 @@ class BrowserModel(context: Context) {
         closed = null
         tabs.add(i.coerceAtMost(tabs.size), tab)
         currentId = tab.id
+        sessionChanged()
     }
 
     private fun destroy(tab: Tab) {
@@ -151,45 +226,53 @@ class BrowserModel(context: Context) {
             it.destroy()
         }
         tab.web = null
-        if (tab.private && tabs.none { it.private }) Web.forgetPrivate()
+        if (tab.private && tabs.none { it.private }) forgetPrivate()
     }
 
     fun closeAllPrivate() {
         tabs.filter { it.private }.forEach { tabs.remove(it); destroy(it) }
         if (tabs.isEmpty()) newTab(false)
         if (tabs.none { it.id == currentId }) currentId = tabs.last().id
+        sessionChanged()
+    }
+
+    private fun forgetPrivate() {
+        privatePermissions.clear()
+        Web.forgetPrivate()
     }
 
     // Loading
 
-    /** An address goes there; words are searched for. Nothing is sent until this is called. */
-    fun resolve(input: String): String {
-        val t = input.trim()
-        if (t.isEmpty()) return ""
-        if (Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:").containsMatchIn(t) && (t.contains("://") || t.startsWith("about:"))) return t
-        val looksLikeHost = !t.contains(' ') && !t.endsWith('.') &&
-            (Regex("^[^/]+\\.[a-zA-Z]{2,}(:\\d+)?(/.*)?$").matches(t) || t.startsWith("localhost"))
-        return if (looksLikeHost) "https://$t" else engine.query + URLEncoder.encode(t, "UTF-8")
-    }
+    /** What was typed, as an address (the desktop's rules: Omnibox), or a search with the chosen engine. */
+    fun resolve(input: String): String =
+        Omnibox.resolve(input, SearchEngine(engine.name, engine.label, engine.query + "%s")).orEmpty()
 
     fun go(input: String, tab: Tab = current) {
-        val url = resolve(input)
-        if (url.isEmpty()) return
+        val typed = resolve(input)
+        if (typed.isEmpty()) return
+        // Tracking parameters come off an address before it's sent, unless the blocker is off for it.
+        val url = if (level != Blocker.Level.Off && hostOf(typed) !in allowedSites) Shield.clean(typed) ?: typed else typed
         tab.url = url
         tab.pageHost = hostOf(url)
         tab.loading = true
         tab.progress = 0.08f
+        tab.error = null
         barFolded = false
         tab.web?.loadUrl(url)
+    }
+
+    fun reload(tab: Tab = current) {
+        tab.error = null
+        tab.web?.reload()
     }
 
     // History and bookmarks
 
     fun recordVisit(url: String, title: String) {
-        if (url.isEmpty() || url.startsWith("about:")) return
+        if (url.isEmpty() || url.startsWith("about:") || url.startsWith("data:")) return
         history.removeAll { it.url == url }
         history.add(0, Visit(url, title, System.currentTimeMillis()))
-        while (history.size > 500) history.removeAt(history.lastIndex)
+        while (history.size > 2000) history.removeAt(history.lastIndex)
         saveHistory()
     }
 
@@ -211,6 +294,12 @@ class BrowserModel(context: Context) {
         saveHistory()
     }
 
+    fun restoreVisit(v: Visit) {
+        history.add(0, v)
+        history.sortByDescending { it.time }
+        saveHistory()
+    }
+
     fun isBookmarked(url: String) = bookmarks.any { it.url == url }
 
     /** Returns whether the page is bookmarked now. */
@@ -227,13 +316,19 @@ class BrowserModel(context: Context) {
         saveBookmarks()
     }
 
+    fun restoreBookmark(b: Bookmark, at: Int = 0) {
+        bookmarks.add(at.coerceIn(0, bookmarks.size), b)
+        saveBookmarks()
+    }
+
     /** History and bookmarks that match what's typed, bookmarks first. Nothing leaves the phone. */
     fun suggest(query: String): List<Pair<String, String>> {
         val q = query.trim().lowercase()
         val fromBookmarks = bookmarks.map { it.url to it.title }
         val fromHistory = history.map { it.url to it.title }
         val all = (fromBookmarks + fromHistory).distinctBy { it.first }
-        if (q.isEmpty()) return fromHistory.take(5)
+        // With nothing typed, the latest places, each page once even if visited by several addresses.
+        if (q.isEmpty()) return fromHistory.distinctBy { hostOf(it.first) + "|" + it.second }.take(5)
         return all.filter { (url, title) ->
             hostOf(url).lowercase().startsWith(q) || title.lowercase().contains(q) || url.lowercase().contains(q)
         }.take(5)
@@ -250,16 +345,27 @@ class BrowserModel(context: Context) {
         current.web?.reload()
     }
 
-    fun setAwake(host: String, on: Boolean) {
-        if (on) awakeSites.add(host) else awakeSites.remove(host)
+    fun setScreenOn(host: String, on: Boolean) {
+        if (on) { if (host !in screenOnSites) screenOnSites.add(host) } else screenOnSites.remove(host)
+        prefs.edit().putStringSet("screenOn", screenOnSites.toSet()).apply()
     }
 
-    fun permission(host: String, kind: String): Permission =
-        permissions.firstOrNull { it.first == "$host|$kind" }?.second ?: Permission.Ask
+    fun permission(host: String, access: SiteAccess, private: Boolean): Permission =
+        (if (private) privatePermissions else permissions)["$host|${access.key}"] ?: Permission.Ask
 
-    fun setPermission(host: String, kind: String, p: Permission) {
-        permissions.removeAll { it.first == "$host|$kind" }
-        permissions.add("$host|$kind" to p)
+    fun setPermission(host: String, access: SiteAccess, private: Boolean, p: Permission) {
+        val map = if (private) privatePermissions else permissions
+        if (p == Permission.Ask) map.remove("$host|${access.key}") else map["$host|${access.key}"] = p
+        if (!private) savePermissions()
+    }
+
+    /** Answers the bar's question; the answer is kept for the site. */
+    fun answerPrompt(allow: Boolean) {
+        val p = prompt ?: return
+        prompt = null
+        val tab = tabs.firstOrNull { it.id == p.tabId }
+        if (tab != null) setPermission(p.host, p.access, tab.private, if (allow) Permission.Allow else Permission.Block)
+        p.answer(allow)
     }
 
     /** Removes the site's cookies and stored data. */
@@ -286,31 +392,124 @@ class BrowserModel(context: Context) {
     fun chooseLevel(l: Blocker.Level) {
         level = l
         levelSnapshot = l
+        Shield.setLevel(l)
         prefs.edit().putString("blocker", l.name).apply()
     }
     fun chooseSiteColours(on: Boolean) { siteColours = on; prefs.edit().putBoolean("siteColours", on).apply() }
     fun chooseFoldBar(on: Boolean) { foldBar = on; barFolded = false; prefs.edit().putBoolean("foldBar", on).apply() }
+    fun chooseWelcomed(done: Boolean) { welcomed = done; prefs.edit().putBoolean("welcomed", done).apply() }
+
+    // The session: tabs and their back and forward pages, kept for the next launch.
+
+    private val saveSoon = Runnable { saveSession() }
+
+    /** Saves the session a moment from now, once a burst of changes has settled. */
+    fun sessionChanged() {
+        main.removeCallbacks(saveSoon)
+        main.postDelayed(saveSoon, 1500)
+    }
+
+    /** Writes the open tabs and each one's pages. Private tabs are never kept. */
+    fun saveSession() {
+        main.removeCallbacks(saveSoon)
+        val kept = tabs.filter { !it.private && !it.blank }
+        val list = JSONArray()
+        kept.forEach { t -> list.put(JSONObject().put("id", t.id).put("url", t.url).put("title", t.title)) }
+        val current = current.takeIf { !it.private }?.id ?: kept.lastOrNull()?.id ?: 0L
+        files.write("session.json", JSONObject().put("current", current).put("tabs", list).toString())
+        kept.forEach { t ->
+            val web = t.web
+            val state = if (web != null) Bundle().also { runCatching { web.saveState(it) } } else t.restore
+            if (state != null && !state.isEmpty) marshall(state)?.let { files.writeBytes("tabs/${t.id}.state", it) }
+        }
+        val keep = kept.map { "${it.id}.state" }.toSet()
+        files.after { files.file("tabs").listFiles()?.filter { it.name !in keep }?.forEach { it.delete() } }
+    }
+
+    private fun restoreSession() {
+        val json = files.read("session.json") ?: return
+        runCatching {
+            val o = JSONObject(json)
+            val list = o.getJSONArray("tabs")
+            for (i in 0 until list.length()) {
+                val t = list.getJSONObject(i)
+                val tab = Tab(t.getLong("id"), private = false, t.getString("url"))
+                tab.title = t.optString("title")
+                tab.loading = false
+                tab.restore = files.readBytes("tabs/${tab.id}.state")?.let(::unmarshall)
+                tabs.add(tab)
+            }
+            nextId = (tabs.maxOfOrNull { it.id } ?: 0L) + 1
+            val current = o.optLong("current")
+            currentId = tabs.firstOrNull { it.id == current }?.id ?: tabs.lastOrNull()?.id ?: 0L
+        }
+    }
+
+    private fun marshall(b: Bundle): ByteArray? {
+        val p = Parcel.obtain()
+        return try {
+            p.writeBundle(b)
+            p.marshall()
+        } catch (_: Throwable) {
+            null
+        } finally {
+            p.recycle()
+        }
+    }
+
+    private fun unmarshall(bytes: ByteArray): Bundle? {
+        val p = Parcel.obtain()
+        return try {
+            p.unmarshall(bytes, 0, bytes.size)
+            p.setDataPosition(0)
+            p.readBundle(javaClass.classLoader)
+        } catch (_: Throwable) {
+            null
+        } finally {
+            p.recycle()
+        }
+    }
 
     // Storage
 
     private fun load() {
+        // Earlier builds kept history and bookmarks in preferences; they move to files once.
+        val history = files.read("history.json") ?: prefs.getString("history", null)
+        val bookmarks = files.read("bookmarks.json") ?: prefs.getString("bookmarks", null)
         runCatching {
-            val h = JSONArray(prefs.getString("history", "[]"))
-            for (i in 0 until h.length()) h.getJSONObject(i).let { history.add(Visit(it.getString("u"), it.optString("t"), it.getLong("w"))) }
-            val b = JSONArray(prefs.getString("bookmarks", "[]"))
-            for (i in 0 until b.length()) b.getJSONObject(i).let { bookmarks.add(Bookmark(it.getString("u"), it.optString("t"))) }
+            val h = JSONArray(history ?: "[]")
+            for (i in 0 until h.length()) h.getJSONObject(i).let { this.history.add(Visit(it.getString("u"), it.optString("t"), it.getLong("w"))) }
+        }
+        runCatching {
+            val b = JSONArray(bookmarks ?: "[]")
+            for (i in 0 until b.length()) b.getJSONObject(i).let { this.bookmarks.add(Bookmark(it.getString("u"), it.optString("t"))) }
+        }
+        runCatching {
+            val p = JSONObject(files.read("permissions.json") ?: "{}")
+            p.keys().forEach { k -> Permission.entries.firstOrNull { it.name == p.getString(k) }?.let { permissions[k] = it } }
+        }
+        if (prefs.contains("history") || prefs.contains("bookmarks")) {
+            saveHistory()
+            saveBookmarks()
+            prefs.edit().remove("history").remove("bookmarks").apply()
         }
     }
 
     private fun saveHistory() {
         val a = JSONArray()
         history.forEach { a.put(JSONObject().put("u", it.url).put("t", it.title).put("w", it.time)) }
-        prefs.edit().putString("history", a.toString()).apply()
+        files.write("history.json", a.toString())
     }
 
     private fun saveBookmarks() {
         val a = JSONArray()
         bookmarks.forEach { a.put(JSONObject().put("u", it.url).put("t", it.title)) }
-        prefs.edit().putString("bookmarks", a.toString()).apply()
+        files.write("bookmarks.json", a.toString())
+    }
+
+    private fun savePermissions() {
+        val o = JSONObject()
+        permissions.forEach { (k, v) -> o.put(k, v.name) }
+        files.write("permissions.json", o.toString())
     }
 }

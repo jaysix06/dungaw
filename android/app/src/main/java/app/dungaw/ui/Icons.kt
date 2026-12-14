@@ -108,6 +108,17 @@ object Glyphs {
         "M5,7 H14 A1.5,1.5 0 0,1 15.5,8.5 V15.5 A1.5,1.5 0 0,1 14,17 H5 A1.5,1.5 0 0,1 3.5,15.5 V8.5 A1.5,1.5 0 0,1 5,7 Z",
         "M15.5,10.5 L20.5,8 V16 L15.5,13.5",
     )
+    val ChevronUp = glyph("up", "M6,14.5 L12,8.5 L18,14.5", weight = 2f)
+    val Download = glyph("download", "M12,4 V15", "M7.5,10.5 L12,15 L16.5,10.5", "M5,19.5 H19")
+    val Copy = glyph("copy", "M9,9 H19 V19 H9 Z", "M15,9 V5 H5 V15 H9")
+    val Pause = glyph("pause", "M9,6 V18", "M15,6 V18", weight = 2.2f)
+    val Play = glyph("play", fills = listOf("M8,5.5 L18.5,12 L8,18.5 Z"))
+    val File = glyph("file", "M13.5,3.5 H6.5 V20.5 H17.5 V7.5 Z", "M13.5,3.5 V7.5 H17.5")
+    val Find = glyph("find", "M15,10.5 A5,5 0 1,1 5,10.5 A5,5 0 1,1 15,10.5 Z", "M13.6,14.1 L17,17.5", "M14,20 H20")
+    val Image = glyph("image", "M4,5.5 H20 V18.5 H4 Z", "M4,16 L9,11 L13,15 L15.5,12.5 L20,17")
+    val Link = glyph("link", "M10,14 L14,10", "M11,7 L12.8,5.2 A3.4,3.4 0 0,1 18.8,11.2 L17,13", "M13,17 L11.2,18.8 A3.4,3.4 0 0,1 5.2,12.8 L7,11")
+    val Warning = glyph("warning", "M12,4 L21,19.5 H3 Z", "M12,10 V13.8", "M12,16.8 V16.9", weight = 1.8f)
+    val Update = glyph("update", "M12,20 V9", "M7.5,13.5 L12,9 L16.5,13.5", "M5,4.5 H19")
     val Bell = glyph("bell", "M6,16.5 V11 A6,6 0 0,1 18,11 V16.5 L19.5,18 H4.5 Z", "M10,20.5 H14")
 }
 

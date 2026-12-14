@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import app.dungaw.browser.downloads.Downloads
 import app.dungaw.ui.Glyph
 import app.dungaw.ui.Glyphs
 import app.dungaw.ui.Haptic
@@ -111,34 +112,33 @@ fun SiteContent(
             },
             @Composable {
                 SwitchRow(
-                    "Keep this site awake",
-                    host in model.awakeSites,
-                    { model.setAwake(host, it) },
+                    "Keep the screen on",
+                    host in model.screenOnSites,
+                    { model.setScreenOn(host, it) },
                     icon = Glyphs.Sleep,
-                    note = "Its tabs never freeze or sleep in the background.",
+                    note = "While this site is open, the screen stays on.",
                 )
             },
         ),
     )
     Gap(Space.S3)
-    fun permissionRow(kind: String, label: String, icon: androidx.compose.ui.graphics.vector.ImageVector): @Composable () -> Unit = {
-        val p = model.permission(host, kind)
-        ChoiceRow(label, p.label, icon = icon, onClick = {
+    fun permissionRow(access: SiteAccess, icon: androidx.compose.ui.graphics.vector.ImageVector): @Composable () -> Unit = {
+        val p = model.permission(host, access, tab.private)
+        ChoiceRow(access.label, p.label, icon = icon, onClick = {
             onOptions(
                 Options(
-                    title = label,
+                    title = access.label,
                     options = Permission.entries.map { it.label },
                     chosen = p.ordinal,
-                    footnote = "Remembered for $host.",
-                ) { model.setPermission(host, kind, Permission.entries[it]) },
+                    footnote = if (tab.private) "Kept for $host until private tabs close." else "Remembered for $host.",
+                ) { model.setPermission(host, access, tab.private, Permission.entries[it]) },
             )
         })
     }
     Group(
         rows = listOf(
-            permissionRow("location", "Location", Glyphs.Location),
-            permissionRow("camera", "Camera and microphone", Glyphs.Camera),
-            permissionRow("notifications", "Notifications", Glyphs.Bell),
+            permissionRow(SiteAccess.Location, Glyphs.Location),
+            permissionRow(SiteAccess.Camera, Glyphs.Camera),
         ),
     )
     Gap(Space.S3)
@@ -152,7 +152,9 @@ fun MenuContent(
     tab: Tab,
     onClose: () -> Unit,
     onNewTab: (Boolean) -> Unit,
+    onFind: () -> Unit,
     onLibrary: () -> Unit,
+    onDownloads: () -> Unit,
     onSettings: () -> Unit,
     onBookmarked: (Boolean) -> Unit,
 ) {
@@ -197,7 +199,9 @@ fun MenuContent(
                     )
                 }
             }
+            if (!tab.blank) add { SettingsRow("Find on page", icon = Glyphs.Find, onClick = onFind) }
             add { NavRow("Bookmarks and history", onLibrary, icon = Glyphs.Clock) }
+            add { NavRow("Downloads", onDownloads, icon = Glyphs.Download, note = Downloads.running.size.takeIf { it > 0 }?.let { if (it == 1) "1 downloading" else "$it downloading" }) }
             if (!tab.blank) {
                 add {
                     SwitchRow("Desktop site", tab.desktop, {
@@ -209,7 +213,25 @@ fun MenuContent(
         },
     )
     Gap(Space.S3)
-    Group(rows = listOf(@Composable { NavRow("Settings", onSettings, icon = Glyphs.Settings) }))
+    Group(
+        rows = buildList<@Composable () -> Unit> {
+            // Where the dot on ⋯ leads.
+            Updates.available?.let { update ->
+                add {
+                    SettingsRow(
+                        "Install update",
+                        icon = Glyphs.Update,
+                        note = "Version ${update.version} is ready.",
+                        onClick = {
+                            Updates.install(context as android.app.Activity)
+                            onClose()
+                        },
+                    )
+                }
+            }
+            add { NavRow("Settings", onSettings, icon = Glyphs.Settings) }
+        },
+    )
 }
 
 @Composable

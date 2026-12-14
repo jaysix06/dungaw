@@ -1,13 +1,27 @@
 package app.dungaw.browser
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.net.Uri
+import android.net.http.SslError
 import android.os.Handler
 import android.os.Looper
+import android.os.Message
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
+import android.view.View
+import android.webkit.GeolocationPermissions
+import android.webkit.PermissionRequest
+import android.webkit.SslErrorHandler
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -20,14 +34,68 @@ import androidx.webkit.ProfileStore
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import app.dungaw.browser.downloads.Downloads
+import app.dungaw.browser.shield.PageExemption
 import java.io.ByteArrayInputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/** What a page needs from the activity: the file picker and Android's own permissions. */
+interface WebHost {
+    fun chooseFiles(params: WebChromeClient.FileChooserParams, done: (Array<Uri>?) -> Unit)
+    fun askAndroid(permissions: Array<String>, done: (Boolean) -> Unit)
+}
+
+/**
+ * A WebView that reports being pulled down past the top of its page, so the page can be
+ * reloaded by pulling, as on the web's own pages, without stealing the scrolls of pages
+ * that scroll inside themselves.
+ */
+@SuppressLint("ViewConstructor", "ClickableViewAccessibility")
+class PageWebView(context: Context, private val onPull: (Float, Boolean) -> Unit) : WebView(context) {
+    private var lastY = 0f
+    private var pullFrom = Float.NaN
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                pullFrom = Float.NaN
+                lastY = event.y
+            }
+            MotionEvent.ACTION_MOVE -> {
+                lastY = event.y
+                if (!pullFrom.isNaN()) {
+                    val d = (event.y - pullFrom).coerceAtLeast(0f)
+                    onPull(d, false)
+                    if (d == 0f) pullFrom = Float.NaN
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (!pullFrom.isNaN()) {
+                    onPull((lastY - pullFrom).coerceAtLeast(0f), event.actionMasked == MotionEvent.ACTION_UP)
+                    pullFrom = Float.NaN
+                }
+            }
+        }
+        return super.onTouchEvent(event)
+    }
+
+    override fun overScrollBy(
+        deltaX: Int, deltaY: Int, scrollX: Int, scrollY: Int,
+        scrollRangeX: Int, scrollRangeY: Int, maxOverScrollX: Int, maxOverScrollY: Int, isTouchEvent: Boolean,
+    ): Boolean {
+        // The page itself is at its top and the finger keeps pulling down: that's a pull to reload.
+        if (isTouchEvent && deltaY < 0 && scrollY <= 0 && pullFrom.isNaN()) pullFrom = lastY
+        return super.overScrollBy(deltaX, deltaY, scrollX, scrollY, scrollRangeX, scrollRangeY, maxOverScrollX, maxOverScrollY, isTouchEvent)
+    }
+}
 
 /**
  * Pages are drawn by Android System WebView, the engine already on the phone, so Dungaw
  * carries no browser engine of its own (as the desktop app leans on WebView2).
  */
 object Web {
-    private const val PRIVATE = "private"
+    const val PRIVATE = "private"
     private val main = Handler(Looper.getMainLooper())
 
     /** Private tabs share one profile of their own: separate cookies and storage. */
@@ -39,6 +107,12 @@ object Web {
         main.post { runCatching { ProfileStore.getInstance().deleteProfile(PRIVATE) } }
     }
 
+    /** The cookies a tab's pages see, for downloads that need the page's sign-in. */
+    fun cookiesFor(private: Boolean, url: String): String? = runCatching {
+        if (private && privateProfiles) ProfileStore.getInstance().getProfile(PRIVATE)?.cookieManager?.getCookie(url)
+        else android.webkit.CookieManager.getInstance().getCookie(url)
+    }.getOrNull()
+
     /** Reads the page's own colour: its theme-color for this light or dark, else its background. */
     private const val COLOUR_SCRIPT = """(function(){
 var ms=document.querySelectorAll('meta[name="theme-color"]');
@@ -47,12 +121,23 @@ var e=[document.body,document.documentElement];
 for(var j=0;j<e.length;j++){if(!e[j])continue;var c=getComputedStyle(e[j]).backgroundColor;if(c&&c!=='transparent'&&c!=='rgba(0, 0, 0, 0)')return c;}
 return '';})()"""
 
+    /** The shape of the video in full screen, to turn the phone the way it fits. */
+    private const val VIDEO_SHAPE_SCRIPT = """(function(){
+var e=document.fullscreenElement||document.webkitFullscreenElement;
+var v=e&&(e.tagName==='VIDEO'?e:e.querySelector('video'));
+return v&&v.videoWidth?(v.videoWidth+'x'+v.videoHeight):'';})()"""
+
     private val desktopAgent =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
 
     @SuppressLint("SetJavaScriptEnabled")
     fun create(activity: Activity, model: BrowserModel, tab: Tab, ground: Color): WebView {
-        val web = WebView(activity)
+        val host = activity as WebHost
+        val web = PageWebView(activity) { distance, released ->
+            if (model.currentId != tab.id || tab.blank) return@PageWebView
+            model.pull = if (released) 0f else distance
+            if (released && distance >= pullToReload(activity)) model.reload(tab)
+        }
         if (tab.private && privateProfiles) WebViewCompat.setProfile(web, PRIVATE)
         web.setBackgroundColor(ground.toArgb())
         web.settings.apply {
@@ -63,35 +148,66 @@ return '';})()"""
             builtInZoomControls = true
             displayZoomControls = false
             mediaPlaybackRequiresUserGesture = true
-            setSupportMultipleWindows(false)
+            setSupportMultipleWindows(true)
+            javaScriptCanOpenWindowsAutomatically = false
+            setGeolocationEnabled(true)
             if (tab.private) cacheMode = WebSettings.LOAD_NO_CACHE
         }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
             WebSettingsCompat.setAlgorithmicDarkeningAllowed(web.settings, true)
         }
+        // WebView tells every site which app it's in (X-Requested-With); Dungaw doesn't.
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
+            WebSettingsCompat.setRequestedWithHeaderOriginAllowList(web.settings, emptySet())
+        }
         val mobileAgent = web.settings.userAgentString
+        useSharedScript(web, tab)
 
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-                val host = request.url.host ?: return null
+                val requestHost = request.url.host ?: return null
+                val url = request.url.toString()
                 if (request.isForMainFrame) {
-                    tab.pageHost = host.removePrefix("www.")
+                    // A new page: its hiding and scriptlets are put in place before its document
+                    // is made (this thread waits a moment for that), so nothing shows and vanishes.
+                    tab.pageHost = requestHost.removePrefix("www.")
+                    tab.pageUrl = url
+                    val off = model.levelSnapshot == Blocker.Level.Off || tab.pageHost in model.allowedSnapshot
+                    tab.exemption = if (off) PageExemption.None else Shield.exemptionsFor(url)
+                    preparePage(web, tab, url, off)
                     return null
                 }
-                val page = tab.pageHost
-                if (page in model.allowedSnapshot) return null
-                if (!Blocker.blocks(host, page, model.levelSnapshot)) return null
+                if (model.levelSnapshot == Blocker.Level.Off) return null
+                val page = tab.pageUrl
+                if (tab.pageHost in model.allowedSnapshot || tab.exemption.has(PageExemption.Document)) return null
+                // YouTube checks for a blocker with this one script: letting it load keeps its
+                // ad-blocker wall down (its ads are taken out of the player's data instead).
+                if (url.contains("static.doubleclick.net/instream/ad_status.js") && tab.pageHost.endsWith("youtube.com")) return null
+                if (!Shield.blocks(url, page, Shield.typeOf(request))) return null
                 main.post { tab.blocked++ }
                 return WebResourceResponse("text/plain", "utf-8", 204, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
             }
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val scheme = request.url.scheme ?: return false
-                if (scheme == "http" || scheme == "https" || scheme == "about" || scheme == "data" || scheme == "blob") return false
+                if (scheme == "http" || scheme == "https") {
+                    // Tracking parameters (utm_source, fbclid…) come off a link before it's followed.
+                    if (request.isForMainFrame && model.levelSnapshot != Blocker.Level.Off && hostOf(request.url.toString()) !in model.allowedSnapshot) {
+                        val clean = Shield.clean(request.url.toString())
+                        if (clean != null) {
+                            view.loadUrl(clean)
+                            return true
+                        }
+                    }
+                    return false
+                }
+                if (scheme == "about" || scheme == "data" || scheme == "blob") return false
                 // mailto:, tel:, intent: and apps' own links go to the app that handles them.
                 runCatching {
                     val intent = if (scheme == "intent") Intent.parseUri(request.url.toString(), Intent.URI_INTENT_SCHEME) else Intent(Intent.ACTION_VIEW, request.url)
                     intent.addCategory(Intent.CATEGORY_BROWSABLE)
+                    intent.component = null
+                    intent.selector = null
                     activity.startActivity(intent)
                 }
                 return true
@@ -100,19 +216,28 @@ return '';})()"""
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
                 if (hostOf(url) != tab.host) {
                     tab.favicon = favicon?.asImageBitmap()
+                    tab.pageColor = null
+                    // A question from the last site goes unanswered once it's gone.
+                    if (model.prompt?.tabId == tab.id) model.answerPrompt(false)
                 }
                 tab.url = url
+                tab.pending = false
                 tab.loading = true
                 tab.blocked = 0
+                tab.error = null
                 model.barFolded = false
             }
 
-            override fun onPageCommitVisible(view: WebView, url: String) = readColour(view, tab)
+            override fun onPageCommitVisible(view: WebView, url: String) {
+                lateScripts(view, tab)
+                readColour(view, tab)
+            }
 
             override fun onPageFinished(view: WebView, url: String) {
                 tab.loading = false
                 tab.progress = 1f
                 readColour(view, tab)
+                if (!tab.private) model.sessionChanged()
             }
 
             override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
@@ -121,9 +246,43 @@ return '';})()"""
                 tab.canGoForward = view.canGoForward()
                 if (!isReload && !tab.private) model.recordVisit(url, view.title.orEmpty())
             }
+
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                if (!request.isForMainFrame) return
+                // A cancelled load or a link to an app isn't a page that failed.
+                if (error.errorCode == ERROR_UNKNOWN || error.errorCode == ERROR_UNSUPPORTED_SCHEME) return
+                tab.error = PageError.Unreachable(hostOf(request.url.toString()))
+                tab.loading = false
+            }
+
+            @SuppressLint("WebViewClientOnReceivedSslError")
+            override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
+                // Never proceed: a page with a bad certificate isn't shown, and nothing is sent to it.
+                handler.cancel()
+                val errorHost = hostOf(error.url)
+                if (errorHost == tab.pageHost || errorHost == hostOf(view.url.orEmpty()) || tab.loading && tab.progress < 0.3f) {
+                    tab.error = PageError.Certificate(errorHost)
+                    tab.loading = false
+                }
+            }
+
+            override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                // The page's engine stopped (out of memory, or it crashed): this tab starts over,
+                // the app carries on.
+                main.post {
+                    (view.parent as? android.view.ViewGroup)?.removeView(view)
+                    if (tab.web === view) tab.web = null
+                    view.destroy()
+                    tab.restore = null
+                    tab.error = PageError.Unreachable(tab.host)
+                }
+                return true
+            }
         }
 
         web.webChromeClient = object : WebChromeClient() {
+            private var custom: View? = null
+
             override fun onProgressChanged(view: WebView, newProgress: Int) {
                 tab.progress = newProgress / 100f
             }
@@ -136,11 +295,142 @@ return '';})()"""
             override fun onReceivedIcon(view: WebView, icon: Bitmap?) {
                 tab.favicon = icon?.asImageBitmap()
             }
+
+            // Location and camera: the site asks in Dungaw's own words first; Android asks only
+            // after the answer is yes.
+
+            override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
+                val site = hostOf(origin)
+                val perms = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+                decide(site, SiteAccess.Location) { allow ->
+                    if (!allow) callback.invoke(origin, false, false)
+                    else host.askAndroid(perms) { granted -> callback.invoke(origin, granted, false) }
+                }
+            }
+
+            override fun onPermissionRequest(request: PermissionRequest) {
+                val media = request.resources.filter {
+                    it == PermissionRequest.RESOURCE_VIDEO_CAPTURE || it == PermissionRequest.RESOURCE_AUDIO_CAPTURE
+                }
+                // Protected media (films and music services' DRM) is let through without asking.
+                val quiet = request.resources.filter { it == PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID }
+                if (media.isEmpty()) {
+                    if (quiet.isNotEmpty()) request.grant(quiet.toTypedArray()) else request.deny()
+                    return
+                }
+                val perms = buildList {
+                    if (PermissionRequest.RESOURCE_VIDEO_CAPTURE in media) add(Manifest.permission.CAMERA)
+                    if (PermissionRequest.RESOURCE_AUDIO_CAPTURE in media) add(Manifest.permission.RECORD_AUDIO)
+                }.toTypedArray()
+                decide(hostOf(request.origin.toString()), SiteAccess.Camera) { allow ->
+                    if (!allow) request.deny()
+                    else host.askAndroid(perms) { granted -> if (granted) request.grant((media + quiet).toTypedArray()) else request.deny() }
+                }
+            }
+
+            override fun onPermissionRequestCanceled(request: PermissionRequest) {
+                if (model.prompt?.tabId == tab.id) model.prompt = null
+            }
+
+            private fun decide(site: String, access: SiteAccess, then: (Boolean) -> Unit) {
+                when (model.permission(site, access, tab.private)) {
+                    Permission.Allow -> then(true)
+                    Permission.Block -> then(false)
+                    Permission.Ask -> {
+                        model.prompt?.let { model.answerPrompt(false) }
+                        model.prompt = SitePrompt(tab.id, site, access, then)
+                    }
+                }
+            }
+
+            override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+                host.chooseFiles(params) { callback.onReceiveValue(it) }
+                return true
+            }
+
+            // Full screen video covers everything and turns the phone the way the video fits.
+
+            override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+                if (custom != null) {
+                    callback.onCustomViewHidden()
+                    return
+                }
+                custom = view
+                model.fullscreen = FullScreen(view) {
+                    callback.onCustomViewHidden()
+                    hide()
+                }
+                web.evaluateJavascript(VIDEO_SHAPE_SCRIPT) { raw ->
+                    val (w, h) = raw.trim('"').split('x').mapNotNull { it.toIntOrNull() }.takeIf { it.size == 2 } ?: return@evaluateJavascript
+                    if (custom != null) {
+                        activity.requestedOrientation = if (w >= h) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                    }
+                }
+            }
+
+            override fun onHideCustomView() = hide()
+
+            private fun hide() {
+                if (custom == null) return
+                custom = null
+                model.fullscreen = null
+                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
+
+            // A link that opens a new window opens a new tab beside this one, if a tap asked for it.
+
+            override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
+                if (!isUserGesture) return false
+                val opened = model.newTab(tab.private)
+                opened.pending = true
+                opened.openedByPage = true
+                val child = create(activity, model, opened, ground)
+                (resultMsg.obj as WebView.WebViewTransport).webView = child
+                resultMsg.sendToTarget()
+                return true
+            }
+
+            override fun onCloseWindow(window: WebView) {
+                model.tabs.firstOrNull { it.web === window }?.let { model.close(it) }
+            }
+        }
+
+        // Find on page counts matches as they're found.
+        web.setFindListener { active, count, done ->
+            if (done || count > 0) {
+                tab.findIndex = active
+                tab.findCount = count
+            }
+        }
+
+        // A long press on a link or picture offers what to do with it.
+        web.setOnLongClickListener {
+            val hit = web.hitTestResult
+            when (hit.type) {
+                WebView.HitTestResult.SRC_ANCHOR_TYPE -> show(web, model, LinkTarget(hit.extra, null, tab.private))
+                WebView.HitTestResult.IMAGE_TYPE -> show(web, model, LinkTarget(null, hit.extra, tab.private))
+                WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE -> {
+                    val image = hit.extra
+                    val msg = Handler(Looper.getMainLooper()) { m ->
+                        show(web, model, LinkTarget(m.data.getString("url"), image, tab.private))
+                        true
+                    }.obtainMessage()
+                    web.requestFocusNodeHref(msg)
+                    true
+                }
+                else -> false
+            }
+        }
+
+        web.setDownloadListener { url, userAgent, disposition, mime, length ->
+            Downloads.fromPage(activity, url, userAgent, disposition, mime, length, referer = tab.url, private = tab.private)
+            // A tab opened only to start a download has nothing else to show.
+            if (tab.openedByPage && !web.canGoBack() && tab.title.isEmpty()) model.close(tab)
         }
 
         // Reading down a page folds the bar to the site's name; scrolling back up opens it.
         web.setOnScrollChangeListener { _, _, y, _, oldY ->
-            if (!model.foldBar || model.currentId != tab.id) return@setOnScrollChangeListener
+            if (!model.foldBar || model.currentId != tab.id || model.finding) return@setOnScrollChangeListener
             val dy = y - oldY
             when {
                 y < 24 -> model.barFolded = false
@@ -153,10 +443,97 @@ return '';})()"""
             web.settings.userAgentString = if (on) desktopAgent else mobileAgent
             web.reload()
         }
-        if (tab.url.isNotEmpty()) web.loadUrl(tab.url)
+        val restore = tab.restore
+        tab.restore = null
+        val restored = restore != null && runCatching { web.restoreState(restore) }.getOrNull() != null
+        if (!restored && tab.url.isNotEmpty()) {
+            // An address given before the rules were read (a link from another app at launch)
+            // is cleaned now that they are.
+            if (model.levelSnapshot != Blocker.Level.Off && tab.host !in model.allowedSnapshot) Shield.clean(tab.url)?.let { tab.url = it }
+            web.loadUrl(tab.url)
+        }
         tab.web = web
         return web
     }
+
+
+    private val documentStart: Boolean get() = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+
+    /** Puts the blocker's shared script (generic hiding, YouTube) in every page this view makes. */
+    fun useSharedScript(web: WebView, tab: Tab) {
+        if (!documentStart) return
+        tab.sharedScript?.remove()
+        tab.sharedScript = runCatching { WebViewCompat.addDocumentStartJavaScript(web, Shield.sharedScript(), setOf("*")) }.getOrNull()
+        tab.sharedVersion = Shield.version
+    }
+
+    /**
+     * New rules are in: every view gets the new shared script, and the page it shows takes
+     * them at once (the old shared sheet comes out first), as on the desktop.
+     */
+    fun refreshBlocker(web: WebView, tab: Tab, model: BrowserModel) {
+        useSharedScript(web, tab)
+        val url = tab.pageUrl
+        if (tab.blank || originOf(url) == null) return
+        val off = model.levelSnapshot == Blocker.Level.Off || tab.pageHost in model.allowedSnapshot
+        tab.exemption = if (off) PageExemption.None else Shield.exemptionsFor(url)
+        val page = Shield.pageScript(url, off, tab.exemption)
+        if (documentStart) {
+            tab.pageScript?.remove()
+            tab.pageScript = runCatching { WebViewCompat.addDocumentStartJavaScript(web, page, setOf(originOf(url)!!)) }.getOrNull()
+        }
+        val swap = "(() => { const g = document.__dungawShared; if (g) { document.adoptedStyleSheets = document.adoptedStyleSheets.filter(x => x !== g); delete document.__dungawShared; } })();\n"
+        web.evaluateJavascript(swap + Shield.sharedScript() + page, null)
+    }
+
+    /**
+     * Called on the network thread as a page is asked for: its site's hiding and scriptlets are
+     * registered for its origin before its document exists. The thread waits briefly for that.
+     */
+    private fun preparePage(web: WebView, tab: Tab, url: String, off: Boolean) {
+        val script = Shield.pageScript(url, off, tab.exemption)
+        val origin = originOf(url) ?: return
+        val done = CountDownLatch(1)
+        main.post {
+            try {
+                if (documentStart) {
+                    if (tab.sharedVersion != Shield.version) useSharedScript(web, tab)
+                    tab.pageScript?.remove()
+                    tab.pageScript = runCatching { WebViewCompat.addDocumentStartJavaScript(web, script, setOf(origin)) }.getOrNull()
+                } else {
+                    tab.lateScript = script
+                }
+            } finally {
+                done.countDown()
+            }
+        }
+        done.await(300, TimeUnit.MILLISECONDS)
+    }
+
+    /** On WebViews too old to add scripts before a page's own, they go in as it first shows. */
+    private fun lateScripts(view: WebView, tab: Tab) {
+        if (documentStart || tab.lateScript.isEmpty()) return
+        view.evaluateJavascript(tab.lateScript + Shield.sharedScript(), null)
+        tab.lateScript = ""
+    }
+
+    private fun originOf(url: String): String? {
+        val u = Uri.parse(url)
+        val scheme = u.scheme ?: return null
+        val host = u.host ?: return null
+        if (scheme != "http" && scheme != "https") return null
+        return "$scheme://$host" + if (u.port != -1) ":${u.port}" else ""
+    }
+
+    private fun show(web: WebView, model: BrowserModel, target: LinkTarget): Boolean {
+        if (target.link == null && target.image == null) return false
+        web.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        model.link = target
+        return true
+    }
+
+    /** How far a page is pulled down before letting go reloads it. */
+    fun pullToReload(context: Context) = 96f * context.resources.displayMetrics.density
 
     private fun readColour(view: WebView, tab: Tab) {
         view.evaluateJavascript(COLOUR_SCRIPT) { raw ->

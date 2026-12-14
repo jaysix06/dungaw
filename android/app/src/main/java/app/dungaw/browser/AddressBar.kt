@@ -293,7 +293,19 @@ private fun Capsule(
                             Txt(tab.host, Type.Body.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), c.label)
                         }
                     }
-                    RoundButton(Glyphs.More, "More options", onMenu, visual = 40.dp, layer = null, enabled = enabled)
+                    Box {
+                        RoundButton(Glyphs.More, if (Updates.available != null) "More options, update ready" else "More options", onMenu, visual = 40.dp, layer = null, enabled = enabled)
+                        // A newer Dungaw is ready: one small dot, nothing louder.
+                        if (Updates.available != null) {
+                            Box(
+                                Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 12.dp, end = 10.dp)
+                                    .size(7.dp)
+                                    .background(c.label, androidx.compose.foundation.shape.CircleShape),
+                            )
+                        }
+                    }
                 }
             }
         }
