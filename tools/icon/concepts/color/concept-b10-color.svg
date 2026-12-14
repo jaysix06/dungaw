@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+<!-- Dungaw B10 in Ochre & ink. -->
+<defs><linearGradient id="t-b10" x1="0" y1="0" x2="0" y2="256" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#F5E6BC"/><stop offset="1" stop-color="#E8C877"/></linearGradient>
+<linearGradient id="m-b10" x1="0" y1="24" x2="0" y2="232" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#2D2C5A"/><stop offset="1" stop-color="#17163A"/></linearGradient></defs>
+<path fill="url(#t-b10)" d="M59 0 H197 A59 59 0 0 1 256 59 V197 A59 59 0 0 1 197 256 H59 A59 59 0 0 1 0 197 V59 A59 59 0 0 1 59 0 Z"/>
+<g transform="translate(35.84 35.84) scale(0.72)">
+<path fill="none" stroke="url(#m-b10)" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"  d="M62,212 V112 C62,70 92,42 128,42 C164,42 194,70 194,112 V198 C194,207 188,212 180,212 H108 C100,212 98,206 98,198 V132 C98,110 112,96 128,96 C144,96 158,110 158,132 V178"/>
+</g>
+</svg>

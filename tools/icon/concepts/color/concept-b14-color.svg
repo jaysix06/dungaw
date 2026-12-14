@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+<!-- Dungaw B14 in Rose. -->
+<defs><linearGradient id="t-b14" x1="0" y1="0" x2="0" y2="256" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#F9D2D8"/><stop offset="1" stop-color="#EE9AA8"/></linearGradient>
+<linearGradient id="m-b14" x1="0" y1="24" x2="0" y2="232" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#6A2434"/><stop offset="1" stop-color="#3E1019"/></linearGradient></defs>
+<path fill="url(#t-b14)" d="M59 0 H197 A59 59 0 0 1 256 59 V197 A59 59 0 0 1 197 256 H59 A59 59 0 0 1 0 197 V59 A59 59 0 0 1 59 0 Z"/>
+<g transform="translate(35.84 35.84) scale(0.72)">
+<path fill="url(#m-b14)" transform="rotate(0 128 128)" d="M114,96 V44 A14,14 0 0 1 142,44 V96 A6,6 0 0 1 136,102 H120 A6,6 0 0 1 114,96 Z"/><path fill="url(#m-b14)" transform="rotate(60 128 128)" d="M114,96 V44 A14,14 0 0 1 142,44 V96 A6,6 0 0 1 136,102 H120 A6,6 0 0 1 114,96 Z"/><path fill="url(#m-b14)" transform="rotate(120 128 128)" d="M114,96 V44 A14,14 0 0 1 142,44 V96 A6,6 0 0 1 136,102 H120 A6,6 0 0 1 114,96 Z"/><path fill="url(#m-b14)" transform="rotate(180 128 128)" d="M114,96 V44 A14,14 0 0 1 142,44 V96 A6,6 0 0 1 136,102 H120 A6,6 0 0 1 114,96 Z"/><path fill="url(#m-b14)" transform="rotate(240 128 128)" d="M114,96 V44 A14,14 0 0 1 142,44 V96 A6,6 0 0 1 136,102 H120 A6,6 0 0 1 114,96 Z"/><path fill="url(#m-b14)" transform="rotate(300 128 128)" d="M114,96 V44 A14,14 0 0 1 142,44 V96 A6,6 0 0 1 136,102 H120 A6,6 0 0 1 114,96 Z"/><path fill="url(#m-b14)" fill-rule="evenodd" d="M112,128 A16,16 0 1 0 144,128 A16,16 0 1 0 112,128 Z"/>
+</g>
+</svg>

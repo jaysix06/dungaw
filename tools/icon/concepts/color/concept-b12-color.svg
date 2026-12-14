@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+<!-- Dungaw B12 in Terracotta. -->
+<defs><linearGradient id="t-b12" x1="0" y1="0" x2="0" y2="256" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#F4B184"/><stop offset="1" stop-color="#D7623A"/></linearGradient>
+<linearGradient id="m-b12" x1="0" y1="24" x2="0" y2="232" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#47190A"/><stop offset="1" stop-color="#2A0E04"/></linearGradient></defs>
+<path fill="url(#t-b12)" d="M59 0 H197 A59 59 0 0 1 256 59 V197 A59 59 0 0 1 197 256 H59 A59 59 0 0 1 0 197 V59 A59 59 0 0 1 59 0 Z"/>
+<g transform="translate(35.84 35.84) scale(0.72)">
+<path fill="url(#m-b12)" fill-rule="evenodd" d="M24,128 A104,104 0 1 0 232,128 A104,104 0 1 0 24,128 Z M44,128 A84,84 0 1 0 212,128 A84,84 0 1 0 44,128 Z"/><path fill="url(#m-b12)" fill-rule="evenodd" d="M50,170 C74,140 104,134 128,150 C150,164 176,152 206,140 C200,180 168,206 128,208 C92,208 62,192 50,170 Z M142,98 A16,16 0 1 0 174,98 A16,16 0 1 0 142,98 Z"/>
+</g>
+</svg>

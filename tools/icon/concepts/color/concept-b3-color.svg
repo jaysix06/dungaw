@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+<!-- Dungaw B3 in Plum. -->
+<defs><linearGradient id="t-b3" x1="0" y1="0" x2="0" y2="256" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#4E2749"/><stop offset="1" stop-color="#291326"/></linearGradient>
+<linearGradient id="m-b3" x1="0" y1="24" x2="0" y2="232" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#F8D3E6"/><stop offset="1" stop-color="#E39BC1"/></linearGradient></defs>
+<path fill="url(#t-b3)" d="M59 0 H197 A59 59 0 0 1 256 59 V197 A59 59 0 0 1 197 256 H59 A59 59 0 0 1 0 197 V59 A59 59 0 0 1 59 0 Z"/>
+<g transform="translate(35.84 35.84) scale(0.72)">
+<path fill="none" stroke="url(#m-b3)" stroke-width="24" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="104 26" stroke-dashoffset="40" d="M60,210 V120 A68,68 0 0 1 196,120 V210 Z"/><path fill="url(#m-b3)" fill-rule="evenodd" d="M98,146 A30,30 0 1 0 158,146 A30,30 0 1 0 98,146 Z"/>
+</g>
+</svg>

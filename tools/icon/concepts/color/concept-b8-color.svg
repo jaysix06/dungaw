@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+<!-- Dungaw B8 in Ember. -->
+<defs><linearGradient id="t-b8" x1="0" y1="0" x2="0" y2="256" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#2E1D10"/><stop offset="1" stop-color="#140B05"/></linearGradient>
+<linearGradient id="m-b8" x1="0" y1="24" x2="0" y2="232" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FFDC8E"/><stop offset="1" stop-color="#F59E2A"/></linearGradient></defs>
+<path fill="url(#t-b8)" d="M59 0 H197 A59 59 0 0 1 256 59 V197 A59 59 0 0 1 197 256 H59 A59 59 0 0 1 0 197 V59 A59 59 0 0 1 59 0 Z"/>
+<g transform="translate(35.84 35.84) scale(0.72)">
+<path fill="url(#m-b8)" fill-rule="evenodd" d="M99.3,135.8 C99.5,129.2 99.9,129.7 100.9,127 C101.8,124.3 103.4,121.6 105.2,119.4 C107,117.1 109.2,115.1 111.6,113.5 C114,111.8 116.7,110.5 119.4,109.6 C122.1,108.7 125.1,108.2 128,108.3 C130.9,108.3 133.9,108.8 136.6,109.7 C139.3,110.6 141.9,112.1 144.2,113.8 C146.6,115.5 148.7,117.6 150.4,119.8 C152.2,122.1 153.7,124.6 154.7,127.3 C155.7,130 156.2,129.3 156.6,135.8 C156.9,142.4 157.3,157.2 156.8,166.6 C156.2,175.9 154.7,187.1 153.2,192 C151.7,196.8 152,195.2 147.8,195.6 C143.6,196.1 134.5,194.8 128,194.6 C121.5,194.4 112.7,195.2 108.6,194.5 C104.5,193.8 105,195.4 103.5,190.6 C102,185.9 100.4,175.4 99.7,166.2 C99,157.1 99.2,142.3 99.3,135.8 Z"/><path fill="none" stroke="url(#m-b8)" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"  d="M76,214 V134 A52,52 0 0 1 180,134 V214"/><path fill="none" stroke="url(#m-b8)" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="40 22" d="M48,214 V134 A80,80 0 0 1 208,134 V214"/>
+</g>
+</svg>
