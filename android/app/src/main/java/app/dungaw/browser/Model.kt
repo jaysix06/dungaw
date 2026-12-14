@@ -165,9 +165,9 @@ class BrowserModel(context: Context) {
     private val siteColourCache = mutableMapOf<String, Int>()
     private var siteColoursChanged = false
 
-    /** The colour Dungaw wears now: the current tab's site's, unless it's private, blank, an error or Site colours is off. */
+    /** The colour Dungaw wears now: the current tab's site's, unless it's private, blank, an error, Site colours is off or the welcome is showing. */
     val themeSeed: Int?
-        get() = current.takeIf { siteColours && !it.private && !it.blank && it.error == null }?.seed
+        get() = current.takeIf { welcomed && siteColours && !it.private && !it.blank && it.error == null }?.seed
 
     /** The bar folds to the site's name while reading down a page. */
     var barFolded by mutableStateOf(false)
