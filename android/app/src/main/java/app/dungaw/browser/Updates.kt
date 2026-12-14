@@ -10,7 +10,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.core.content.FileProvider
+import android.app.PendingIntent
+import android.content.pm.PackageInstaller
+import android.os.Build
+import android.provider.Settings
+import androidx.core.content.IntentCompat
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -24,21 +28,23 @@ import org.json.JSONObject
 
 /**
  * Updates come from the same place as the desktop app's: Dungaw's releases on GitHub, tagged
- * android-v1.2.3. Dungaw looks when it's opened (at most once an hour). When there's a newer
- * one, a card offers it: Update now, Later (asks again when Dungaw is opened an hour or more
- * later) or
- * Not today (asks again tomorrow). The download happens in the card, then Android's installer
- * asks before installing; Android also checks the new APK is signed by the same key as this
- * one. Each check is written to updates.log, on this phone only.
+ * android-v1.2.3. Dungaw looks each time it's opened. When there's a newer one, a card offers
+ * it: Update now, Later (asks again when Dungaw is opened an hour or more later) or Not today
+ * (asks again tomorrow). The download happens in the card; Dungaw then installs it through
+ * Android's package installer, which asks before installing and checks the new APK is signed by
+ * the same key as this one, and the card follows the install to the end. Each check is written
+ * to updates.log, on this phone only.
  */
 object Updates {
     private const val RELEASES = "https://api.github.com/repos/jaysix06/dungaw/releases?per_page=30"
     const val RELEASES_PAGE = "https://github.com/jaysix06/dungaw/releases"
     private const val HOUR = 60 * 60 * 1000L
+    /** Opening Dungaw again within this long doesn't look again: switching apps back and forth isn't opening it. */
+    private const val REOPEN = 2 * 60 * 1000L
 
     data class Release(val version: String, val apk: String, val size: Long, val notes: List<String> = emptyList(), val page: String = RELEASES_PAGE)
 
-    enum class State { Idle, Checking, Downloading, Ready, Failed }
+    enum class State { Idle, Checking, Downloading, Ready, Installing, Failed, InstallFailed }
 
     var available by mutableStateOf<Release?>(null)
         private set
@@ -59,6 +65,12 @@ object Updates {
     var checkFailed by mutableStateOf(false)
         private set
 
+    /** Why the last install didn't finish, for the card. */
+    var installProblem by mutableStateOf<String?>(null)
+        private set
+    /** Sent to Android's setting to let Dungaw install apps; the install carries on when allowed. */
+    private var waitingForPermission = false
+
     @Volatile private var cancelled = false
     private var ready: File? = null
 
@@ -77,17 +89,21 @@ object Updates {
         this.files = files
     }
 
-    /** Called when Dungaw comes to the front: offers what's known, and looks again if it's been an hour. */
-    fun checkIfDue() {
+    /** Called when Dungaw comes to the front: offers what's known, and looks again. */
+    fun checkIfDue(activity: Activity) {
         if (!::app.isInitialized) return
         if (available == null) prefs.getString("updateFound", null)?.let(::decode)?.takeIf { newer(it.version, installed) }?.let { available = it }
         offerIfDue()
-        if (System.currentTimeMillis() - prefs.getLong("updateCheck", 0) >= HOUR) check()
+        if (waitingForPermission && app.packageManager.canRequestPackageInstalls()) {
+            waitingForPermission = false
+            install(activity)
+        }
+        if (System.currentTimeMillis() - prefs.getLong("updateCheck", 0) >= REOPEN) check()
     }
 
     /** Asks GitHub for the newest release. A [manual] check (from Settings) opens the card for what it finds. */
     fun check(manual: Boolean = false) {
-        if (state == State.Checking || state == State.Downloading) return
+        if (state == State.Checking || state == State.Downloading || state == State.Installing) return
         upToDate = false
         checkFailed = false
         val before = state
@@ -142,6 +158,7 @@ object Updates {
     fun later() {
         if (state == State.Downloading) cancel()
         if (state == State.Failed) state = State.Idle
+        if (state == State.InstallFailed) state = if (ready?.exists() == true) State.Ready else State.Idle
         prefs.edit().putLong("updateLaterAt", System.currentTimeMillis()).apply()
         cardOpen = false
     }
@@ -157,12 +174,12 @@ object Updates {
         cancelled = true
     }
 
-    /** Update now: downloads the new APK in the card, then hands it to Android's installer. */
+    /** Update now: downloads the new APK in the card, then installs it. */
     fun download(activity: Activity) {
         val r = available ?: return
         ready?.takeIf { it.exists() }?.let {
             state = State.Ready
-            openInstaller(activity, it)
+            install(activity)
             return
         }
         if (state == State.Downloading) return
@@ -192,22 +209,109 @@ object Updates {
                     }
                     return@post
                 }
-                log("Downloaded ${r.version}, opening the installer")
+                log("Downloaded ${r.version}")
                 ready = apk
                 state = State.Ready
-                if (cardOpen) openInstaller(activity, apk)
+                if (cardOpen) install(activity)
             }
         }
     }
 
-    /** Android's own install screen; it asks to confirm, and the first time to let Dungaw install apps. */
-    fun openInstaller(activity: Activity, file: File? = null) {
-        val apk = file ?: ready ?: return
-        val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.files", apk)
-        val install = Intent(Intent.ACTION_VIEW)
-            .setDataAndType(uri, "application/vnd.android.package-archive")
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        runCatching { activity.startActivity(install) }.onFailure { state = State.Failed }
+    /** Install: Android's package installer takes the downloaded APK, asks to confirm, and reports back to the card. */
+    fun install(activity: Activity) {
+        val apk = ready?.takeIf { it.exists() } ?: return download(activity)
+        if (state == State.Installing) return
+        // The first time, Android has to be told Dungaw may install apps; it carries on once that's allowed.
+        if (!app.packageManager.canRequestPackageInstalls()) {
+            waitingForPermission = true
+            runCatching {
+                activity.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${app.packageName}")))
+            }.onFailure {
+                waitingForPermission = false
+                installFailed("Android couldn’t open the setting that lets Dungaw install apps.")
+            }
+            return
+        }
+        val version = available?.version.orEmpty()
+        state = State.Installing
+        installProblem = null
+        io.execute {
+            val started = runCatching {
+                val installer = app.packageManager.packageInstaller
+                val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+                    setAppPackageName(app.packageName)
+                    setSize(apk.length())
+                }
+                val id = installer.createSession(params)
+                try {
+                    installer.openSession(id).use { s ->
+                        apk.inputStream().use { input ->
+                            s.openWrite("dungaw.apk", 0, apk.length()).use { out ->
+                                input.copyTo(out, 64 * 1024)
+                                s.fsync(out)
+                            }
+                        }
+                        val answer = Intent(app, UpdateInstallReceiver::class.java).setPackage(app.packageName)
+                        val mutable = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
+                        s.commit(PendingIntent.getBroadcast(app, id, answer, PendingIntent.FLAG_UPDATE_CURRENT or mutable).intentSender)
+                    }
+                } catch (e: Exception) {
+                    runCatching { installer.abandonSession(id) }
+                    throw e
+                }
+                id
+            }
+            main.post {
+                started.onSuccess { log("Handed $version to Android to install") }
+                    .onFailure { installFailed("Android couldn’t start installing it.", it.message) }
+            }
+        }
+    }
+
+    /** Android's answers about the install: its confirm screen to show, then how it ended. */
+    internal fun installAnswered(context: Context, intent: Intent) {
+        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
+        when (status) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                val confirm = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
+                if (confirm == null) {
+                    installFailed("Android didn’t show its install screen.", message)
+                    return
+                }
+                runCatching { context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    .onFailure { installFailed("Android didn’t show its install screen.", it.message) }
+            }
+            // Android closes Dungaw as it replaces it; the new version opens next time.
+            PackageInstaller.STATUS_SUCCESS -> log("Installed")
+            PackageInstaller.STATUS_FAILURE_ABORTED -> {
+                log("Install cancelled")
+                state = State.Ready
+            }
+            else -> {
+                if (status == PackageInstaller.STATUS_FAILURE_INVALID) {
+                    ready?.delete()
+                    ready = null
+                }
+                installFailed(
+                    when (status) {
+                        PackageInstaller.STATUS_FAILURE_BLOCKED -> "Android or Play Protect stopped it."
+                        PackageInstaller.STATUS_FAILURE_CONFLICT -> "It doesn’t match the Dungaw you have. Install it from the release page."
+                        PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> "This phone can’t run this version."
+                        PackageInstaller.STATUS_FAILURE_INVALID -> "The download was damaged. Try again to download it afresh."
+                        PackageInstaller.STATUS_FAILURE_STORAGE -> "There isn’t enough space. Free some up and try again."
+                        else -> "Android couldn’t install it."
+                    },
+                    "status $status ${message.orEmpty()}",
+                )
+            }
+        }
+    }
+
+    private fun installFailed(problem: String, detail: String? = null) {
+        log("Couldn’t install: $problem ${detail.orEmpty()}".trim())
+        installProblem = problem
+        state = State.InstallFailed
     }
 
     fun openReleasePage(activity: Activity) {
@@ -258,35 +362,52 @@ object Updates {
         conn.setRequestProperty("Accept", "application/vnd.github+json")
         conn.connectTimeout = 15_000
         conn.readTimeout = 20_000
+        // Asks only whether anything changed since the last answer: an unchanged answer is quick
+        // and doesn't count against GitHub's limit, so Dungaw can look every time it's opened.
+        val known = prefs.getString("updateLatest", null)
+        val tag = prefs.getString("updateEtag", null)
+        if (known != null && tag != null) conn.setRequestProperty("If-None-Match", tag)
         try {
-            if (conn.responseCode != 200) throw IllegalStateException("HTTP ${conn.responseCode}")
-            val releases = JSONArray(conn.inputStream.bufferedReader().readText())
-            var best: Release? = null
-            for (i in 0 until releases.length()) {
-                val rel = releases.getJSONObject(i)
-                if (rel.optBoolean("draft") || rel.optBoolean("prerelease")) continue
-                val tag = rel.optString("tag_name")
-                if (!tag.startsWith("android-v")) continue
-                val version = tag.removePrefix("android-v")
-                val assets = rel.optJSONArray("assets") ?: continue
-                for (j in 0 until assets.length()) {
-                    val a = assets.getJSONObject(j)
-                    if (!a.optString("name").endsWith(".apk")) continue
-                    val r = Release(
-                        version,
-                        a.getString("browser_download_url"),
-                        a.optLong("size"),
-                        releaseNotes(rel.optString("body")),
-                        rel.optString("html_url").takeIf { it.startsWith("https://github.com/") } ?: RELEASES_PAGE,
-                    )
-                    if (best == null || newer(r.version, best.version)) best = r
-                    break
-                }
+            if (conn.responseCode == HttpURLConnection.HTTP_NOT_MODIFIED && known != null) {
+                return known.takeIf { it.isNotEmpty() }?.let(::decode)
             }
+            if (conn.responseCode != 200) throw IllegalStateException("HTTP ${conn.responseCode}")
+            val best = newest(JSONArray(conn.inputStream.bufferedReader().readText()))
+            prefs.edit()
+                .putString("updateLatest", best?.let(::encode).orEmpty())
+                .putString("updateEtag", conn.getHeaderField("ETag"))
+                .apply()
             return best
         } finally {
             conn.disconnect()
         }
+    }
+
+    /** The newest android-v release with an APK, of those GitHub listed. */
+    private fun newest(releases: JSONArray): Release? {
+        var best: Release? = null
+        for (i in 0 until releases.length()) {
+            val rel = releases.getJSONObject(i)
+            if (rel.optBoolean("draft") || rel.optBoolean("prerelease")) continue
+            val tag = rel.optString("tag_name")
+            if (!tag.startsWith("android-v")) continue
+            val version = tag.removePrefix("android-v")
+            val assets = rel.optJSONArray("assets") ?: continue
+            for (j in 0 until assets.length()) {
+                val a = assets.getJSONObject(j)
+                if (!a.optString("name").endsWith(".apk")) continue
+                val r = Release(
+                    version,
+                    a.getString("browser_download_url"),
+                    a.optLong("size"),
+                    releaseNotes(rel.optString("body")),
+                    rel.optString("html_url").takeIf { it.startsWith("https://github.com/") } ?: RELEASES_PAGE,
+                )
+                if (best == null || newer(r.version, best.version)) best = r
+                break
+            }
+        }
+        return best
     }
 
     private fun newer(a: String, b: String) = isNewerVersion(a, b)
@@ -305,6 +426,7 @@ object Updates {
     }
 
     private fun log(line: String) {
+        if (!::files.isInitialized) return
         val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).format(Date())
         val old = files.read("updates.log").orEmpty().lines().filter { it.isNotBlank() }.takeLast(199)
         files.write("updates.log", (old + "$stamp  $line").joinToString("\n") + "\n")
@@ -341,3 +463,8 @@ fun releaseNotes(body: String, most: Int = 5): List<String> =
         .filter { it.isNotEmpty() }
         .take(most)
         .toList()
+
+/** Receives Android's answers about an update being installed (see [Updates.install]). */
+class UpdateInstallReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) = Updates.installAnswered(context, intent)
+}

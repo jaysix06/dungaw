@@ -1,5 +1,13 @@
 package app.dungaw.browser
 
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.rememberInfiniteTransition
 import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -65,7 +73,7 @@ import app.dungaw.ui.theme.Space
 import app.dungaw.ui.theme.Type
 import kotlinx.coroutines.delay
 
-private enum class Phase { Offer, Downloading, Ready, Failed }
+private enum class Phase { Offer, Downloading, Ready, Installing, Failed, InstallFailed }
 
 /**
  * The update card: shown a moment after Dungaw opens when a newer version is out. The mark,
@@ -96,9 +104,11 @@ fun UpdateCard(allowed: Boolean) {
         Updates.State.Downloading -> Phase.Downloading
         Updates.State.Ready -> Phase.Ready
         Updates.State.Failed -> Phase.Failed
+        Updates.State.Installing -> Phase.Installing
+        Updates.State.InstallFailed -> Phase.InstallFailed
         else -> Phase.Offer
     }
-    val downloading = phase == Phase.Downloading
+    val downloading = phase == Phase.Downloading || phase == Phase.Installing
     BackHandler(open) { Updates.later() }
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -138,6 +148,8 @@ fun UpdateCard(allowed: Boolean) {
                         Phase.Downloading -> "Downloading"
                         Phase.Ready -> "Ready to install"
                         Phase.Failed -> "Couldn’t download"
+                        Phase.Installing -> "Installing"
+                        Phase.InstallFailed -> "Couldn’t install"
                     }.uppercase(),
                     Type.Badge.copy(letterSpacing = 1.4.sp),
                     c.secondaryLabel,
@@ -193,9 +205,29 @@ fun UpdateCard(allowed: Boolean) {
                             })
                         }
                         Phase.Ready -> {
-                            PillButton("Install", { Updates.openInstaller(activity) }, Modifier.fillMaxWidth(), height = Size.ButtonLarge)
+                            PillButton("Install", { Updates.install(activity) }, Modifier.fillMaxWidth(), height = Size.ButtonLarge)
                             Caption("Android asks you to confirm. The first time, it also asks you to let Dungaw install apps.")
                             Words("Later" to { Updates.later() })
+                        }
+                        Phase.Installing -> {
+                            // Android's install screen can be slow, or stall; after a while the card offers another way.
+                            var slow by remember { mutableStateOf(false) }
+                            LaunchedEffect(Unit) {
+                                delay(45_000)
+                                slow = true
+                            }
+                            Track(null)
+                            Caption(
+                                if (slow) "Still installing. If Android seems stuck, install it from the release page instead."
+                                else "Android asks you to confirm, then installs it. Dungaw closes when it’s done; open it again to use the new version.",
+                                Modifier.padding(top = Space.S3),
+                            )
+                            if (slow) Words("Release page" to { Updates.openReleasePage(activity) })
+                        }
+                        Phase.InstallFailed -> {
+                            Caption(Updates.installProblem ?: "Android couldn’t install it.", Modifier.padding(bottom = Space.S3))
+                            PillButton("Try again", { Updates.install(activity) }, Modifier.fillMaxWidth(), height = Size.ButtonLarge)
+                            Words("Close" to { Updates.later() }, "Release page" to { Updates.openReleasePage(activity) })
                         }
                         Phase.Failed -> {
                             Caption("Couldn’t download the update. Check your connection and try again.", Modifier.padding(bottom = Space.S3))
@@ -229,26 +261,38 @@ private fun Notes(notes: List<String>, modifier: Modifier) {
     }
 }
 
-/** The progress line: filled as far as the download has got, or sweeping while the size is unknown. */
+/** The progress line: filled as far as the download has got, or sweeping while there's no telling how far. */
 @Composable
 private fun Track(fraction: Float?) {
     val c = LocalColors.current
     val reduced = LocalReducedMotion.current
     val shown by animateFloatAsState(fraction ?: 0f, Motion.timed(Motion.STANDARD, reduced), label = "update progress")
+    val sweep = if (fraction == null && !reduced) {
+        rememberInfiniteTransition(label = "sweep").animateFloat(
+            0f, 1f, infiniteRepeatable(tween(1300, easing = FastOutSlowInEasing)), label = "sweep",
+        )
+    } else {
+        null
+    }
     Box(
         Modifier
             .padding(top = 6.dp)
             .fillMaxWidth()
             .height(6.dp)
-            .background(c.controlFill, RoundedCornerShape(50)),
-    ) {
-        Box(
-            Modifier
-                .fillMaxWidth(if (fraction == null) 0.3f else shown)
-                .fillMaxHeight()
-                .background(c.label, RoundedCornerShape(50)),
-        )
-    }
+            .drawBehind {
+                val round = CornerRadius(size.height / 2)
+                drawRoundRect(c.controlFill, cornerRadius = round)
+                if (fraction != null) {
+                    drawRoundRect(c.label, size = androidx.compose.ui.geometry.Size(size.width * shown, size.height), cornerRadius = round)
+                } else {
+                    val w = size.width * 0.3f
+                    val x = (sweep?.value ?: 0.6f) * (size.width + w) - w
+                    clipRect {
+                        drawRoundRect(c.label, topLeft = Offset(x, 0f), size = androidx.compose.ui.geometry.Size(w, size.height), cornerRadius = round)
+                    }
+                }
+            },
+    )
 }
 
 @Composable

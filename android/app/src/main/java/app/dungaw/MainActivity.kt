@@ -136,7 +136,7 @@ class MainActivity : ComponentActivity(), WebHost {
         super.onResume()
         model.tabs.forEach { it.web?.onResume() }
         DefaultBrowser.refresh(this)
-        Updates.checkIfDue()
+        Updates.checkIfDue(this)
     }
 
     companion object {

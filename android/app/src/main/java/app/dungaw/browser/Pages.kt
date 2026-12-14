@@ -207,8 +207,10 @@ fun SettingsPage(
                                     icon = Glyphs.Update,
                                     note = when (Updates.state) {
                                         Updates.State.Downloading -> "Downloading…"
-                                        Updates.State.Ready -> "Downloaded. Android asks before installing it."
+                                        Updates.State.Ready -> "Downloaded. Tap to install it."
                                         Updates.State.Failed -> "Couldn’t download it. Tap to try again."
+                                        Updates.State.Installing -> "Installing…"
+                                        Updates.State.InstallFailed -> "Couldn’t install it. Tap to see why."
                                         else -> "See what’s new and install it."
                                     },
                                     onClick = { Updates.showCard() },
