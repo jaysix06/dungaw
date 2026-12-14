@@ -22,7 +22,9 @@ Dungaw for Android phones (Android 10 and later), in native Kotlin and Jetpack C
 
 ## Design
 
-Built on the Melo UI system (`../melo-ui`): a monochrome grey ladder, one timing system (150, 220 and 320 ms, plus springs for anything that moves or lands), presses that always play out, and short haptics. Green belongs to the blocker alone. The selected tab sits on a soft plate, never an accent bar. Glass here is the light-glass recipe (fill, sheen, lit rim, hairline) without a live blur, because a WebView can't be recorded for glass to sample.
+Built on the Melo UI system (`../melo-ui`): a monochrome grey ladder, one timing system (150, 220 and 320 ms, plus springs for anything that moves or lands), presses that always play out, and short haptics. Green belongs to the blocker alone. The selected tab sits on a soft plate, never an accent bar. Glass here is the light-glass recipe (fill, sheen, lit rim, hairline) without a live blur.
+
+**Site colours.** Dungaw takes on the colour of the site you're on: red black on YouTube in dark mode, red white in light. The colour comes from the page's `theme-color` when it is a real colour, or else from the most colourful part of the site's icon. A grey site stays grey. Every colour role is rebuilt in that hue (`ui/theme/SitePalette.kt`) and crossfades over 700 ms, and Dungaw's own pages get a slow wash of it. Text is checked to stay readable on every tint. Private tabs and error pages stay grey, a site's colour is remembered so it shows from the first frame, and Clear history forgets them. The Site colours switch in Settings turns it off.
 
 The type is Satoshi, as on the desktop. Its licence allows embedding but not handing the file out, so it isn't in git: the build copies it from `../src/Dungaw/Assets/Fonts` or fetches it from Fontshare (`buildSrc/src/main/kotlin/FetchSatoshi.kt`).
 

@@ -59,6 +59,8 @@ import app.dungaw.ui.Glyphs
 import app.dungaw.ui.Haptic
 import app.dungaw.ui.LocalHaptics
 import app.dungaw.ui.components.Layer
+import app.dungaw.ui.components.LocalWashed
+import app.dungaw.ui.components.washed
 import app.dungaw.ui.components.RoundButton
 import app.dungaw.ui.components.Txt
 import app.dungaw.ui.components.rememberPresence
@@ -189,14 +191,17 @@ fun PushedPage(open: Boolean, onBack: () -> Unit, content: LazyListScope.() -> U
                     translationX = (1f - p.shown.value) * size.width
                     shadowElevation = if (p.shown.value < 1f) 24.dp.toPx() else 0f
                 }
-                .background(c.background)
+                .washed()
                 .clickable(remember { MutableInteractionSource() }, indication = null) {},
         ) {
-            LazyColumn(
-                Modifier.fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(top = top + Size.Touch + Space.S2, bottom = 48.dp),
-                content = content,
-            )
+            // The groups on the page take a veil, so the wash shows through them.
+            androidx.compose.runtime.CompositionLocalProvider(LocalWashed provides true) {
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(top = top + Size.Touch + Space.S2, bottom = 48.dp),
+                    content = content,
+                )
+            }
             // The status-bar fade: the page colour easing out over the clock.
             Box(
                 Modifier

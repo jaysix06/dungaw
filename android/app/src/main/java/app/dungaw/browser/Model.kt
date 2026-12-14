@@ -75,6 +75,12 @@ class Tab(val id: Long, val private: Boolean, initialUrl: String = "") {
     /** The page's own colour (its theme-color, else its background), once read. */
     var pageColor by mutableStateOf<Color?>(null)
     var favicon by mutableStateOf<ImageBitmap?>(null)
+    /** The site's own colour, for Dungaw to take on (see SiteColour); held while a new page loads. */
+    var seed by mutableStateOf<Int?>(null)
+    /** What the seed is read from: the page's theme-color and its icon's colour. */
+    var themeColor: Int? = null
+    var iconAccent: Int? = null
+    var iconRead = false
     var thumbnail by mutableStateOf<ImageBitmap?>(null)
     var desktop by mutableStateOf(false)
     var error by mutableStateOf<PageError?>(null)
@@ -154,6 +160,14 @@ class BrowserModel(context: Context) {
     /** Answers sites were given, by "host|access". Private tabs' answers are kept apart, in memory. */
     private val permissions = mutableStateMapOf<String, Permission>()
     private val privatePermissions = mutableStateMapOf<String, Permission>()
+
+    /** Each site's colour, so a site seen before is in its colour from the first frame. Never private tabs'. */
+    private val siteColourCache = mutableMapOf<String, Int>()
+    private var siteColoursChanged = false
+
+    /** The colour Dungaw wears now: the current tab's site's, unless it's private, blank, an error or Site colours is off. */
+    val themeSeed: Int?
+        get() = current.takeIf { siteColours && !it.private && !it.blank && it.error == null }?.seed
 
     /** The bar folds to the site's name while reading down a page. */
     var barFolded by mutableStateOf(false)
@@ -292,6 +306,41 @@ class BrowserModel(context: Context) {
     fun clearHistory() {
         history.clear()
         saveHistory()
+        siteColourCache.clear()
+        files.write("site-colours.json", "{}")
+        siteColoursChanged = false
+    }
+
+    /** [tab] went to another site: its colour from before if it has one; otherwise the last colour holds until the new one is read. */
+    fun siteChanged(tab: Tab) {
+        tab.themeColor = null
+        tab.iconAccent = null
+        tab.iconRead = false
+        if (!tab.private) siteColourCache[tab.host]?.let { tab.seed = it }
+    }
+
+    /**
+     * Reads [tab]'s colour again from its theme-color and icon. Once the page is in ([final]) and
+     * its icon has been read, finding no colour means the site is grey.
+     */
+    fun recolour(tab: Tab, final: Boolean = false) {
+        if (tab.private) return
+        val host = tab.host
+        val seed = SiteColour.seed(tab.themeColor, tab.iconAccent)
+        if (seed != null) {
+            tab.seed = seed
+            if (siteColourCache[host] != seed) {
+                siteColourCache[host] = seed
+                siteColoursChanged = true
+            }
+        } else if (final) {
+            if (tab.iconRead) {
+                tab.seed = null
+                if (siteColourCache.remove(host) != null) siteColoursChanged = true
+            } else {
+                tab.seed = siteColourCache[host]
+            }
+        }
     }
 
     fun removeVisit(v: Visit) {
@@ -421,6 +470,12 @@ class BrowserModel(context: Context) {
     /** Writes the open tabs and each one's pages. Private tabs are never kept. */
     fun saveSession() {
         main.removeCallbacks(saveSoon)
+        if (siteColoursChanged) {
+            siteColoursChanged = false
+            val o = JSONObject()
+            siteColourCache.forEach { (host, c) -> o.put(host, c) }
+            files.write("site-colours.json", o.toString())
+        }
         val kept = tabs.filter { !it.private && !it.blank }
         val list = JSONArray()
         kept.forEach { t -> list.put(JSONObject().put("id", t.id).put("url", t.url).put("title", t.title)) }
@@ -496,6 +551,10 @@ class BrowserModel(context: Context) {
         runCatching {
             val p = JSONObject(files.read("permissions.json") ?: "{}")
             p.keys().forEach { k -> Permission.entries.firstOrNull { it.name == p.getString(k) }?.let { permissions[k] = it } }
+        }
+        runCatching {
+            val o = JSONObject(files.read("site-colours.json") ?: "{}")
+            o.keys().forEach { k -> siteColourCache[k] = o.getInt(k) }
         }
         if (prefs.contains("history") || prefs.contains("bookmarks")) {
             saveHistory()

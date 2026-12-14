@@ -97,13 +97,15 @@ fun Footnote(text: String) {
  */
 @Composable
 fun Group(modifier: Modifier = Modifier, rows: List<@Composable () -> Unit>) {
+    // Over the wash, a veil: the colour shows through the group.
+    val surface = LocalColors.current.let { if (LocalWashed.current && it.accent.alpha > 0f) it.surface.copy(alpha = 0.72f) else it.surface }
     val c = LocalColors.current
     Column(modifier.padding(horizontal = Space.S4), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         rows.forEachIndexed { i, row ->
             val top = if (i == 0) Corner.Panel else Corner.Inner
             val bottom = if (i == rows.lastIndex) Corner.Panel else Corner.Inner
             val shape = RoundedCornerShape(top, top, bottom, bottom)
-            Box(Modifier.fillMaxWidth().clip(shape).background(c.surface, shape)) { row() }
+            Box(Modifier.fillMaxWidth().clip(shape).background(surface, shape)) { row() }
         }
     }
 }

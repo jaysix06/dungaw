@@ -1,7 +1,7 @@
 package app.dungaw.ui.theme
 
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 /**
@@ -47,6 +47,8 @@ data class DungawColors(
     val glassRim: Color,
     val glassSheen: Color,
     val shadow: Color,
+    /** The site's own colour, made to read here; transparent while there is none. For the wash, the rim and the loading line only. */
+    val accent: Color = Color.Transparent,
 )
 
 private val White = Color(0xFFFAFAFA)
@@ -104,4 +106,4 @@ val LightColors = DungawColors(
     shadow = Color(0xFF13252F),
 )
 
-val LocalColors = staticCompositionLocalOf { DarkColors }
+val LocalColors = compositionLocalOf { DarkColors }

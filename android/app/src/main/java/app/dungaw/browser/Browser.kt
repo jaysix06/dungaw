@@ -66,7 +66,7 @@ fun DungawApp(model: BrowserModel) {
         ThemeChoice.Light -> false
         ThemeChoice.Dark -> true
     }
-    DungawTheme(dark) { Browser(model) }
+    DungawTheme(dark, seed = model.themeSeed) { Browser(model) }
 }
 
 private enum class SheetKind { Site, Menu, Licences }

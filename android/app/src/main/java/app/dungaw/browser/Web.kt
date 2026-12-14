@@ -113,13 +113,24 @@ object Web {
         else android.webkit.CookieManager.getInstance().getCookie(url)
     }.getOrNull()
 
-    /** Reads the page's own colour: its theme-color for this light or dark, else its background. */
+    /** Reads the page's own colours as "theme|background": its theme-color for this light or dark, and its background. */
     private const val COLOUR_SCRIPT = """(function(){
+var t='',b='';
 var ms=document.querySelectorAll('meta[name="theme-color"]');
-for(var i=0;i<ms.length;i++){var m=ms[i];if(!m.media||matchMedia(m.media).matches){if(m.content)return m.content;}}
+for(var i=0;i<ms.length;i++){var m=ms[i];if(!m.media||matchMedia(m.media).matches){if(m.content){t=m.content;break;}}}
 var e=[document.body,document.documentElement];
-for(var j=0;j<e.length;j++){if(!e[j])continue;var c=getComputedStyle(e[j]).backgroundColor;if(c&&c!=='transparent'&&c!=='rgba(0, 0, 0, 0)')return c;}
-return '';})()"""
+for(var j=0;j<e.length;j++){if(!e[j])continue;var c=getComputedStyle(e[j]).backgroundColor;if(c&&c!=='transparent'&&c!=='rgba(0, 0, 0, 0)'){b=c;break;}}
+return t+'|'+b;})()"""
+
+    /** The colour an icon is made of (see SiteColour.iconAccent), read from a copy at most 48 px across. */
+    fun iconAccent(icon: Bitmap): Int? = runCatching {
+        val soft = if (icon.config == Bitmap.Config.HARDWARE) icon.copy(Bitmap.Config.ARGB_8888, false) else icon
+        val scale = minOf(1f, 48f / maxOf(soft.width, soft.height))
+        val small = if (scale < 1f) Bitmap.createScaledBitmap(soft, maxOf(1, (soft.width * scale).toInt()), maxOf(1, (soft.height * scale).toInt()), true) else soft
+        val pixels = IntArray(small.width * small.height)
+        small.getPixels(pixels, 0, small.width, 0, 0, small.width, small.height)
+        SiteColour.iconAccent(pixels)
+    }.getOrNull()
 
     /** The shape of the video in full screen, to turn the phone the way it fits. */
     private const val VIDEO_SHAPE_SCRIPT = """(function(){
@@ -218,6 +229,13 @@ return v&&v.videoWidth?(v.videoWidth+'x'+v.videoHeight):'';})()"""
                 if (hostOf(url) != tab.host) {
                     tab.favicon = favicon?.asImageBitmap()
                     tab.pageColor = null
+                    tab.url = url
+                    model.siteChanged(tab)
+                    if (favicon != null) {
+                        tab.iconAccent = iconAccent(favicon)
+                        tab.iconRead = true
+                        model.recolour(tab)
+                    }
                     // A question from the last site goes unanswered once it's gone.
                     if (model.prompt?.tabId == tab.id) model.answerPrompt(false)
                 }
@@ -231,13 +249,13 @@ return v&&v.videoWidth?(v.videoWidth+'x'+v.videoHeight):'';})()"""
 
             override fun onPageCommitVisible(view: WebView, url: String) {
                 lateScripts(view, tab)
-                readColour(view, tab)
+                readColour(view, tab, model)
             }
 
             override fun onPageFinished(view: WebView, url: String) {
                 tab.loading = false
                 tab.progress = 1f
-                readColour(view, tab)
+                readColour(view, tab, model, final = true)
                 if (!tab.private) model.sessionChanged()
             }
 
@@ -295,6 +313,11 @@ return v&&v.videoWidth?(v.videoWidth+'x'+v.videoHeight):'';})()"""
 
             override fun onReceivedIcon(view: WebView, icon: Bitmap?) {
                 tab.favicon = icon?.asImageBitmap()
+                if (icon != null) {
+                    tab.iconAccent = iconAccent(icon)
+                    tab.iconRead = true
+                    model.recolour(tab, final = !tab.loading)
+                }
             }
 
             // Location and camera: the site asks in Dungaw's own words first; Android asks only
@@ -558,9 +581,15 @@ return v&&v.videoWidth?(v.videoWidth+'x'+v.videoHeight):'';})()"""
     /** How far a page is pulled down before letting go reloads it. */
     fun pullToReload(context: Context) = 96f * context.resources.displayMetrics.density
 
-    private fun readColour(view: WebView, tab: Tab) {
+    /** The strip takes the theme-color, else the background; Dungaw's own colour is read from both and the icon. */
+    private fun readColour(view: WebView, tab: Tab, model: BrowserModel, final: Boolean = false) {
         view.evaluateJavascript(COLOUR_SCRIPT) { raw ->
-            parseCssColour(raw?.trim('"').orEmpty())?.let { tab.pageColor = it }
+            val parts = raw?.trim('"').orEmpty().split('|')
+            val theme = parseCssColour(parts.getOrNull(0).orEmpty())
+            val background = parseCssColour(parts.getOrNull(1).orEmpty())
+            (theme ?: background)?.let { tab.pageColor = it }
+            tab.themeColor = theme?.toArgb()
+            model.recolour(tab, final)
         }
     }
 

@@ -167,7 +167,7 @@ fun SettingsPage(
                                 model.siteColours,
                                 model::chooseSiteColours,
                                 icon = Glyphs.Globe,
-                                note = "Paints the strip above the page in the site’s own colour.",
+                                note = "Dungaw takes on the colour of the site you’re on.",
                             )
                         },
                         @Composable {

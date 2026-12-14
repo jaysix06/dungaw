@@ -69,6 +69,7 @@ import app.dungaw.ui.Haptic
 import app.dungaw.ui.LocalHaptics
 import app.dungaw.ui.components.EmptyState
 import app.dungaw.ui.components.Layer
+import app.dungaw.ui.components.washed
 import app.dungaw.ui.components.LargeTitle
 import app.dungaw.ui.components.PillButton
 import app.dungaw.ui.components.PillStyle
@@ -136,7 +137,7 @@ fun TabsOverview(
         Modifier
             .fillMaxSize()
             .onGloballyPositioned { screen = it.boundsInRoot() }
-            .drawBehind { drawRect(c.background.copy(alpha = p.value.coerceIn(0f, 1f))) },
+            .washed { p.value.coerceIn(0f, 1f) },
     ) {
         Box(
             Modifier

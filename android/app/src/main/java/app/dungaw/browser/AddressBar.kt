@@ -434,7 +434,7 @@ private fun FoldedPill(tab: Tab, fold: androidx.compose.runtime.State<Float>, on
 }
 
 /**
- * A thin line along the foot of a bar while the page loads, in the ink's own grey. It
+ * A thin line along the foot of a bar while the page loads, in the site's colour (else the ink's grey). It
  * follows the load on a spring and fades once the page is in.
  */
 @Composable
@@ -450,7 +450,7 @@ private fun Modifier.progressLine(tab: Tab): Modifier {
         if (alpha > 0f) {
             val h = 2.dp.toPx()
             drawRoundRect(
-                c.label.copy(alpha = 0.55f * alpha),
+                (if (c.accent.alpha > 0f) c.accent.copy(alpha = c.accent.alpha * 0.9f * alpha) else c.label.copy(alpha = 0.55f * alpha)),
                 topLeft = Offset(size.height / 2, size.height - h - 1.5.dp.toPx()),
                 size = androidx.compose.ui.geometry.Size((size.width - size.height) * p.value, h),
                 cornerRadius = CornerRadius(h / 2),
