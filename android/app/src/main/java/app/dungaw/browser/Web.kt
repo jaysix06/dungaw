@@ -125,6 +125,7 @@ return '';})()"""
     private const val VIDEO_SHAPE_SCRIPT = """(function(){
 var e=document.fullscreenElement||document.webkitFullscreenElement;
 var v=e&&(e.tagName==='VIDEO'?e:e.querySelector('video'));
+if(!v){var a=document.querySelectorAll('video');for(var i=0;i<a.length;i++){if(a[i].videoWidth&&(!v||!a[i].paused))v=a[i];}}
 return v&&v.videoWidth?(v.videoWidth+'x'+v.videoHeight):'';})()"""
 
     private val desktopAgent =
@@ -360,11 +361,22 @@ return v&&v.videoWidth?(v.videoWidth+'x'+v.videoHeight):'';})()"""
                     callback.onCustomViewHidden()
                     hide()
                 }
+                turnToVideo(view, tries = 5)
+            }
+
+            /**
+             * Turns the phone the way the video fits. The page marks its full-screen element a
+             * moment after this is called, so the shape is asked for a few times.
+             */
+            private fun turnToVideo(view: View, tries: Int) {
                 web.evaluateJavascript(VIDEO_SHAPE_SCRIPT) { raw ->
-                    val (w, h) = raw.trim('"').split('x').mapNotNull { it.toIntOrNull() }.takeIf { it.size == 2 } ?: return@evaluateJavascript
-                    if (custom != null) {
-                        activity.requestedOrientation = if (w >= h) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                    if (custom !== view) return@evaluateJavascript
+                    val size = raw.trim('"').split('x').mapNotNull { it.toIntOrNull() }
+                    if (size.size != 2) {
+                        if (tries > 1) main.postDelayed({ turnToVideo(view, tries - 1) }, 150)
+                        return@evaluateJavascript
                     }
+                    activity.requestedOrientation = if (size[0] >= size[1]) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
                 }
             }
 
@@ -423,9 +435,20 @@ return v&&v.videoWidth?(v.videoWidth+'x'+v.videoHeight):'';})()"""
         }
 
         web.setDownloadListener { url, userAgent, disposition, mime, length ->
-            Downloads.fromPage(activity, url, userAgent, disposition, mime, length, referer = tab.url, private = tab.private)
+            // The page the download came from, if one is showing (not the download's own address).
+            val shown = web.url?.takeIf { it.startsWith("http") && it != url }
+            Downloads.fromPage(activity, url, userAgent, disposition, mime, length, referer = shown ?: "", private = tab.private)
             // A tab opened only to start a download has nothing else to show.
-            if (tab.openedByPage && !web.canGoBack() && tab.title.isEmpty()) model.close(tab)
+            if ((tab.openedByPage || tab.openedByApp) && !web.canGoBack() && shown == null) {
+                model.close(tab)
+                return@setDownloadListener
+            }
+            // A download never becomes a page: the tab goes back to what it showed, or to blank.
+            tab.url = shown ?: ""
+            tab.pageHost = hostOf(tab.url)
+            tab.loading = false
+            tab.progress = 0f
+            tab.pending = false
         }
 
         // Reading down a page folds the bar to the site's name; scrolling back up opens it.

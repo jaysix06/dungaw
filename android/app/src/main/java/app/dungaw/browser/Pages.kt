@@ -437,4 +437,4 @@ private fun dayLabel(context: android.content.Context, time: Long): String = whe
     else -> DateUtils.formatDateTime(context, time, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_NO_YEAR)
 }
 
-fun plural(n: Int, word: String) = if (n == 1) "1 $word" else "$n ${word}s"
+fun plural(n: Int, word: String) = if (n == 1) "1 $word" else "%,d %ss".format(n, word)

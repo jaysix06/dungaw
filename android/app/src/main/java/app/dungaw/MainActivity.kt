@@ -17,6 +17,7 @@ import app.dungaw.browser.BrowserModel
 import app.dungaw.browser.DefaultBrowser
 import app.dungaw.browser.DungawApp
 import app.dungaw.browser.Shield
+import app.dungaw.browser.nightMode
 import app.dungaw.browser.Updates
 import app.dungaw.browser.WebHost
 import app.dungaw.browser.downloads.Downloads
@@ -51,6 +52,7 @@ class MainActivity : ComponentActivity(), WebHost {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         model = BrowserModel(this)
+        nightMode(this, model.theme)
         Shield.init(this, model.level)
         Downloads.init(this, model.files)
         Updates.init(this, model.files)
@@ -84,6 +86,7 @@ class MainActivity : ComponentActivity(), WebHost {
         val tab = if (model.current.blank && !model.current.private) model.current else model.newTab(private = false)
         tab.openedByApp = intent?.action == Intent.ACTION_VIEW
         model.go(address, tab)
+        model.linkArrived++
     }
 
     /** Android's dialog to make Dungaw the default browser, or its Default apps page. */

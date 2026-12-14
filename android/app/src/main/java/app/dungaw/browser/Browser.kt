@@ -132,6 +132,17 @@ private fun Browser(model: BrowserModel) {
         Downloads.notice = null
         snack = if (n.startsWith("Dungaw can’t")) Snack(n) else Snack(n, undo = { openLibrary(2) }, action = "Show")
     }
+    LaunchedEffect(model.linkArrived) {
+        if (model.linkArrived > 0) {
+            editing = false
+            tabsOpen = false
+            settingsOpen = false
+            libraryOpen = false
+            sheet = null
+            options = null
+            ask = null
+        }
+    }
     LaunchedEffect(model.showDownloads) {
         if (model.showDownloads) {
             model.showDownloads = false

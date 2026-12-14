@@ -116,6 +116,7 @@ fun hostOf(url: String): String =
 /** The browser's state: tabs, history, bookmarks and settings, kept above every screen. */
 class BrowserModel(context: Context) {
     private val prefs = context.getSharedPreferences("dungaw", Context.MODE_PRIVATE)
+    private val appContext: Context = context.applicationContext
     val files = Files(context.filesDir)
     private val main = Handler(Looper.getMainLooper())
 
@@ -163,6 +164,8 @@ class BrowserModel(context: Context) {
     var finding by mutableStateOf(false)
     /** Set when a notification asks for the Downloads list. */
     var showDownloads by mutableStateOf(false)
+    /** Goes up when a link from another app arrives: the page it opens comes to the front. */
+    var linkArrived by mutableIntStateOf(0)
     /** How far the page has been pulled down past its top, in pixels, to reload it. */
     var pull by mutableFloatStateOf(0f)
 
@@ -390,7 +393,11 @@ class BrowserModel(context: Context) {
     // Settings
 
     fun chooseEngine(e: Engine) { engine = e; prefs.edit().putString("engine", e.name).apply() }
-    fun chooseTheme(t: ThemeChoice) { theme = t; prefs.edit().putString("theme", t.name).apply() }
+    fun chooseTheme(t: ThemeChoice) {
+        theme = t
+        prefs.edit().putString("theme", t.name).apply()
+        nightMode(appContext, t)
+    }
     fun chooseLevel(l: Blocker.Level) {
         level = l
         levelSnapshot = l
@@ -514,4 +521,21 @@ class BrowserModel(context: Context) {
         permissions.forEach { (k, v) -> o.put(k, v.name) }
         files.write("permissions.json", o.toString())
     }
+}
+
+/**
+ * Tells Android which theme Dungaw keeps, so pages follow it too: a page's own dark mode
+ * (prefers-color-scheme) and WebView's darkening go by the app's light or dark, not the
+ * phone's. Android 12 and later; before that, pages follow the phone.
+ */
+fun nightMode(context: Context, t: ThemeChoice) {
+    if (android.os.Build.VERSION.SDK_INT < 31) return
+    val ui = context.getSystemService(android.app.UiModeManager::class.java) ?: return
+    ui.setApplicationNightMode(
+        when (t) {
+            ThemeChoice.System -> android.app.UiModeManager.MODE_NIGHT_AUTO
+            ThemeChoice.Light -> android.app.UiModeManager.MODE_NIGHT_NO
+            ThemeChoice.Dark -> android.app.UiModeManager.MODE_NIGHT_YES
+        },
+    )
 }

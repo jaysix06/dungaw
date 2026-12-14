@@ -151,7 +151,8 @@ fun SettingsRow(
             Spacer(Modifier.width(Space.S3))
         }
         Column(Modifier.weight(1f)) {
-            Txt(title, Type.Body, titleColor ?: c.label)
+            // Two lines, so a long title still reads whole at the largest font sizes.
+            Txt(title, Type.Body, titleColor ?: c.label, maxLines = 2)
             if (note != null) {
                 Spacer(Modifier.size(2.dp))
                 Txt(note, Type.Caption, c.secondaryLabel, maxLines = 3)
