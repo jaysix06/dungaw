@@ -13,8 +13,8 @@ android {
         applicationId = "app.dungaw"
         minSdk = 29
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.0.5"
+        versionCode = 6
+        versionName = "0.0.6"
     }
 
     // The release key stays off git: keystore.properties (ignored) names it and its passwords.
