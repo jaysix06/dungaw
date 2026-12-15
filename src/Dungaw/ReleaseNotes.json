@@ -4,6 +4,18 @@
 // any of the three lists may be left out.
 [
   {
+    "version": "1.1.21",
+    "date": "2026-12-15",
+    "added": [
+      "The blocker also uses uBlock's quick fixes, refreshed every 8 hours, to keep up with changes on sites like YouTube."
+    ],
+    "changed": [
+      "YouTube's ads are blocked in more of the ways YouTube sends them, which should make its ad blocker warning less likely.",
+      "A YouTube ad that gets through is muted and skipped when it can be, but no longer sped up.",
+      "Some blocking rules that were misread no longer check requests they weren't meant for."
+    ]
+  },
+  {
     "version": "1.1.20",
     "date": "2026-12-15",
     "changed": [
