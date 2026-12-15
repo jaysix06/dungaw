@@ -138,6 +138,27 @@ public class NetworkTests
         Assert.False(Blocked(set, "https://cdn.x/tag.js", page: "https://newsy.com/"));
     }
 
+    /// A "/" at each end doesn't make a regex of a rule whose options end in one.
+    [Theory]
+    [InlineData("/theme/002/js/application.js?2.0|$script,1p,replace=/video\\.maxPop/0/")]
+    [InlineData("/^https:\\/\\/[a-z]{3,4}\\.com\\/loader\\.js$/$script,3p,match-case,header=etag:/^W\\/x$/")]
+    [InlineData("/^https?:\\/\\/[a-z]{8,15}\\.com\\/$/$xhr,3p,to=com,method=head,header=x:/Id/")]
+    public void Options_ending_in_a_regex_are_still_options(string rule) =>
+        Assert.Equal(FilterParser.LineKind.Unsupported, FilterParser.ParseLine(rule).Kind);
+
+    [Theory]
+    [InlineData("/ads\\.js$/", null)]
+    [InlineData("/ads\\.js$|banner\\.js$/", null)]
+    [InlineData("/ads\\.js$/$script", ResourceType.Script)]
+    public void A_regex_keeps_a_dollar_of_its_own(string rule, ResourceType? types)
+    {
+        var parsed = FilterParser.ParseLine(rule);
+        Assert.Equal(FilterParser.LineKind.Network, parsed.Kind);
+        Assert.True(parsed.Network!.Pattern.IsRegex);
+        Assert.Equal(types ?? ResourceType.AllSubresources, parsed.Network.Types);
+        Assert.True(parsed.Network.Pattern.Matches(Request.Create("https://x.example/ads.js", "https://x.example/", ResourceType.Script)));
+    }
+
     [Fact]
     public void Regex_rules()
     {

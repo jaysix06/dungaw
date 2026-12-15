@@ -181,19 +181,51 @@ object FilterParser {
 
     // ---------------------------------------------------------------- network
 
+    /**
+     * Where a filter's options start (its "$"); -1 when it has none. A filter that
+     * starts with "/" may be a regex, with a "$" of its own, or have options that
+     * end in one (replace=/a/b/, header=etag:/x$/): there it's the first "$"
+     * with an option's name after it. Taken as one long regex instead, such a
+     * filter was tried against every request, matched the wrong ones or timed out.
+     */
+    private fun optionsStart(filter: String): Int {
+        val last = filter.lastIndexOf('$')
+        if (last < 0 || filter[0] != '/') return last
+        var at = filter.indexOf('$')
+        while (at >= 0) {
+            var start = at + 1
+            if (start < filter.length && filter[start] == '~') start++
+            var end = start
+            while (end < filter.length && (filter[end] in 'a'..'z' || filter[end] in 'A'..'Z' || filter[end] in '0'..'9' || filter[end] == '-')) end++
+            if ((end == filter.length || filter[end] == ',' || filter[end] == '=')
+                && filter.substring(start, end).lowercase(Locale.ROOT) in OptionNames) return at
+            at = filter.indexOf('$', at + 1)
+        }
+        return if (filter.lastIndexOf('/') > last) -1 else last
+    }
+
+    /** Every option the lists use, whether or not it's supported here. */
+    private val OptionNames = hashSetOf(
+        "third-party", "3p", "first-party", "1p", "strict3p", "strict1p", "important", "badfilter",
+        "match-case", "reason", "document", "doc", "elemhide", "ehide", "generichide", "ghide",
+        "specifichide", "shide", "all", "domain", "from", "to", "denyallow", "method",
+        "header", "ipaddress", "requestheader", "responseheader", "redirect", "redirect-rule", "rewrite", "replace",
+        "csp", "permissions", "removeparam", "queryprune", "urlskip", "uritransform", "popup", "popunder",
+        "inline-script", "inline-font", "cname", "empty", "mp4", "webrtc", "script", "image",
+        "stylesheet", "css", "xmlhttprequest", "xhr", "subdocument", "frame", "font", "media",
+        "websocket", "ping", "beacon", "object", "object-subrequest", "other",
+    )
+
     private fun parseNetwork(line: String): Line {
         val exception = line.startsWith("@@")
         val rest = if (exception) line.substring(2) else line
 
         var pattern = rest
         var options: String? = null
-        val dollar = rest.lastIndexOf('$')
+        val dollar = optionsStart(rest)
         if (dollar >= 0) {
-            val insideRegex = rest.startsWith("/") && rest.lastIndexOf('/') > dollar
-            if (!insideRegex) {
-                pattern = rest.substring(0, dollar)
-                options = rest.substring(dollar + 1)
-            }
+            pattern = rest.substring(0, dollar)
+            options = rest.substring(dollar + 1)
         }
 
         val isRegex = pattern.length > 2 && pattern[0] == '/' && pattern[pattern.length - 1] == '/'

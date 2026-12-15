@@ -315,7 +315,11 @@ public sealed class ShieldService
     /// answer) and plays them from the same servers as the video. So on its
     /// hosts, in every frame, this takes the ad schedule (adPlacements, adSlots,
     /// playerAds, adBreakHeartbeatParams) out of anything shaped like a player
-    /// answer, as the page parses it, before the player reads it. Anything of
+    /// answer, as the page parses it, before the player reads it: on its own, as
+    /// another answer's playerResponse, in a list of those (get_watch), or sent
+    /// ahead with a link (resolve_url). The blank frames YouTube makes inside its
+    /// pages are covered too: their fetch and JSON would hand a player its ads
+    /// untouched. Anything of
     /// another shape is handed on as it came, so a change at YouTube leaves the
     /// video playing, with its ads, rather than broken.
     ///
@@ -329,7 +333,12 @@ public sealed class ShieldService
     /// off, the page script says so (its plan's off) and this leaves things be.
     static readonly string YouTubeScript = $$"""
         (() => {
-          if (!{{JsText.Of(YouTubeHosts)}}.includes(location.hostname) || window.__dungawYouTube) return;
+          // A blank frame has no host of its own: it's the page's that made it.
+          const hostOf = w => {
+            try { while (!w.location.hostname && w.parent !== w) w = w.parent; return w.location.hostname; }
+            catch (e) { return ''; }
+          };
+          if (!{{JsText.Of(YouTubeHosts)}}.includes(hostOf(window)) || window.__dungawYouTube) return;
           Object.defineProperty(window, '__dungawYouTube', { value: true });
           const off = () => { const p = document.__dungawPlan; return !!(p && p.off); };
           const adKeys = ['adPlacements', 'adSlots', 'playerAds', 'adBreakHeartbeatParams'];
@@ -338,8 +347,11 @@ public sealed class ShieldService
           const strip = o => {
             try {
               if (!o || typeof o !== 'object' || off()) return o;
-              for (const answer of [o, o.playerResponse])
-                if (isPlayer(answer)) for (const key of adKeys) if (key in answer) delete answer[key];
+              for (const part of Array.isArray(o) ? o : [o]) {
+                const ahead = part?.endpoint?.watchEndpoint?.unserializedPrefetchData;
+                for (const answer of [part, part?.playerResponse, ahead?.playerResponse])
+                  if (isPlayer(answer)) for (const key of adKeys) if (key in answer) delete answer[key];
+              }
             } catch (e) { }
             return o;
           };
@@ -350,17 +362,22 @@ public sealed class ShieldService
               configurable: true, get: () => initial, set: v => { initial = strip(v); },
             });
           } catch (e) { }
-          // Every later player answer, however the page reads it.
-          const parse = JSON.parse;
-          JSON.parse = function (...args) { return strip(parse.apply(this, args)); };
-          const json = Response.prototype.json;
-          Response.prototype.json = function (...args) { return json.apply(this, args).then(strip); };
+          // Every later player answer, however the page reads it. Proxies, so the
+          // page still sees native functions when it looks.
+          const apply = Reflect.apply;
+          JSON.parse = new Proxy(JSON.parse, { apply: (f, self, args) => strip(apply(f, self, args)) });
+          Response.prototype.json = new Proxy(Response.prototype.json, {
+            apply: (f, self, args) => apply(f, self, args).then(strip),
+          });
+          // A blank frame has no player and no page to tidy.
+          if (!location.hostname) return;
 
-          // An ad playing all the same: muted, sped through, skipped as soon as
-          // YouTube lets it be, and the sound and speed given back after. Checked the moment the player turns to
-          // an ad, not only on the timer: out of sight, a page's timers slow to
-          // once a second or less, and an ad would be heard until the next one.
-          let mutedHere = false, rateHere = null;
+          // An ad playing all the same: muted, skipped as soon as YouTube lets it
+          // be, and the sound given back after. Never sped up: YouTube can see
+          // that, as no one watching could do it. Checked the moment the player
+          // turns to an ad, not only on the timer: out of sight, a page's timers
+          // slow to once a second or less, and an ad would be heard until the next.
+          let mutedHere = false;
           const watched = new WeakSet();
           const check = () => {
             if (off()) return;
@@ -376,15 +393,7 @@ public sealed class ShieldService
               if (!video.muted) { video.muted = true; mutedHere = true; }
               const skip = player.querySelector('.ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern');
               if (skip) skip.click();
-              // One that can't be skipped (yet) is played through as fast as it goes.
-              if (video.playbackRate !== 16) {
-                if (rateHere === null) rateHere = video.playbackRate;
-                try { video.playbackRate = 16; } catch (e) { }
-              }
-            } else {
-              if (mutedHere) { video.muted = false; mutedHere = false; }
-              if (rateHere !== null) { video.playbackRate = rateHere; rateHere = null; }
-            }
+            } else if (mutedHere) { video.muted = false; mutedHere = false; }
           };
           setInterval(check, 300);
 

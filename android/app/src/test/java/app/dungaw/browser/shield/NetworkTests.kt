@@ -140,6 +140,17 @@ class NetworkTests {
         assertFalse(blocked(set, "https://cdn.x/tag.js", page = "https://newsy.com/"))
     }
 
+    /** A "/" at each end doesn't make a regex of a rule whose options end in one. */
+    @Test
+    fun options_ending_in_a_regex_are_still_options() {
+        for (rule in listOf(
+            """/theme/002/js/application.js?2.0|${'$'}script,1p,replace=/video\.maxPop/0/""",
+            """/^https:\/\/[a-z]{3,4}\.com\/loader\.js$/${'$'}script,3p,match-case,header=etag:/^W\/x$/""",
+        )) assertEquals(rule, FilterParser.LineKind.Unsupported, FilterParser.parseLine(rule).kind)
+        for (rule in listOf("""/ads\.js$/""", """/ads\.js$|banner\.js$/""", """/ads\.js$/${'$'}script"""))
+            assertTrue(rule, blocked(lists(rule), "https://x.example/ads.js"))
+    }
+
     @Test
     fun regex_rules() {
         val set = lists("""/^https:\/\/[a-z]+\.example\/\d{3,}\.js/""")

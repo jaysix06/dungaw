@@ -202,15 +202,11 @@ public static class FilterParser
 
         var pattern = rest;
         string? options = null;
-        int dollar = rest.LastIndexOf('$');
+        int dollar = OptionsStart(rest);
         if (dollar >= 0)
         {
-            bool insideRegex = rest.StartsWith('/') && rest.LastIndexOf('/') > dollar;
-            if (!insideRegex)
-            {
-                pattern = rest[..dollar];
-                options = rest[(dollar + 1)..];
-            }
+            pattern = rest[..dollar];
+            options = rest[(dollar + 1)..];
         }
 
         bool isRegex = pattern.Length > 2 && pattern[0] == '/' && pattern[^1] == '/';
@@ -318,6 +314,40 @@ public static class FilterParser
             ? new(LineKind.Ignored, BadfilterTarget: text)
             : new(LineKind.Network, rule);
     }
+
+    /// Where a filter's options start (its "$"); -1 when it has none. A filter that
+    /// starts with "/" may be a regex, with a "$" of its own, or have options that
+    /// end in one (replace=/a/b/, header=etag:/x$/): there it's the first "$"
+    /// with an option's name after it. Taken as one long regex instead, such a
+    /// filter was tried against every request, matched the wrong ones or timed out.
+    static int OptionsStart(string filter)
+    {
+        int last = filter.LastIndexOf('$');
+        if (last < 0 || filter[0] != '/') return last;
+        for (int at = filter.IndexOf('$'); at >= 0; at = filter.IndexOf('$', at + 1))
+        {
+            int start = at + 1;
+            if (start < filter.Length && filter[start] == '~') start++;
+            int end = start;
+            while (end < filter.Length && (char.IsAsciiLetterOrDigit(filter[end]) || filter[end] == '-')) end++;
+            if ((end == filter.Length || filter[end] is ',' or '=')
+                && OptionNames.Contains(filter[start..end].ToLowerInvariant())) return at;
+        }
+        return filter.LastIndexOf('/') > last ? -1 : last;
+    }
+
+    /// Every option the lists use, whether or not it's supported here.
+    static readonly HashSet<string> OptionNames = new(StringComparer.Ordinal)
+    {
+        "third-party", "3p", "first-party", "1p", "strict3p", "strict1p", "important", "badfilter",
+        "match-case", "reason", "document", "doc", "elemhide", "ehide", "generichide", "ghide",
+        "specifichide", "shide", "all", "domain", "from", "to", "denyallow", "method",
+        "header", "ipaddress", "requestheader", "responseheader", "redirect", "redirect-rule", "rewrite", "replace",
+        "csp", "permissions", "removeparam", "queryprune", "urlskip", "uritransform", "popup", "popunder",
+        "inline-script", "inline-font", "cname", "empty", "mp4", "webrtc", "script", "image",
+        "stylesheet", "css", "xmlhttprequest", "xhr", "subdocument", "frame", "font", "media",
+        "websocket", "ping", "beacon", "object", "object-subrequest", "other",
+    };
 
     /// "example.com" for ||example.com^ (or ||example.com^|), else null.
     static string? PureHost(UrlPattern pattern)

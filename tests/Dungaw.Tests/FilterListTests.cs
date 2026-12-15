@@ -33,6 +33,41 @@ public class FilterListTests
         Assert.Equal(["a", "b", "c"], text.Split('\n', StringSplitOptions.RemoveEmptyEntries));
     }
 
+    sealed class Site(Dictionary<string, string> files) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel) =>
+            Task.FromResult(files.TryGetValue(request.RequestUri!.AbsoluteUri, out var text)
+                ? new HttpResponseMessage { Content = new StringContent(text) }
+                : new HttpResponseMessage(System.Net.HttpStatusCode.NotFound));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)] // Its quick fixes can't be had: the list itself is still kept.
+    public async Task Ublocks_list_comes_with_its_quick_fixes(bool quickFixesThere)
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "dungaw-lists-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var ublock = FilterLists.Known.Single(l => l.Id == "ublock");
+            var pad = "\n! " + new string('-', 64);
+            var files = new Dictionary<string, string> { [ublock.Url] = "||main.example^" + pad };
+            if (quickFixesThere)
+                files[ublock.AlsoUrl!] = "!#if env_firefox\n||firefox.example^\n!#endif\nwww.youtube.com##+js(nano-stb, [native code], 17000, 0.001)" + pad;
+            var lists = new FilterLists(folder, new HttpClient(new Site(files)));
+            Assert.True(await lists.DownloadAsync(ublock));
+
+            var text = lists.Cached(ublock)!;
+            Assert.Contains("||main.example^", text);
+            Assert.DoesNotContain("firefox.example", text);
+            var calls = FilterSet.FromLists([text]).Scriptlets.For("www.youtube.com");
+            Assert.Equal(quickFixesThere ? ["nano-setTimeout-booster"] : [], calls.Select(c => c.Name));
+            Assert.False(lists.NeedsRefresh(ublock, DateTime.UtcNow.AddHours(7)));
+            Assert.True(lists.NeedsRefresh(ublock, DateTime.UtcNow.AddHours(9)));
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
     [Fact]
     public async Task Conditions_are_read_as_ublock_on_chromium()
     {

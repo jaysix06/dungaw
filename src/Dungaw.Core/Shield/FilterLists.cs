@@ -3,14 +3,21 @@ using System.Text;
 
 namespace Dungaw.Shield;
 
-public sealed record FilterListInfo(string Id, string Name, string Url, bool OnByDefault);
+public sealed record FilterListInfo(string Id, string Name, string Url, bool OnByDefault)
+{
+    /// A second file kept as part of this list.
+    public string? AlsoUrl { get; init; }
+
+    /// How old the copy on disk may get before it's downloaded again.
+    public TimeSpan RefreshAfter { get; init; } = TimeSpan.FromDays(1);
+}
 
 /// The filter lists the blocker can use, and the copies of them kept on disk.
 ///
 /// Lists are downloaded, never bundled: they are other people's work under their
 /// own licences (EasyList is GPLv3 / CC BY-SA, uBlock's lists GPLv3), and a copy a
 /// day old is better than one from the day the app was built. A downloaded list
-/// is refreshed once a day, in the background; until the first download
+/// is refreshed once a day (uBlock's main one more often), in the background; until the first download
 /// finishes, a short built-in list of the largest ad and tracker hosts is used.
 public sealed class FilterLists
 {
@@ -18,15 +25,20 @@ public sealed class FilterLists
     [
         new("easylist", "EasyList", "https://easylist.to/easylist/easylist.txt", true),
         new("easyprivacy", "EasyPrivacy", "https://easylist.to/easylist/easyprivacy.txt", true),
-        new("ublock", "uBlock filters", "https://ublockorigin.github.io/uAssets/filters/filters.txt", true),
+        // With uBlock's quick fixes, which answer what sites change from one day to the
+        // next (YouTube's ad-blocker wall above all) and ask to be fetched every 8
+        // hours. Part of this list, not one of its own, so a hand-picked set has them too.
+        new("ublock", "uBlock filters", "https://ublockorigin.github.io/uAssets/filters/filters.txt", true)
+        {
+            AlsoUrl = "https://ublockorigin.github.io/uAssets/filters/quick-fixes.txt",
+            RefreshAfter = TimeSpan.FromHours(8),
+        },
         new("ublock-privacy", "uBlock filters – Privacy", "https://ublockorigin.github.io/uAssets/filters/privacy.txt", true),
         new("peter-lowe", "Peter Lowe's ad and tracking server list",
             "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&showintro=0&mimetype=plaintext", true),
         new("ublock-annoyances", "uBlock filters – Annoyances", "https://ublockorigin.github.io/uAssets/filters/annoyances.txt", false),
         new("easylist-cookie", "EasyList Cookie List", "https://secure.fanboy.co.nz/fanboy-cookiemonster.txt", false),
     ];
-
-    public static readonly TimeSpan RefreshAfter = TimeSpan.FromDays(1);
 
     readonly string _folder;
     readonly HttpClient _http;
@@ -61,11 +73,12 @@ public sealed class FilterLists
     }
 
     public bool NeedsRefresh(FilterListInfo list, DateTime utcNow) =>
-        LastUpdated(list) is not { } updated || utcNow - updated > RefreshAfter || !Resolved(list);
+        LastUpdated(list) is not { } updated || utcNow - updated > list.RefreshAfter || !Resolved(list);
 
     /// The first line of a list saved with its includes and conditions read
-    /// (PreprocessAsync): one saved before that is downloaded again at once.
-    public const string ResolvedMark = "! Dungaw: includes and conditions read";
+    /// (PreprocessAsync) and its second file added: one saved before that is
+    /// downloaded again at once.
+    public const string ResolvedMark = "! Dungaw: includes, conditions and quick fixes read";
 
     bool Resolved(FilterListInfo list)
     {
@@ -82,7 +95,7 @@ public sealed class FilterLists
             var text = await _http.GetStringAsync(list.Url, cancel).ConfigureAwait(false);
             if (!LooksLikeFilterList(text)) return false;
             // uBlock's lists are mostly "!#include" lines now: their filters are in the files they name.
-            text = await PreprocessAsync(text, new Uri(list.Url), async uri =>
+            async Task<string?> Part(Uri uri)
             {
                 try
                 {
@@ -90,7 +103,10 @@ public sealed class FilterLists
                     return LooksLikeFilterList(part) ? part : null;
                 }
                 catch (HttpRequestException) { return null; }
-            }).ConfigureAwait(false);
+            }
+            text = await PreprocessAsync(text, new Uri(list.Url), Part).ConfigureAwait(false);
+            if (list.AlsoUrl is { } also && await Part(new Uri(also)).ConfigureAwait(false) is { } more)
+                text += "\n" + await PreprocessAsync(more, new Uri(also), Part).ConfigureAwait(false);
             text = ResolvedMark + "\n" + text;
             var path = PathOf(list);
             await Store.JsonStore.WriteAtomicAsync(path, text, cancel).ConfigureAwait(false);

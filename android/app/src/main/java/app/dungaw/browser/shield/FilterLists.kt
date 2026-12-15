@@ -11,7 +11,13 @@ import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-data class FilterListInfo(val id: String, val name: String, val url: String, val onByDefault: Boolean)
+data class FilterListInfo(
+    val id: String, val name: String, val url: String, val onByDefault: Boolean,
+    /** A second file kept as part of this list. */
+    val alsoUrl: String? = null,
+    /** How old the copy on disk may get before it's downloaded again, in hours. */
+    val refreshAfterHours: Int = 24,
+)
 
 /**
  * The filter lists the blocker can use, and the copies of them kept on disk.
@@ -19,7 +25,7 @@ data class FilterListInfo(val id: String, val name: String, val url: String, val
  * Lists are downloaded, never bundled: they are other people's work under their
  * own licences (EasyList is GPLv3 / CC BY-SA, uBlock's lists GPLv3), and a copy a
  * day old is better than one from the day the app was built. A downloaded list
- * is refreshed once a day, in the background; until the first download
+ * is refreshed once a day (uBlock's main one more often), in the background; until the first download
  * finishes, a short built-in list of the largest ad and tracker hosts is used.
  *
  * Everything here blocks: call it off the main thread.
@@ -49,7 +55,7 @@ class FilterLists(private val folder: File, private val userAgent: String = "Dun
 
     fun needsRefresh(list: FilterListInfo, nowMillis: Long = System.currentTimeMillis()): Boolean {
         val updated = lastUpdated(list) ?: return true
-        return nowMillis - updated > RefreshAfterMillis || !resolved(list)
+        return nowMillis - updated > list.refreshAfterHours * HourMillis || !resolved(list)
     }
 
     private fun resolved(list: FilterListInfo): Boolean = try {
@@ -68,13 +74,17 @@ class FilterLists(private val folder: File, private val userAgent: String = "Dun
             var text = fetch(source) ?: return false
             if (!looksLikeFilterList(text)) return false
             // uBlock's lists are mostly "!#include" lines now: their filters are in the files they name.
-            text = preprocess(text, source, { uri ->
+            val part = { uri: URI ->
                 try {
                     fetch(uri)?.takeIf { looksLikeFilterList(it) }
                 } catch (e: IOException) {
                     null
                 }
-            })
+            }
+            text = preprocess(text, source, part)
+            val also = list.alsoUrl?.let { URI(it) }
+            val more = also?.let(part)
+            if (also != null && more != null) text += "\n" + preprocess(more, also, part)
             text = ResolvedMark + "\n" + text
             writeAtomic(pathOf(list), text)
             true
@@ -132,7 +142,13 @@ class FilterLists(private val folder: File, private val userAgent: String = "Dun
         val Known: List<FilterListInfo> = listOf(
             FilterListInfo("easylist", "EasyList", "https://easylist.to/easylist/easylist.txt", true),
             FilterListInfo("easyprivacy", "EasyPrivacy", "https://easylist.to/easylist/easyprivacy.txt", true),
-            FilterListInfo("ublock", "uBlock filters", "https://ublockorigin.github.io/uAssets/filters/filters.txt", true),
+            // With uBlock's quick fixes, which answer what sites change from one day to the
+            // next (YouTube's ad-blocker wall above all) and ask to be fetched every 8
+            // hours. Part of this list, not one of its own, so a hand-picked set has them too.
+            FilterListInfo(
+                "ublock", "uBlock filters", "https://ublockorigin.github.io/uAssets/filters/filters.txt", true,
+                alsoUrl = "https://ublockorigin.github.io/uAssets/filters/quick-fixes.txt", refreshAfterHours = 8,
+            ),
             FilterListInfo("ublock-privacy", "uBlock filters – Privacy", "https://ublockorigin.github.io/uAssets/filters/privacy.txt", true),
             FilterListInfo(
                 "peter-lowe", "Peter Lowe's ad and tracking server list",
@@ -142,8 +158,7 @@ class FilterLists(private val folder: File, private val userAgent: String = "Dun
             FilterListInfo("easylist-cookie", "EasyList Cookie List", "https://secure.fanboy.co.nz/fanboy-cookiemonster.txt", false),
         )
 
-        /** A day, in milliseconds. */
-        const val RefreshAfterMillis: Long = 24L * 60 * 60 * 1000
+        private const val HourMillis: Long = 60L * 60 * 1000
 
         private const val TimeoutMillis = 30_000
 
@@ -165,9 +180,10 @@ class FilterLists(private val folder: File, private val userAgent: String = "Dun
 
         /**
          * The first line of a list saved with its includes and conditions read
-         * (preprocess): one saved before that is downloaded again at once.
+         * (preprocess) and its second file added: one saved before that is
+         * downloaded again at once.
          */
-        const val ResolvedMark = "! Dungaw: includes and conditions read"
+        const val ResolvedMark = "! Dungaw: includes, conditions and quick fixes read"
 
         /**
          * The list as uBlock Origin on a Chromium browser reads it: each "!#include
