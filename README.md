@@ -2,7 +2,7 @@
 
 A minimal, quiet web browser for Windows.
 
-*Dungaw* (du-NGAW) is Tagalog for looking out of a window, which is what a browser is for. The icon is ᜇᜓ, the Baybayin syllable *du*: the character *da* with a kudlit below it, the name's first syllable.
+*Dungaw* (du-NGAW) is Tagalog for looking out of a window, which is what a browser is for. The icon is that window: a faceted arch in honey on a slate tile.
 
 It follows the ideas of [Search](https://github.com/driceroland/Search), a minimal browser for the Mac, but it's a new program written for Windows. None of Search's code is used.
 
@@ -126,7 +126,7 @@ Set `DUNGAW_PROFILE` (to any name) to run a second copy beside your everyday one
 
 To check a build's panels without clicking through them, set `DUNGAW_DEBUG` and `DUNGAW_DEBUG_PANELS` as well (in a throwaway profile): the window opens each panel and Settings section in turn and writes to `debug.log` in the data folder how each went.
 
-The icon is drawn from the two SVG masters in `tools/icon` (`dungaw-small.svg` is the 16–24 px cut). After changing either, run `dotnet run tools/make-icon.cs` to rebuild `Dungaw.ico`, `Dungaw.png` and the website's copy.
+The icon is drawn from the two SVG masters in `tools/icon` (`dungaw-small.svg` is the 16–24 px cut), which `tools/icon/make-kit.py` writes along with the Android icon and the logo kit in `tools/icon/kit` (see its README). After changing them, run `dotnet run tools/make-icon.cs` to rebuild `Dungaw.ico`, `Dungaw.png` and the website's copy.
 
 The build is unpackaged and self-contained. The folder it produces runs as is, with no installer and no separate runtime.
 

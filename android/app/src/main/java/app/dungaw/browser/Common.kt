@@ -89,14 +89,14 @@ fun SiteTile(host: String, icon: ImageBitmap?, size: Dp = Size.SiteTile, modifie
     }
 }
 
-/** Dungaw's mark: the window, its view behind and its frame in front, in a rounded tile. */
+/** Dungaw's mark: the honey window on its slate tile, the launcher icon's own two layers. */
 @Composable
 fun WindowMark(size: Dp, modifier: Modifier = Modifier) {
-    // The adaptive icon's layers are 108 units with the window in the middle 72.
+    // The adaptive icon's layers are 108 units with the tile's visible part in the middle 72.
     val shape = RoundedCornerShape(size * 0.28f)
     Box(modifier.size(size).clip(shape), contentAlignment = Alignment.Center) {
-        Image(painterResource(R.drawable.ic_launcher_view), null, Modifier.requiredSize(size * 1.5f))
-        Image(painterResource(R.drawable.ic_launcher_frame), null, Modifier.requiredSize(size * 1.5f))
+        Image(painterResource(R.drawable.ic_launcher_background), null, Modifier.requiredSize(size * 1.5f))
+        Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.requiredSize(size * 1.5f))
     }
 }
 
