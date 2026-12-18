@@ -83,6 +83,7 @@ public sealed partial class MainWindow
             Motion.Stagger(panel.Children, 0, 30, 10, 380);
             slider.Focus(FocusState.Programmatic);
         };
+        ReturnKeyboardAfter(flyout);
         flyout.ShowAt(anchor);
     }
 }

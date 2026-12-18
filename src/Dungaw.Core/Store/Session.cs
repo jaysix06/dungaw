@@ -403,6 +403,8 @@ public sealed class WindowPlacement
 public sealed class Settings
 {
     public string SearchEngine { get; set; } = "duckduckgo";
+    /// The search engine suggests searches as you type (what you type is sent to it).
+    public bool SearchSuggestions { get; set; } = true;
     public Theme Theme { get; set; } = Theme.System;
     public bool TabsOnTop { get; set; }
     public bool SidebarFolded { get; set; }

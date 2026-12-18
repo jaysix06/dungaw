@@ -275,14 +275,17 @@ public sealed partial class MainWindow : Window
     void MoveAddressField(Border slot)
     {
         if (slot.Child == AddressField) return;
-        foreach (var other in new[] { SideAddressSlot, TopAddressSlot, CenterAddressSlot, TitleAddressSlot })
+        foreach (var other in new[] { SideAddressSlot, TopAddressSlot, CenterAddressSlot, TitleAddressSlot, CommandAddressSlot })
             if (other != slot && other.Child == AddressField) other.Child = null;
         slot.Child = AddressField;
     }
 
-    enum AddressPlace { None, Side, Top, Title, Center }
+    enum AddressPlace { None, Side, Top, Title, Center, Command }
 
     AddressPlace _addressPlace;
+
+    /// The field big, in the page's middle: a blank tab's, or Ctrl+L's command panel.
+    bool AddressBig => _addressPlace is AddressPlace.Center or AddressPlace.Command;
 
     /// With tabs down the side, the field sits above the page (Settings › Appearance).
     bool AddressAbovePage => LookNow.AddressAbovePage && !_state.Settings.TabsOnTop;
@@ -293,6 +296,7 @@ public sealed partial class MainWindow : Window
     {
         bool blank = _tabs.Selected is { Url.Length: 0, IsSplit: false };
         var place = blank ? AddressPlace.Center
+            : _commandOpen ? AddressPlace.Command
             : _state.Settings.TabsOnTop ? AddressPlace.Top
             : AddressAbovePage ? AddressPlace.Title
             : AddressPlace.Side;
@@ -301,6 +305,7 @@ public sealed partial class MainWindow : Window
             AddressPlace.Center => CenterAddressSlot,
             AddressPlace.Top => TopAddressSlot,
             AddressPlace.Title => TitleAddressSlot,
+            AddressPlace.Command => CommandAddressSlot,
             _ => SideAddressSlot,
         };
         PageTitleText.Visibility = AddressAbovePage ? Visibility.Collapsed : Visibility.Visible;
@@ -309,13 +314,18 @@ public sealed partial class MainWindow : Window
         // Never pulled away from under your typing: it moves once you're done.
         if (hadFocus && _addressEdited) return;
         // Another tab, a page, came to the front: the keyboard goes to its page, not
-        // along with the field.
-        bool carry = hadFocus && !(_tabSwitched && !blank);
+        // along with the field. Nor does it follow the field home from Ctrl+L's panel.
+        bool carry = hadFocus && !(_tabSwitched && !blank) && _addressPlace != AddressPlace.Command;
         _movingAddress = carry;
+        // Off to Ctrl+L's panel: its home keeps its room (an empty field), so nothing
+        // beside it moves up into the gap; given back once the field is home.
+        if (place == AddressPlace.Command && _addressPlace != AddressPlace.Command) HoldAddressHome();
         MoveAddressField(slot);
         _addressPlace = place;
+        if (place != AddressPlace.Command) ReleaseAddressHome();
         CenterAddressSlot.Visibility = place == AddressPlace.Center ? Visibility.Visible : Visibility.Collapsed;
-        TitleAddressSlot.Visibility = place == AddressPlace.Title ? Visibility.Visible : Visibility.Collapsed;
+        TitleAddressSlot.Visibility = place == AddressPlace.Title || _heldAddressHome == TitleAddressSlot
+            ? Visibility.Visible : Visibility.Collapsed;
         if (place == AddressPlace.Center) _ = Motion.FadeUp(CenterAddressSlot, 0, 10, 360);
         StyleAddressField();
         SizeTitleAddress();
@@ -339,7 +349,7 @@ public sealed partial class MainWindow : Window
     /// The field's look for where it is, whether it has the keyboard, and the mode.
     void StyleAddressField()
     {
-        bool center = _addressPlace == AddressPlace.Center, title = _addressPlace == AddressPlace.Title;
+        bool center = AddressBig, title = _addressPlace == AddressPlace.Title;
         bool focused = FocusedElement() is TextBox box && IsInAddressBox(box);
         var theme = center ? Root.ActualTheme : ChromeTheme;
         bool up = title || _addressPlace == AddressPlace.Top;
@@ -396,7 +406,7 @@ public sealed partial class MainWindow : Window
     void AlignAddressText()
     {
         if (VisualTree.FindChild<TextBox>(AddressBox) is not { } inner) return;
-        bool middle = LookNow.MinimalAddress && !AddressHasKeyboard && _addressPlace != AddressPlace.Center;
+        bool middle = LookNow.MinimalAddress && !AddressHasKeyboard && !AddressBig;
         inner.TextAlignment = middle ? TextAlignment.Center : TextAlignment.Left;
         // In the middle of the whole field, not just of the text box: the star and the
         // shield take room on its right, so as much is left free on its left (and the
@@ -549,6 +559,7 @@ public sealed partial class MainWindow : Window
             tab.Icon = isPrivate || opener.IsPrivate ? null : IconCache.Load(Domains.HostOf(url));
             AddInBackground(tab, opener);
         };
+        _pages.ShareQrRequested += (from, url) => ShowShareQr(from, url);
         _pages.FullScreenChanged += SetFullScreen;
         _pages.HidePicked += OnHidePicked;
         _pages.PaneFocused += tab => _tabs.Select(tab);
@@ -932,6 +943,7 @@ public sealed partial class MainWindow : Window
         ClosePeek(refocus: false);
         if (tab is not null && tab == _goToTab) HideGoToTab();
         bool switched = tab != _shownTab;
+        var previous = _shownTab;
         if (_shownTab is not null) _shownTab.PropertyChanged -= OnShownTabChanged;
         _shownTab = tab;
         if (tab is not null) tab.PropertyChanged += OnShownTabChanged;
@@ -941,7 +953,13 @@ public sealed partial class MainWindow : Window
         // with Ctrl+W, say): it goes, and on a page the field lets go of the keyboard
         // instead of following it out of the middle, empty.
         _tabSwitched = switched;
+        // A blank tab left with something typed in it keeps it for when you come back.
+        if (switched && _addressEdited && previous is { Url.Length: 0 } left && _tabs.All.Contains(left))
+            left.Draft = AddressBox.Text;
         if (switched) _addressEdited = false;
+        // Ctrl+L's panel was for the tab left behind.
+        if (switched) EndCommandAddressAtOnce();
+        if (switched && Motion.IsShown(QrOverlay)) _ = Motion.Close(QrOverlay, e => Motion.FadeOut(e, 120));
         UpdateChrome();
         _tabSwitched = false;
         if (tab is not null && tab.Url.Length == 0)
@@ -1044,7 +1062,9 @@ public sealed partial class MainWindow : Window
     void ShowTabAddress()
     {
         _shownUrl = _tabs.Selected?.Url ?? "";
-        SetAddressText(AddressText(_shownUrl, AddressHasKeyboard));
+        // A blank tab shows what you'd typed in it and left.
+        SetAddressText(_tabs.Selected is { Url.Length: 0, Draft.Length: > 0 } blank ? blank.Draft
+            : AddressText(_shownUrl, AddressHasKeyboard));
         AlignAddressText();
     }
 
@@ -1271,6 +1291,12 @@ public sealed partial class MainWindow : Window
     {
         if (_addressEdited || VisualTree.FindChild<TextBox>(AddressBox) is not { } box) return;
         if (_addressTextAtFocus is { } before && box.Text != before) return;
+        // Back to what you'd typed in a blank tab: carry on from its end.
+        if (_tabs.Selected is { Url.Length: 0, Draft.Length: > 0 } blank && box.Text == blank.Draft)
+        {
+            box.Select(box.Text.Length, 0);
+            return;
+        }
         SelectAllFromStart(box);
     }
 
@@ -1357,18 +1383,52 @@ public sealed partial class MainWindow : Window
         StyleAddressField();
         // Moving, or its right-click menu took the keyboard for a moment.
         if (_movingAddress || _addressMenuOpen) return;
+        // Another app came in front (Alt+Tab): you haven't left the field, only the
+        // window. What you typed stays; the keyboard comes back to it with the window.
+        if (!_windowActive)
+        {
+            AddressBox.IsSuggestionListOpen = false;
+            return;
+        }
         AddressLeft();
     }
 
+    /// Whether the window is the one in front (MainWindowCaption tracks it).
+    bool _windowActive = true;
+
+    /// The window back in front: if the keyboard went somewhere other than the field
+    /// it was in when the window was left, the field is left now.
+    void AddressOnActivated()
+    {
+        if (!_windowActive) return;
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (!_windowActive || AddressHasKeyboard || _movingAddress || _addressMenuOpen) return;
+            if (_addressEdited || _addressTextAtFocus is not null)
+            {
+                StyleAddressField();
+                AddressLeft();
+            }
+        });
+    }
+
     /// The field is left: back to the tab's address, the star and the shield back.
+    /// A blank tab keeps what was typed in it (Tab.Draft) for when you come back.
     void AddressLeft()
     {
         _addressTextAtFocus = null;
         ClearSuggestions();
+        ForgetEngineSuggestions();
         if (_addressEdited)
         {
             // Left without going anywhere: back to the address of the tab in front.
             _addressEdited = false;
+            if (_tabs.Selected is { Url.Length: 0 } blank) blank.Draft = AddressBox.Text;
+            ShowTabAddress();
+        }
+        else if (_tabs.Selected is { Url.Length: 0, Draft.Length: > 0 })
+        {
+            // A blank tab's earlier typing, untouched this time: it stays.
             ShowTabAddress();
         }
         else
@@ -1379,6 +1439,8 @@ public sealed partial class MainWindow : Window
         }
         UpdateFieldButtons();
         RefoldIfNeeded();
+        // Left from Ctrl+L's panel: the field goes home.
+        CloseCommandAddress();
     }
 
     void RefoldIfNeeded()
@@ -1410,27 +1472,6 @@ public sealed partial class MainWindow : Window
         Suggest(sender);
     }
 
-    /// Suggestions for what's in the field, unless it still shows the page's own address.
-    void Suggest(AutoSuggestBox sender)
-    {
-        // The field still shows the page's own address: nothing typed, nothing to suggest.
-        var current = _tabs.Selected;
-        if (current is not null && current.Url.Length > 0 && sender.Text == Omnibox.Display(current.Url))
-        {
-            sender.IsSuggestionListOpen = false;
-            return;
-        }
-        // Suggestions come from your own bookmarks and history only; nothing typed
-        // leaves the computer. Bookmarks first, then history without repeats.
-        var marked = _state.Bookmarks.Suggest(sender.Text);
-        var seen = marked.Select(s => Bookmarks.Normalize(s.Url)).ToHashSet();
-        var suggestions = marked
-            .Concat(_state.History.Suggest(sender.Text, DateTime.UtcNow).Where(s => !seen.Contains(Bookmarks.Normalize(s.Url))))
-            .Take(7).ToList();
-        sender.ItemsSource = suggestions.Count > 0 ? suggestions : null;
-        sender.IsSuggestionListOpen = suggestions.Count > 0 && AddressHasKeyboard;
-    }
-
     /// The list closed and emptied. The box opens its list by itself whenever it gets
     /// the keyboard or its text changes, if it still holds suggestions: the box inside
     /// reports the address put back after you leave as typing, so old suggestions
@@ -1454,9 +1495,12 @@ public sealed partial class MainWindow : Window
 
     void OnAddressSubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
     {
-        var url = args.ChosenSuggestion is Suggestion s
-            ? s.Url
-            : Omnibox.Resolve(args.QueryText, Omnibox.EngineById(_state.Settings.SearchEngine));
+        bool switched = false;
+        var url = args.ChosenSuggestion is AddressSuggestion s
+            ? ChosenUrl(s, out switched)
+            : Omnibox.Resolve(args.QueryText, Engine);
+        ForgetEngineSuggestions();
+        if (switched) return;
         if (url is null) return;
         // Emptied too: the field moves (a new tab's middle to the top) and gets the
         // keyboard back on the way, which would open the old list again.
@@ -1464,10 +1508,13 @@ public sealed partial class MainWindow : Window
         _addressEdited = false;
         var tab = _tabs.Selected ?? _tabs.Add(new Tab(""));
         Run(Go(tab, url));
+        // From Ctrl+L's panel: the field goes home as the page loads.
+        CloseCommandAddress();
     }
 
     async Task Go(Tab tab, string url)
     {
+        tab.Draft = "";
         _shownUrl = url;
         SetAddressText(AddressText(url, AddressHasKeyboard));
         await _pages.NavigateAsync(tab, url);
@@ -1481,6 +1528,8 @@ public sealed partial class MainWindow : Window
     {
         if (e.Key != VirtualKey.Escape) return;
         if (AddressBox.IsSuggestionListOpen) { AddressBox.IsSuggestionListOpen = false; e.Handled = true; return; }
+        // Esc on a blank tab lets go of what was typed in it too.
+        if (_tabs.Selected is { } typedIn) typedIn.Draft = "";
         _addressEdited = false;
         ShowTabAddress();
         var tab = _tabs.Selected;
@@ -1831,7 +1880,7 @@ public sealed partial class MainWindow : Window
         var tab = _tabs.Selected;
         switch (id)
         {
-            case "address": FocusAddress(); break;
+            case "address": OpenCommandAddress(); break;
             case "switcher": OpenSwitcher(); break;
             case "newtab": CloseOverlays(); NewTab(); break;
             case "private": CloseOverlays(); NewTab(isPrivate: true); break;
@@ -2023,7 +2072,7 @@ public sealed partial class MainWindow : Window
     {
         // The field's own text colour, on a faint tint of it: readable on the glass up
         // top in either theme, where the window's light keycap washed it out.
-        var theme = _addressPlace == AddressPlace.Center ? Root.ActualTheme : ChromeTheme;
+        var theme = AddressBig ? Root.ActualTheme : ChromeTheme;
         bool dark = theme == ElementTheme.Dark;
         ZoomChipText.Foreground = Palette.Brush("TextBrush", theme);
         ZoomChip.Background = new SolidColorBrush(dark ? Windows.UI.Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF)

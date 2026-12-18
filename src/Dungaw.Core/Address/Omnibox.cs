@@ -5,9 +5,13 @@ using System.Text.RegularExpressions;
 
 namespace Dungaw.Address;
 
-public sealed record SearchEngine(string Id, string Name, string Template)
+/// A search engine: where its results are, and where it suggests searches as you
+/// type (OpenSearch's JSON: ["typed", ["suggestion", ...]]).
+public sealed record SearchEngine(string Id, string Name, string Template, string? SuggestTemplate = null)
 {
     public string UrlFor(string words) => Template.Replace("%s", Uri.EscapeDataString(words));
+
+    public string? SuggestUrlFor(string words) => SuggestTemplate?.Replace("%s", Uri.EscapeDataString(words));
 }
 
 /// The one field's decision: is what was typed an address, or words to search for?
@@ -15,14 +19,28 @@ public static partial class Omnibox
 {
     public static readonly IReadOnlyList<SearchEngine> Engines =
     [
-        new("duckduckgo", "DuckDuckGo", "https://duckduckgo.com/?q=%s"),
-        new("google", "Google", "https://www.google.com/search?q=%s"),
-        new("bing", "Bing", "https://www.bing.com/search?q=%s"),
-        new("startpage", "Startpage", "https://www.startpage.com/do/search?q=%s"),
-        new("brave", "Brave Search", "https://search.brave.com/search?q=%s"),
-        new("ecosia", "Ecosia", "https://www.ecosia.org/search?q=%s"),
-        new("kagi", "Kagi", "https://kagi.com/search?q=%s"),
+        new("duckduckgo", "DuckDuckGo", "https://duckduckgo.com/?q=%s", "https://duckduckgo.com/ac/?q=%s&type=list"),
+        new("google", "Google", "https://www.google.com/search?q=%s",
+            "https://suggestqueries.google.com/complete/search?client=firefox&ie=utf-8&oe=utf-8&q=%s"),
+        new("bing", "Bing", "https://www.bing.com/search?q=%s", "https://api.bing.com/osjson.aspx?form=OSDJAS&query=%s"),
+        new("startpage", "Startpage", "https://www.startpage.com/do/search?q=%s", "https://www.startpage.com/osuggestions?q=%s"),
+        new("brave", "Brave Search", "https://search.brave.com/search?q=%s", "https://search.brave.com/api/suggest?q=%s"),
+        new("ecosia", "Ecosia", "https://www.ecosia.org/search?q=%s", "https://ac.ecosia.org/autocomplete?q=%s&type=list"),
+        new("kagi", "Kagi", "https://kagi.com/search?q=%s", "https://kagi.com/api/autosuggest?q=%s"),
     ];
+
+    /// Whether what's typed may be sent to the engine for suggestions: words, not
+    /// an address (which may be private: an intranet page, a file, a local server).
+    public static bool MaySuggestOnline(string typed)
+    {
+        var text = typed.Trim();
+        if (text.Length == 0 || text.Length > 200) return false;
+        if (AsAddress(text) is not null) return false;
+        // Looks like the start of one ("localhost:30", "192.168.", "C:\").
+        if (text.Contains("://") || text.Contains('\\') || text.StartsWith("localhost", StringComparison.OrdinalIgnoreCase)) return false;
+        if (!text.Contains(' ') && text.Count(c => c == '.') >= 2 && text.All(c => char.IsAsciiDigit(c) || c is '.' or ':')) return false;
+        return true;
+    }
 
     public static SearchEngine EngineById(string? id) =>
         Engines.FirstOrDefault(e => e.Id == id) ?? Engines[0];

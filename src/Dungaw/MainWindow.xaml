@@ -108,12 +108,24 @@
                 </Grid>
             </DataTemplate>
 
-            <DataTemplate x:Key="SuggestionTemplate" x:DataType="store:Suggestion">
-                <StackPanel Padding="0,4">
-                    <TextBlock Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" FontSize="13" />
-                    <TextBlock Text="{x:Bind Url}" TextTrimming="CharacterEllipsis" FontSize="11"
-                               Foreground="{ThemeResource MutedTextBrush}" />
-                </StackPanel>
+            <!-- A row under the address field: the site's icon (or a glyph), its title, and
+                 below it where it goes (or what it is: a search, a tab already open). -->
+            <DataTemplate x:Key="SuggestionTemplate" x:DataType="local:AddressSuggestion">
+                <Grid Padding="0,6" ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="20" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Image Source="{x:Bind Icon}" Width="16" Height="16" VerticalAlignment="Center"
+                           Visibility="{x:Bind IconVisibility}" />
+                    <FontIcon Glyph="{x:Bind Glyph}" FontSize="14" VerticalAlignment="Center"
+                              Foreground="{ThemeResource MutedTextBrush}" Visibility="{x:Bind GlyphVisibility}" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                        <TextBlock Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" FontSize="13" MaxLines="1" />
+                        <TextBlock Text="{x:Bind Detail}" TextTrimming="CharacterEllipsis" FontSize="11" MaxLines="1"
+                                   Foreground="{ThemeResource MutedTextBrush}" Visibility="{x:Bind DetailVisibility}" />
+                    </StackPanel>
+                </Grid>
             </DataTemplate>
         </Grid.Resources>
 
@@ -798,6 +810,56 @@
                     </Grid>
                     <Grid x:Name="PeekHost" Grid.Row="1" CornerRadius="{StaticResource PanelBottomCorner}" />
                 </Grid>
+            </Border>
+        </Grid>
+
+        <!-- Ctrl+L on a page: the one field comes to the page's middle, over a dimmed page,
+             as a command panel; Enter, Esc or a click outside sends it home. -->
+        <!-- Above the side when it's out at the edge, so the field flying in from it stays in sight.
+             Not round itself: that would cut off the field on its way in from outside it. -->
+        <Grid x:Name="CommandOverlay" Grid.Column="1" Grid.Row="1" Margin="0,0,8,8" Visibility="Collapsed"
+              Canvas.ZIndex="16" SizeChanged="OnCommandOverlaySizeChanged">
+            <Border x:Name="CommandScrim" CornerRadius="{StaticResource PageCorner}" Background="{ThemeResource ScrimBrush}"
+                    Tapped="OnCommandOverlayTapped" />
+            <Border x:Name="CommandAddressSlot" HorizontalAlignment="Stretch" VerticalAlignment="Top"
+                    MaxWidth="640" Margin="24,120,24,0" />
+        </Grid>
+
+        <!-- Share as QR code (a page's right-click menu): its address, for a phone to scan.
+             Black on white whatever the theme, so every camera reads it. -->
+        <Grid x:Name="QrOverlay" Grid.Column="1" Grid.Row="1" Margin="0,0,8,8" Visibility="Collapsed"
+              CornerRadius="{StaticResource PageCorner}" Background="{ThemeResource ScrimBrush}"
+              Tapped="OnQrBackgroundTapped" KeyDown="OnQrKeyDown">
+            <Border x:Name="QrCard" Style="{StaticResource PanelBorder}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Width="320" Padding="18,14,18,18" Tapped="OnPeekCardTapped">
+                <StackPanel Spacing="14">
+                    <Grid ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Image x:Name="QrSiteIcon" Width="16" Height="16" VerticalAlignment="Center" />
+                        <FontIcon x:Name="QrSiteGlyph" Glyph="&#xE774;" FontSize="14" VerticalAlignment="Center"
+                                  Foreground="{ThemeResource MutedTextBrush}" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Text="Scan with your phone" FontSize="14" FontWeight="SemiBold" />
+                            <TextBlock x:Name="QrHost" FontSize="12" Foreground="{ThemeResource MutedTextBrush}"
+                                       TextTrimming="CharacterEllipsis" MaxLines="1" />
+                        </StackPanel>
+                        <Button Grid.Column="2" Style="{StaticResource QuietButton}" Content="&#xE711;" FontSize="10"
+                                VerticalAlignment="Top" Click="OnQrCloseClick" ToolTipService.ToolTip="Close (Esc)" />
+                    </Grid>
+                    <Border x:Name="QrPaper" Background="White" CornerRadius="12" HorizontalAlignment="Center">
+                        <Image x:Name="QrImage" Stretch="None" />
+                    </Border>
+                    <TextBlock x:Name="QrUrl" FontSize="11" Foreground="{ThemeResource MutedTextBrush}"
+                               TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" />
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                        <Button x:Name="QrCopyButton" Content="Copy image" Click="OnQrCopyClick" />
+                        <Button Content="Done" Style="{StaticResource AccentButtonStyle}" Click="OnQrCloseClick" />
+                    </StackPanel>
+                </StackPanel>
             </Border>
         </Grid>
 

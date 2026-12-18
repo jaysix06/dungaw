@@ -199,6 +199,11 @@ public sealed partial class Tab : Observable
     public byte[]? Picture { get; internal set; }
     public string? PictureUrl { get; internal set; }
 
+    /// What was typed in a blank tab's field and not yet gone to, kept while you look
+    /// elsewhere (another app, another tab) so it's still there when you come back.
+    /// Kept only while Dungaw runs.
+    public string Draft { get; set; } = "";
+
     /// Keep awake, for a private tab (whose choices last only as long as the tab).
     public bool KeepAwake { get; set; }
     /// A private tab's permission choices, gone with the tab.

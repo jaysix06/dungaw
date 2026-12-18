@@ -162,6 +162,7 @@ public sealed partial class SettingsPanel : UserControl
         CrashLogCard.Visibility = File.Exists(App.CrashLogPath) ? Visibility.Visible : Visibility.Collapsed;
         ShowKeyHints();
         EngineBox.SelectedIndex = Omnibox.Engines.ToList().IndexOf(Omnibox.EngineById(s.SearchEngine));
+        SuggestionsToggle.IsOn = s.SearchSuggestions;
         ThemeChoice.SelectedIndex = (int)s.Theme;
         TabsOnTopToggle.IsOn = s.TabsOnTop;
         OpenLook();
@@ -207,6 +208,13 @@ public sealed partial class SettingsPanel : UserControl
     {
         if (_loading || EngineBox.SelectedIndex < 0) return;
         _state.Settings.SearchEngine = Omnibox.Engines[EngineBox.SelectedIndex].Id;
+        Changed();
+    }
+
+    void OnSuggestionsToggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _state.Settings.SearchSuggestions = SuggestionsToggle.IsOn;
         Changed();
     }
 

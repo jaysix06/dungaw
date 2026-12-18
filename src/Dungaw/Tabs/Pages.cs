@@ -1576,6 +1576,7 @@ public sealed class Pages
         {
             ShapeLinkMenu(tab, e, environment);
             OfferDownload(tab, core, e, environment);
+            OfferShareQr(tab, core, e, environment);
         };
         core.ContainsFullScreenElementChanged += (_, _) => FullScreenChanged?.Invoke(core.ContainsFullScreenElement);
         core.IsDocumentPlayingAudioChanged += (_, _) =>
@@ -1745,6 +1746,39 @@ public sealed class Pages
             items.Insert(at, item);
         }
         catch (Exception ex) { App.Debug("download menu: " + ex.Message); }
+    }
+
+    /// "Share as QR code" from a page's right-click menu: the address, for a phone.
+    public event Action<Tab, string>? ShareQrRequested;
+
+    /// "Share as QR code": a link's address after "Copy link", else the page's own,
+    /// before the engine's last items (Inspect). Web addresses only.
+    void OfferShareQr(Tab tab, CoreWebView2 core, CoreWebView2ContextMenuRequestedEventArgs e, CoreWebView2Environment environment)
+    {
+        if (ShareQrRequested is null) return;
+        var target = e.ContextMenuTarget;
+        bool link = target.HasLinkUri && Domains.IsWeb(target.LinkUri);
+        // Over text or a field the menu is for editing: nothing to share there.
+        if (!link && (target.IsEditable || target.HasSelection)) return;
+        var url = link ? target.LinkUri : core.Source;
+        if (!Domains.IsWeb(url)) return;
+        try
+        {
+            var items = e.MenuItems;
+            int at = -1;
+            if (link)
+                for (int i = 0; i < items.Count && at < 0; i++)
+                    if (items[i].Name == "copyLinkLocation") at = i + 1;
+            if (at < 0)
+                for (int i = 0; i < items.Count && at < 0; i++)
+                    if (items[i].Name == "inspectElement") at = i > 0 && items[i - 1].Kind == CoreWebView2ContextMenuItemKind.Separator ? i - 1 : i;
+            if (at < 0) at = items.Count;
+            var item = environment.CreateContextMenuItem(link ? "Share link as QR code" : "Share page as QR code", null,
+                CoreWebView2ContextMenuItemKind.Command);
+            item.CustomItemSelected += (_, _) => _host.DispatcherQueue.TryEnqueue(() => ShareQrRequested?.Invoke(tab, url));
+            items.Insert(at, item);
+        }
+        catch (Exception ex) { App.Debug("share menu: " + ex.Message); }
     }
 
     /// Dungaw's own mark beside its item.

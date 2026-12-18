@@ -127,7 +127,7 @@ public sealed partial class MainWindow
         float w = (float)PageFrame.ActualWidth, h = (float)PageFrame.ActualHeight;
         float r = (float)CardCorner;
         foreach (var part in new UIElement[] { WallImage, LoadingBar })
-            Look.RoundClip.Set(Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(part), w, h, r);
+            Look.RoundClip.Set(Look.Motion.HandOut(part), w, h, r);
     }
 
     /// The colour on screen at a point in the window, for Pages (a darkened page's
@@ -224,6 +224,17 @@ public sealed partial class MainWindow
 
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern nint GetForegroundWindow();
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool ClientToScreen(nint hwnd, ref NativePoint point);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetCursorPos(out NativePoint point);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool ScreenToClient(nint hwnd, ref NativePoint point);
+
+    /// Where the pointer is in the window, in its own units, wherever it is on screen.
+    Windows.Foundation.Point? PointerInWindow()
+    {
+        if (Root.XamlRoot is not { } xamlRoot || !GetCursorPos(out var at)) return null;
+        if (!ScreenToClient(WinRT.Interop.WindowNative.GetWindowHandle(this), ref at)) return null;
+        double scale = xamlRoot.RasterizationScale;
+        return new Windows.Foundation.Point(at.X / scale, at.Y / scale);
+    }
 
     // ------------------------------------------------------------ tab rows
 
@@ -377,11 +388,31 @@ public sealed partial class MainWindow
     {
         // Not while you're typing in its address bar.
         if (AddressHasKeyboard) return;
+        // Not while something it opened is open (a tab's menu, its submenus, Control
+        // volume) or the pointer is back on it: those live outside it, so going to
+        // them looked like leaving. Asked again in a moment, until both are done.
+        if (SidebarHeld())
+        {
+            _sidebarAway?.Poke();
+            return;
+        }
         int turn = ++_awayTurn;
         _sidebarLeaving = true;
         await Look.Motion.SlideOut(Sidebar, -24, 0, 170);
         if (turn != _awayTurn) return;
         PutSidebarAway();
+    }
+
+    /// A menu or flyout is open (tooltips don't count), or the pointer is over the side.
+    bool SidebarHeld()
+    {
+        if (Root.XamlRoot is not { } xamlRoot) return false;
+        foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(xamlRoot))
+            if (popup.IsOpen && popup.Child is not ToolTip) return true;
+        if (PointerInWindow() is not { } at || Sidebar.ActualWidth <= 0) return false;
+        var bounds = Sidebar.TransformToVisual(Root)
+            .TransformBounds(new Windows.Foundation.Rect(0, 0, Sidebar.ActualWidth, Sidebar.ActualHeight));
+        return bounds.Contains(at);
     }
 
     /// The side back in its column (or folded away, as ApplyLayout left it).

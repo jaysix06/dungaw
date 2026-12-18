@@ -170,6 +170,17 @@ public sealed class GlassShadow
             _outline.CornerRadius = new Vector2(corner);
         }
 
+        /// Fades the glow out (its element has gone somewhere for a while) or back in.
+        public void Show(bool on, int ms = 200)
+        {
+            if (_visual is null) return;
+            var fade = _visual.Compositor.CreateScalarKeyFrameAnimation();
+            fade.InsertExpressionKeyFrame(0, "this.StartingValue");
+            fade.InsertKeyFrame(1, on ? 1 : 0, Motion.Out());
+            fade.Duration = TimeSpan.FromMilliseconds(Motion.On ? ms : 1);
+            _visual.StartAnimation("Opacity", fade);
+        }
+
         public void Paint()
         {
             if (_shadow is null) return;

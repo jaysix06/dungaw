@@ -4,6 +4,20 @@
 // any of the three lists may be left out.
 [
   {
+    "version": "1.1.22",
+    "date": "2026-12-19",
+    "added": [
+      "Ctrl+L on a page moves the address bar to the middle of the page, widening as it goes, like a command bar. Enter, Esc or a click outside sends it back.",
+      "Address bar suggestions show each site's icon, a Search row, tabs you already have open, and your search engine's own suggestions. You can turn off the engine's suggestions in Settings, and they never come up in private tabs or for addresses.",
+      "Share a page or a link as a QR code from its right-click menu, so a phone can open it by scanning."
+    ],
+    "changed": [
+      "The sidebar at the window's edge stays out while a menu or Control volume from it is open.",
+      "Closing Control volume no longer puts you in the address bar.",
+      "What you type in a new tab's address bar stays when you switch to another app or tab and come back."
+    ]
+  },
+  {
     "version": "1.1.21",
     "date": "2026-12-15",
     "added": [

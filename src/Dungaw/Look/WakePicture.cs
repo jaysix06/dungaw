@@ -32,7 +32,7 @@ public sealed partial class WakePicture : Grid
     {
         IsHitTestVisible = false;
         _radius = radius;
-        var compositor = ElementCompositionPreview.GetElementVisual(this).Compositor;
+        var compositor = Motion.HandOut(this).Compositor;
 
         var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
         // Not disposed: that would close the stream under it, before the picture is read.

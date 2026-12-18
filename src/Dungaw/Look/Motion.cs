@@ -199,14 +199,25 @@ public static class Motion
     /// How long the side and the page take to move together.
     public const int Drawn = 360;
 
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<UIElement, object> HandedOut = new();
+
+    /// The element's own composition visual, for work of its own (a clip cut to the
+    /// card's corners). Once handed out, the element refuses Translation and Scale
+    /// animations, so Rest leaves those alone on it rather than throwing.
+    public static Visual HandOut(UIElement e)
+    {
+        HandedOut.AddOrUpdate(e, true);
+        return Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(e);
+    }
+
     /// Where an element rests: fully shown, in place, at its size.
     public static void Rest(UIElement e)
     {
-        // An element whose composition visual was handed out (the page card's parts,
-        // cut to its corners) refuses these; it was never moved by them either.
         try
         {
             e.StartAnimation(Scalar("Opacity", 1, 1, 1, 0, Out()));
+            // Handed out (the page card's parts, cut to its corners): never moved by these either.
+            if (HandedOut.TryGetValue(e, out _)) return;
             e.StartAnimation(Vector("Translation", Vector3.Zero, Vector3.Zero, 1, 0, Out()));
             e.StartAnimation(Vector("Scale", Vector3.One, Vector3.One, 1, 0, Out()));
         }

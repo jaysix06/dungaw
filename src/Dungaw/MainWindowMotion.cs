@@ -329,4 +329,33 @@ public sealed partial class MainWindow
         if (AddressHasKeyboard || FocusedElement() is not DependencyObject focused || !VisualTree.IsInside(focused, Sidebar)) return;
         if (_tabs.Selected is { Url.Length: > 0 } tab) _pages.Focus(tab);
     }
+
+    readonly System.Runtime.CompilerServices.ConditionalWeakTable<FlyoutBase, object> _returningKeyboard = new();
+
+    /// A menu or flyout from a tab (its right-click menu, Control volume) closing hands
+    /// the keyboard back to where it was, a tab row that may have gone with the side;
+    /// WinUI then gives it to the next control along, the address bar, which opens as
+    /// if clicked. The page in front gets it instead, unless the address bar had it
+    /// before. Safe to call each time the flyout opens.
+    void ReturnKeyboardAfter(FlyoutBase flyout)
+    {
+        if (_returningKeyboard.TryGetValue(flyout, out _)) return;
+        _returningKeyboard.Add(flyout, true);
+        bool addressBefore = AddressHasKeyboard;
+        flyout.Opening += (_, _) => addressBefore = AddressHasKeyboard;
+        flyout.Closed += (_, _) => DispatcherQueue.TryEnqueue(() =>
+        {
+            if (addressBefore || _tabs.Selected is not { Url.Length: > 0 } tab) return;
+            // Another one took over (the menu's Control volume): that one hands it back.
+            if (Root.XamlRoot is { } xamlRoot && Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(xamlRoot)
+                    .Any(p => p.IsOpen && p.Child is not ToolTip)) return;
+            if (AddressHasKeyboard)
+            {
+                _pages.Focus(tab);
+                StyleAddressField();
+                AddressLeft();
+            }
+            else if (FocusedElement() is null) _pages.Focus(tab);
+        });
+    }
 }

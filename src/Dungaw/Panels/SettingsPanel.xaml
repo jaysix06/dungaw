@@ -173,6 +173,10 @@
                                            Description="What the address bar searches with when you type words instead of an address.">
                             <ComboBox x:Name="EngineBox" MinWidth="190" SelectionChanged="OnEngineChanged" />
                         </local:SettingCard>
+                        <local:SettingCard x:Name="SuggestionsCard" Glyph="&#xE721;" Header="Search suggestions" Keywords="suggest autocomplete address google bing privacy"
+                                           Description="Suggestions from your search engine as you type words in the address bar. What you type is sent to it. Never in private tabs, and never for addresses.">
+                            <ToggleSwitch x:Name="SuggestionsToggle" Toggled="OnSuggestionsToggled" />
+                        </local:SettingCard>
                         <local:SettingCard Glyph="&#xE708;" Header="Sleeping tabs" Keywords="memory sleep performance"
                                            Description="Tabs you haven't looked at for a while let go of their page to save memory. Tabs playing sound or downloading, and sites kept awake, never sleep.">
                             <ComboBox x:Name="SleepBox" MinWidth="150" SelectionChanged="OnSleepChanged">

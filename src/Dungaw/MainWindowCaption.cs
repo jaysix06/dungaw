@@ -25,7 +25,12 @@ public sealed partial class MainWindow
         WindowButtons.CloseRequested += () => SysCommand(ScClose);
         WindowButtons.MinimizeRequested += () => SysCommand(ScMinimize);
         WindowButtons.ZoomRequested += () => SysCommand(IsMaximized ? ScRestore : ScMaximize);
-        Activated += (_, e) => WindowButtons.IsWindowActive = e.WindowActivationState != WindowActivationState.Deactivated;
+        Activated += (_, e) =>
+        {
+            _windowActive = e.WindowActivationState != WindowActivationState.Deactivated;
+            WindowButtons.IsWindowActive = _windowActive;
+            AddressOnActivated();
+        };
         AppWindow.Changed += (_, e) =>
         {
             if (e.DidPresenterChange || e.DidSizeChange) WindowButtons.IsMaximized = IsMaximized;
