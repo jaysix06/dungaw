@@ -12,8 +12,7 @@ public sealed record FilterListInfo(string Id, string Name, string Url, bool OnB
     public TimeSpan RefreshAfter { get; init; } = TimeSpan.FromDays(1);
 
     /// uBlock Origin's own lists, from ublockorigin.github.io: their "trusted"
-    /// scriptlets may run, on YouTube's sites only (ScriptletFilters). Never a
-    /// list added by address.
+    /// scriptlets may run (ScriptletFilters). Never a list added by address.
     public bool Trusted { get; init; }
 
     /// A list of sites to keep away from (malware): its rules keep their pages

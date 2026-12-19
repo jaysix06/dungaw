@@ -14,7 +14,8 @@
       "Two dozen more of the small fixes the lists run in pages: for ad-blocker walls, pop-up scripts, ads in video playlists, and pages that copy a command to your clipboard and ask you to run it, which Dungaw now stops and tells you about."
     ],
     "changed": [
-      "The blocker now runs all but about 2,000 of the default lists' 175,000 rules; before, it skipped about 7,900.",
+      "uBlock's own fixes that need more power (rewriting what a page receives, pressing a cookie banner's Reject, getting past an ad-blocker wall) now run on every site uBlock's lists name, not only YouTube. As in uBlock, they come from uBlock's own lists only.",
+      "The blocker now runs all but about 1,200 of the default lists' 175,000 rules; before, it skipped about 7,900.",
       "The address bar stays centred after a video leaves full screen."
     ]
   },

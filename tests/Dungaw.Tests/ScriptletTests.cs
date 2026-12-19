@@ -34,7 +34,7 @@ public class ScriptletTests
         Assert.Equal("abort-current-script", ScriptletFilters.Canonical("acis.js"));
         Assert.Equal("set-constant", ScriptletFilters.Canonical("set"));
         Assert.Equal("no-setTimeout-if", ScriptletFilters.Canonical("nostif"));
-        Assert.Null(ScriptletFilters.Canonical("trusted-click-element"));
+        Assert.Null(ScriptletFilters.Canonical("multiup"));
     }
 
     [Fact]
@@ -141,28 +141,43 @@ public class ScriptletTests
         var set = FilterSet.FromLists([(UblockYouTube, false)]);
         Assert.Equal(["json-prune-fetch-response|adPlacements adSlots playerResponse.adPlacements||propsToMatch|/\\/player(\\?|$)/"],
             CallsFor(set, "www.youtube.com"));
-        Assert.Equal(6, set.Stats.Unsupported);
-        Assert.Empty(CallsFor(set, "m.youtube.com"));
+        Assert.Equal(5, set.Stats.Unsupported);
+        // json-edit-fetch-response isn't a trusted one: from any list it may take things out.
+        Assert.Single(CallsFor(set, "m.youtube.com"));
     }
 
     [Fact]
-    public void Trusted_scriptlets_run_on_youtubes_sites_only()
+    public void Trusted_scriptlets_run_wherever_ublocks_own_lists_say()
     {
-        var set = FilterSet.FromLists([("""
+        const string rules = """
             example.com##+js(trusted-rpfr, a, b)
             example.com##+js(rpnt, script, /x/, alert(1))
             www.youtube.com,news.example##+js(trusted-prevent-dom-bypass, Node.prototype.appendChild, fetch)
-            youtube-nocookie.com,youtubekids.com##+js(trusted-rpfr, a, b)
-            """, true)]);
-        Assert.Equal(2, set.Stats.Unsupported); // the two for example.com alone
-        Assert.Empty(CallsFor(set, "example.com"));
-        Assert.Empty(CallsFor(set, "news.example"));
+            shop.example##+js(trusted-click-element, button.reject)
+            shop.example##+js(trusted-set, consent.given, true)
+            """;
+        var set = FilterSet.FromLists([(rules, true)]);
+        Assert.Equal(0, set.Stats.Unsupported);
+        Assert.Equal(2, CallsFor(set, "example.com").Count);
+        Assert.Single(CallsFor(set, "news.example"));
         Assert.Single(CallsFor(set, "www.youtube.com"));
-        Assert.Single(CallsFor(set, "www.youtube-nocookie.com"));
-        Assert.Single(CallsFor(set, "www.youtubekids.com"));
-        Assert.False(ScriptletFilters.IsTrustedSite("notyoutube.com"));
-        Assert.False(ScriptletFilters.IsTrustedSite("youtube.com.evil.example"));
+        Assert.Equal(["trusted-click-element|button.reject", "trusted-set-constant|consent.given|true"], CallsFor(set, "shop.example"));
+        // From any other list, none of them.
+        var other = FilterSet.FromLists([(rules, false)]);
+        Assert.Equal(5, other.Stats.Unsupported);
+        Assert.True(other.Scriptlets.IsEmpty);
     }
+
+    [Theory]
+    [InlineData("trusted-replace-argument")]
+    [InlineData("trusted-click-element")]
+    [InlineData("trusted-set")]
+    [InlineData("trusted-json-edit")]
+    [InlineData("trusted-json-edit-fetch-response")]
+    [InlineData("trusted-create-html")]
+    [InlineData("trusted-rpnt")]
+    public void Trusted_scriptlets_need_trust(string name) =>
+        Assert.True(ScriptletFilters.NeedsTrust(ScriptletFilters.Canonical(name)!));
 
     [Fact]
     public void Only_ublocks_own_lists_are_trusted()

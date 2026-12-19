@@ -35,8 +35,7 @@ public static class FilterParser
 
     /// Parses a whole list, honouring !#if blocks: its lines that mean something, in order.
     /// Lists share nothing while they're read, so each can be read on a thread of its own.
-    /// trusted: one of uBlock's own lists, whose "trusted" scriptlets may run (on
-    /// YouTube's sites only, ScriptletFilters.TrustedSites).
+    /// trusted: one of uBlock's own lists, whose "trusted" scriptlets may run.
     /// blocksPages: a list of sites to keep away from (malware), whose rules with no
     /// type option keep the page itself from opening too, not only what pages load
     /// from it.
@@ -88,13 +87,12 @@ public static class FilterParser
 
     /// names: the site names read so far, so one named by hundreds of rules is kept once.
     /// A scriptlet uBlock keeps to trusted lists (ScriptletFilters.NeedsTrust) is
-    /// unsupported unless the list is trusted and the rule names YouTube's sites.
+    /// unsupported unless the list is trusted (one of uBlock's own).
     public static Line ParseLine(string line, HashSet<string>? names = null, bool trusted = false)
     {
         var parsed = ParseLineOf(line, names);
-        if (parsed is { Kind: LineKind.Scriptlet, Scriptlet: { IsException: false } rule }
-            && ScriptletFilters.NeedsTrust(rule.Name)
-            && !(trusted && ScriptletFilters.NamesTrustedSites(rule.IncludeDomains)))
+        if (!trusted && parsed is { Kind: LineKind.Scriptlet, Scriptlet: { IsException: false } rule }
+            && ScriptletFilters.NeedsTrust(rule.Name))
             return new(LineKind.Unsupported);
         // Sending you to another address than the one you opened: uBlock's own lists only.
         if (!trusted && parsed is { Kind: LineKind.Network, Network: { } network }

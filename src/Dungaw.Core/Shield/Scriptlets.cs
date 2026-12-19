@@ -25,33 +25,15 @@ public sealed record ScriptletCall(string Name, IReadOnlyList<string> Args);
 /// counted as unsupported.
 ///
 /// uBlock's "trusted" scriptlets (NeedsTrust) can rewrite what a page sends and
-/// receives, and replace-node-text runs code the list gives it. uBlock takes
-/// them only from its own lists; Dungaw does the same (FilterListInfo.Trusted)
-/// and also keeps them to YouTube's sites (TrustedSites), where uBlock's fixes
-/// for YouTube's ad-blocker wall need them. Anywhere else they don't run.
+/// receives, set any value, click, and add HTML or code the list gives them.
+/// uBlock takes them only from its own lists, and Dungaw does the same
+/// (FilterListInfo.Trusted): from any other list, they're skipped.
 public sealed class ScriptletFilters
 {
-    /// The only sites trusted scriptlets run on. Fixed here, not data: a list
-    /// can't widen it.
-    public static readonly IReadOnlyList<string> TrustedSites = ["youtube.com", "youtube-nocookie.com", "youtubekids.com"];
-
-    /// Whether host is one of TrustedSites or under one.
-    public static bool IsTrustedSite(string host) => TrustedSites.Any(site => Domains.Matches(host, site));
-
-    /// Whether a rule's sites include one of TrustedSites (and so may keep a trusted scriptlet).
-    public static bool NamesTrustedSites(string[]? includeDomains) =>
-        includeDomains is not null && includeDomains.Any(IsTrustedSite);
-
-    /// The scriptlets (by the library's name) uBlock keeps to its own lists.
-    static readonly HashSet<string> Trusted = new(StringComparer.Ordinal)
-    {
-        "trusted-replace-fetch-response", "trusted-replace-xhr-response", "trusted-edit-inbound-object",
-        "trusted-prevent-dom-bypass", "trusted-prevent-fetch", "replace-node-text",
-        // Dungaw's own caution: these can set values, not only take them out.
-        "json-edit-fetch-response", "json-edit-xhr-response",
-    };
-
-    public static bool NeedsTrust(string canonical) => Trusted.Contains(canonical);
+    /// The scriptlets (by the library's name) uBlock keeps to its own lists:
+    /// "trusted-" ones, and replace-node-text, which splices in code.
+    public static bool NeedsTrust(string canonical) =>
+        canonical.StartsWith("trusted-", StringComparison.Ordinal) || canonical == "replace-node-text";
 
     /// Each supported scriptlet by every name the lists use for it.
     static readonly Dictionary<string, string> Names = BuildNames(
@@ -114,7 +96,25 @@ public sealed class ScriptletFilters
         ("fingerprint2", []),
         ("prevent-navigation", []),
         ("window-close-if", []),
-        ("prevent-dialog", []));
+        ("prevent-dialog", []),
+        // Trusted: from uBlock's own lists only (NeedsTrust).
+        ("trusted-json-edit", []),
+        ("trusted-json-edit-fetch-response", []),
+        ("trusted-json-edit-xhr-response", []),
+        ("trusted-json-edit-fetch-request", []),
+        ("trusted-replace-argument", []),
+        ("trusted-replace-outbound-text", []),
+        ("trusted-suppress-native-method", []),
+        ("trusted-override-element-method", []),
+        ("trusted-set-constant", ["trusted-set"]),
+        ("trusted-set-local-storage-item", []),
+        ("trusted-set-session-storage-item", []),
+        ("trusted-set-cookie", []),
+        ("trusted-set-cookie-reload", []),
+        ("trusted-set-attr", []),
+        ("trusted-click-element", []),
+        ("trusted-create-html", []),
+        ("trusted-prevent-xhr", []));
 
     static Dictionary<string, string> BuildNames(params (string Name, string[] Aliases)[] entries)
     {
@@ -244,8 +244,6 @@ public sealed class ScriptletFilters
             {
                 if (off.Contains(rule.Key) || !seen.Add(rule.Key)) continue;
                 if (rule.ExcludeDomains is { } exclude && exclude.Any(d => Domains.Matches(host, d))) continue;
-                // A rule for YouTube and other sites too: on the others, not a trusted one.
-                if (NeedsTrust(rule.Name) && !IsTrustedSite(host)) continue;
                 calls.Add(new ScriptletCall(rule.Name, rule.Args));
             }
         }

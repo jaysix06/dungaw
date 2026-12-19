@@ -2,9 +2,9 @@
 // page before any of its own. The names and arguments are uBlock Origin's, so
 // the lists' rules work as written; this code is Dungaw's own (MIT), written
 // from what each scriptlet is documented to do. Nothing here sends anything
-// anywhere. Only replace-node-text runs code it is given (spliced into the
-// page's own script), and ScriptletFilters lets it, and the other "trusted"
-// ones, run only from uBlock's own lists and only on YouTube's sites.
+// anywhere. The "trusted" ones can set any value, click, and add HTML or code
+// the list gives them (replace-node-text, trusted-create-html), so
+// ScriptletFilters takes them from uBlock's own lists only, as uBlock does.
 //
 // This file is one expression: a function taking the calls to make, each
 // [name, ...arguments] (ShieldService builds them from ScriptletFilters.For).
@@ -33,20 +33,24 @@
   const xhrProto = win.XMLHttpRequest ? win.XMLHttpRequest.prototype : null;
   const xhrResponse = xhrProto && getOwnPropertyDescriptor(xhrProto, 'response');
   const xhrResponseText = xhrProto && getOwnPropertyDescriptor(xhrProto, 'responseText');
+  const nativeAtob = win.atob, nativeBtoa = win.btoa;
 
-  // Text for a script element on a page that only takes it through a Trusted
-  // Types policy (YouTube's do): one policy of Dungaw's, made the first time.
+  // Text for a script element, or HTML to parse, on a page that only takes them
+  // through a Trusted Types policy (YouTube's do): one policy of Dungaw's, made
+  // the first time.
   let scriptPolicy;
-  const scriptText = text => {
+  const policy = () => {
     if (scriptPolicy === undefined) {
       scriptPolicy = null;
       try {
         if (win.trustedTypes && win.trustedTypes.createPolicy)
-          scriptPolicy = win.trustedTypes.createPolicy('dungaw-scriptlets', { createScript: s => s });
+          scriptPolicy = win.trustedTypes.createPolicy('dungaw-scriptlets', { createScript: s => s, createHTML: s => s });
       } catch (e) { }
     }
-    return scriptPolicy ? scriptPolicy.createScript(text) : text;
+    return scriptPolicy;
   };
+  const scriptText = text => policy() ? scriptPolicy.createScript(text) : text;
+  const htmlText = text => policy() ? scriptPolicy.createHTML(text) : text;
 
   // A script stopped by abort-* throws this; it is kept out of the console and
   // out of the page's own error handlers.
@@ -645,30 +649,36 @@
   };
 
   // A JSON answer's text with a query's edit made, or as it came.
-  const editJsonText = query => {
-    const q = jsonQuery(query);
-    if (!q) return null;
-    return text => {
-      let o;
-      try { o = fromJson(text); } catch (e) { return text; }
-      return q.apply(o) ? toJson(o) : text;
-    };
+  const jsonTextEdit = q => text => {
+    let o;
+    try { o = fromJson(text); } catch (e) { return text; }
+    return q.apply(o) ? toJson(o) : text;
   };
 
   // The fetches needle picks answered at once, without asking the server: with
   // bodyText's empty answers, or (anyBody, for trusted-prevent-fetch only) any text.
-  const stopFetches = (needle, directive, anyBody) => {
+  // responseProps (trusted only): the made-up answer's own, as JSON:
+  // {"headers": {...}, "type": "cors", "status": 200, "statusText": "OK"}.
+  const stopFetches = (needle, directive, anyBody, responseProps) => {
     if (!needle || typeof win.fetch !== 'function') return;
     const tests = requestTests(needle);
+    let props = {};
+    if (anyBody && responseProps) { try { props = fromJson(responseProps) || {}; } catch (e) { } }
     wrap(win, 'fetch', (target, self, args) => {
       let details;
       try { details = fetchDetails(args); } catch (e) { return apply(target, self, args); }
       if (!passes(tests, details)) return apply(target, self, args);
       const special = /^(emptyObj|emptyArr|length:.*)?$/.test(directive || '');
-      const response = new Response(anyBody && !special ? String(directive) : bodyText(directive), { status: 200, statusText: 'OK' });
+      const init = { status: 200, statusText: 'OK' };
+      if (typeof props.status === 'number') init.status = props.status;
+      if (typeof props.statusText === 'string') init.statusText = props.statusText;
+      if (props.headers && typeof props.headers === 'object') init.headers = props.headers;
+      let response;
+      try { response = new Response(anyBody && !special ? String(directive) : bodyText(directive), init); }
+      catch (e) { response = new Response(bodyText(directive), { status: 200, statusText: 'OK' }); }
       try {
         defineProperty(response, 'url', { value: details.url });
-        defineProperty(response, 'type', { value: 'basic' });
+        defineProperty(response, 'type', { value: typeof props.type === 'string' ? props.type : 'basic' });
       } catch (e) { }
       return Promise.resolve(response);
     });
@@ -716,6 +726,163 @@
   const removalQuery = query => {
     const q = jsonQuery(query);
     return q && q.removes ? q : null;
+  };
+  // The ordinary edits take things out; the trusted ones may set them too.
+  const editQuery = (query, trusted) => trusted ? jsonQuery(query) : removalQuery(query);
+  // Which requests: "propsToMatch, /api/" after the scriptlet's own arguments,
+  // or the pattern alone.
+  const propsOf = rest => rest.length % 2 === 1 ? rest[0] : (varargs(rest).propsToMatch || '');
+
+  // What JSON.parse (and a Response's json()) hands the page, edited. Options
+  // after: matches /re/ (only JSON text it matches).
+  const jsonEdit = trusted => (query, ...rest) => {
+    const q = editQuery(query, trusted);
+    if (!q) return;
+    const textOk = varargs(rest).matches ? toPattern(varargs(rest).matches) : null;
+    const edit = o => { if (o !== null && typeof o === 'object') q.apply(o); return o; };
+    wrap(JSON, 'parse', (target, self, args) => {
+      const result = apply(target, self, args);
+      if (textOk && !textOk(String(args[0]))) return result;
+      return edit(result);
+    });
+    if (win.Response && !textOk) wrap(Response.prototype, 'json', (target, self, args) => apply(target, self, args).then(edit));
+  };
+
+  // The answers to the fetches and XMLHttpRequests propsToMatch picks, edited
+  // before the page reads them.
+  const jsonEditFetchResponse = trusted => (query, ...rest) => {
+    const q = editQuery(query, trusted);
+    if (q) editFetchResponses(requestTests(propsOf(rest)), jsonTextEdit(q));
+  };
+  const jsonEditXhrResponse = trusted => (query, ...rest) => {
+    const q = editQuery(query, trusted);
+    if (q) editXhrResponses(requestTests(propsOf(rest)), jsonTextEdit(q));
+  };
+
+  // What a page sends as a fetch's JSON body, edited first.
+  const jsonEditFetchRequest = trusted => (query, ...rest) => {
+    const q = editQuery(query, trusted);
+    if (!q || typeof win.fetch !== 'function') return;
+    const tests = requestTests(propsOf(rest));
+    wrap(win, 'fetch', (target, self, args) => {
+      try {
+        const init = args[1];
+        if (init && typeof init.body === 'string' && passes(tests, fetchDetails(args))) {
+          const o = fromJson(init.body);
+          if (q.apply(o)) {
+            args = Array.from(args);
+            args[1] = Object.assign({}, init, { body: toJson(o) });
+          }
+        }
+      } catch (e) { }
+      return apply(target, self, args);
+    });
+  };
+
+  // The values the trusted scriptlets can set: set-constant's, any number,
+  // json:<JSON>, or {"value": <JSON>}. Null for anything else.
+  const trustedValue = raw => {
+    raw = raw === undefined ? 'undefined' : String(raw);
+    const c = constant(raw);
+    if (c) return c;
+    if (/^-?\d+(?:\.\d+)?$/.test(raw)) return { value: Number(raw) };
+    if (raw.startsWith('json:')) { try { return { value: fromJson(raw.slice(5)) }; } catch (e) { return null; } }
+    if (raw.startsWith('{') && raw.endsWith('}')) {
+      try { const o = fromJson(raw); if (o && typeof o === 'object' && own(o, 'value')) return { value: o.value }; } catch (e) { }
+    }
+    return null;
+  };
+  // A value as a function returning it, a callback, or a promise ("as, function").
+  const shaped = (value, as) => {
+    switch (as) {
+      case 'function': case 'asFunction': return function () { return value; };
+      case 'callback': case 'asCallback': return function () { return function () { return value; }; };
+      case 'resolved': case 'asResolved': return Promise.resolve(value);
+      case 'rejected': case 'asRejected': { const p = Promise.reject(value); p.catch(() => { }); return p; }
+    }
+    return value;
+  };
+  // window's chain fixed at value, whatever the page sets it to.
+  const fixValue = (chain, value) => {
+    reach(win, chain, (owner, prop) => {
+      const d = getOwnPropertyDescriptor(owner, prop);
+      if (d && !d.configurable) return;
+      try {
+        defineProperty(owner, prop, {
+          configurable: true,
+          enumerable: d ? d.enumerable : true,
+          get() { return value; },
+          set() { },
+        });
+      } catch (e) { }
+    });
+  };
+
+  // $now$ and the like, for the trusted storage and cookie setters.
+  const stamped = value => {
+    value = value === undefined ? '' : String(value);
+    if (value === '$now$') return String(Date.now());
+    if (value === '$currentDate$') return String(new Date());
+    if (value === '$currentISODate$') return new Date().toISOString();
+    return value;
+  };
+
+  // A cookie's value as the page sees it; null without one.
+  const cookieValue = name => {
+    try {
+      for (const part of doc.cookie.split(';')) {
+        const eq = part.indexOf('=');
+        if ((eq < 0 ? part : part.slice(0, eq)).trim() === name) return eq < 0 ? '' : part.slice(eq + 1).trim();
+      }
+    } catch (e) { }
+    return null;
+  };
+
+  // A list of selectors, split at the commas between them (not those inside
+  // brackets, parentheses or quotes).
+  const splitSelectors = text => {
+    const out = [];
+    let depth = 0, quote = '', start = 0;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (quote) { if (c === '\\') i++; else if (c === quote) quote = ''; continue; }
+      if (c === '"' || c === "'") quote = c;
+      else if (c === '(' || c === '[') depth++;
+      else if (c === ')' || c === ']') depth--;
+      else if (c === ',' && depth === 0) { out.push(text.slice(start, i).trim()); start = i + 1; }
+    }
+    out.push(text.slice(start).trim());
+    return out.filter(Boolean);
+  };
+
+  // A function off window replaced by a Proxy whose call and new go through
+  // handler(call, self, args), call(args) doing what the function would have.
+  // While handler does its own work, the function is itself again: wrapping
+  // String.prototype.includes, say, which the handler's own checks use.
+  const wrapCallable = (chain, handler) => {
+    const at = ownerOf(chain);
+    if (!at) return false;
+    let original;
+    try { original = at.owner[at.name]; } catch (e) { return false; }
+    if (typeof original !== 'function') return false;
+    let busy = false;
+    const through = (run, direct) => {
+      if (busy) return direct();
+      busy = true;
+      try { return run(); } finally { busy = false; }
+    };
+    const plain = fn => a => { busy = false; try { return fn(a); } finally { busy = true; } };
+    try {
+      at.owner[at.name] = new Proxy(original, {
+        apply: (t, self, args) => through(
+          () => handler(plain(a => apply(t, self, a)), self, Array.from(args)),
+          () => apply(t, self, args)),
+        construct: (t, args, nt) => through(
+          () => handler(plain(a => Reflect.construct(t, a, nt)), undefined, Array.from(args)),
+          () => Reflect.construct(t, args, nt)),
+      });
+    } catch (e) { return false; }
+    return at.owner[at.name] !== original;
   };
 
   // The requests an address pattern picks (all of them when it's empty).
@@ -811,6 +978,9 @@
   ];
   const looksLikeBab = text => babSignatures.some(sig => sig.every(t => typeof t === 'string' ? text.includes(t) : t.test(text)));
 
+  // Handed by a trusted scriptlet to an ordinary one it builds on; no list can pass it.
+  const TRUST = {};
+
   // ------------------------------------------------------------ the scriptlets
 
   const timerDefuser = name => (needle, delay) => {
@@ -842,7 +1012,7 @@
     });
   };
 
-  const storageSetter = which => (key, value) => {
+  const storageSetter = (which, trusted) => (key, value) => {
     if (!key) return;
     let store;
     try { store = win[which]; } catch (e) { return; }
@@ -856,10 +1026,10 @@
         }
         return;
       }
-      let v = value === undefined ? '' : String(value);
+      let v = trusted ? stamped(value) : (value === undefined ? '' : String(value));
       if (v === 'emptyArr') v = '[]';
       else if (v === 'emptyObj') v = '{}';
-      else if (!harmless.test(v)) return;
+      else if (!trusted && !harmless.test(v)) return;
       if (store.getItem(key) !== v) store.setItem(key, v);
     } catch (e) { }
   };
@@ -985,8 +1155,10 @@
 
     'no-fetch-if'(needle, directive) { stopFetches(needle, directive, false); },
 
-    'no-xhr-if'(needle, directive) {
+    // With trust (from trusted-prevent-xhr only), the answer can be any text.
+    'no-xhr-if'(needle, directive, trust) {
       if (!needle || !win.XMLHttpRequest) return;
+      const anyBody = trust === TRUST && !/^(emptyObj|emptyArr|length:.*)?$/.test(directive || '');
       const tests = requestTests(needle);
       const stopped = new WeakMap();
       const proto = XMLHttpRequest.prototype;
@@ -1000,7 +1172,7 @@
         const details = stopped.get(self);
         if (!details) return apply(target, self, args);
         // An empty answer, as if the server had sent it.
-        const text = bodyText(directive);
+        const text = anyBody ? String(directive) : bodyText(directive);
         let response = text;
         switch (self.responseType) {
           case 'json': try { response = text ? JSON.parse(text) : null; } catch (e) { response = null; } break;
@@ -1052,14 +1224,10 @@
       const edit = pruneText(prune, needed);
       if (edit) editXhrResponses(requestTests(varargs(rest).propsToMatch || ''), edit);
     },
-    'json-edit-fetch-response'(query, ...rest) {
-      const edit = editJsonText(query);
-      if (edit) editFetchResponses(requestTests(varargs(rest).propsToMatch || ''), edit);
-    },
-    'json-edit-xhr-response'(query, ...rest) {
-      const edit = editJsonText(query);
-      if (edit) editXhrResponses(requestTests(varargs(rest).propsToMatch || ''), edit);
-    },
+    'json-edit-fetch-response': jsonEditFetchResponse(false),
+    'json-edit-xhr-response': jsonEditXhrResponse(false),
+    'trusted-json-edit-fetch-response': jsonEditFetchResponse(true),
+    'trusted-json-edit-xhr-response': jsonEditXhrResponse(true),
 
     // Trusted: text replaced in the answers to the requests propsToMatch picks.
     'trusted-replace-fetch-response'(pattern, replacement, propsToMatch) {
@@ -1120,7 +1288,10 @@
     },
 
     // Trusted: as no-fetch-if, with any answer text.
-    'trusted-prevent-fetch'(needle, body) { stopFetches(needle, body, true); },
+    'trusted-prevent-fetch'(needle, body, responseProps) { stopFetches(needle, body, true, responseProps); },
+
+    // Trusted: as no-xhr-if, with any answer text.
+    'trusted-prevent-xhr'(needle, body) { lib['no-xhr-if'](needle, body, TRUST); },
 
     // Trusted: text replaced in the page's own elements of a kind (its inline
     // scripts, say) as they arrive, before a script runs. Options after:
@@ -1163,8 +1334,10 @@
       }
     },
 
-    'set-local-storage-item': storageSetter('localStorage'),
-    'set-session-storage-item': storageSetter('sessionStorage'),
+    'set-local-storage-item': storageSetter('localStorage', false),
+    'set-session-storage-item': storageSetter('sessionStorage', false),
+    'trusted-set-local-storage-item': storageSetter('localStorage', true),
+    'trusted-set-session-storage-item': storageSetter('sessionStorage', true),
 
     'set-cookie'(name, value, path) {
       if (!name || !/^[^\s;=,]+$/.test(name)) return;
@@ -1290,26 +1463,16 @@
       });
     },
 
-    // What JSON.parse (and a Response's json()) hands the page, with what the
-    // query finds taken out. Options after: matches /re/ (only JSON text it matches).
-    'json-edit'(query, ...rest) {
-      const q = removalQuery(query);
-      if (!q) return;
-      const textOk = varargs(rest).matches ? toPattern(varargs(rest).matches) : null;
-      const edit = o => { if (o !== null && typeof o === 'object') q.apply(o); return o; };
-      wrap(JSON, 'parse', (target, self, args) => {
-        const result = apply(target, self, args);
-        if (textOk && !textOk(String(args[0]))) return result;
-        return edit(result);
-      });
-      if (win.Response && !textOk) wrap(Response.prototype, 'json', (target, self, args) => apply(target, self, args).then(edit));
-    },
+    'json-edit': jsonEdit(false),
+    'trusted-json-edit': jsonEdit(true),
+    'json-edit-fetch-request': jsonEditFetchRequest(false),
+    'trusted-json-edit-fetch-request': jsonEditFetchRequest(true),
 
-    // The same for each line of a JSON-lines answer to the requests propsToMatch picks.
+    // What json-edit-xhr-response does, for each line of a JSON-lines answer.
     'jsonl-edit-xhr-response'(query, ...rest) {
       const q = removalQuery(query);
       if (!q) return;
-      editXhrResponses(requestTests(varargs(rest).propsToMatch || ''), text => {
+      editXhrResponses(requestTests(propsOf(rest)), text => {
         let changed = false;
         const lines = text.split('\n').map(line => {
           if (!line.trim()) return line;
@@ -1320,26 +1483,6 @@
           return toJson(o);
         });
         return changed ? lines.join('\n') : text;
-      });
-    },
-
-    // What a page sends as a fetch's JSON body, with what the query finds taken out.
-    'json-edit-fetch-request'(query, ...rest) {
-      const q = removalQuery(query);
-      if (!q || typeof win.fetch !== 'function') return;
-      const tests = requestTests(varargs(rest).propsToMatch || '');
-      wrap(win, 'fetch', (target, self, args) => {
-        try {
-          const init = args[1];
-          if (init && typeof init.body === 'string' && passes(tests, fetchDetails(args))) {
-            const o = fromJson(init.body);
-            if (q.apply(o)) {
-              args = Array.from(args);
-              args[1] = Object.assign({}, init, { body: toJson(o) });
-            }
-          }
-        } catch (e) { }
-        return apply(target, self, args);
       });
     },
 
@@ -1436,12 +1579,14 @@
     },
 
     // An attribute set on what selector finds: to a number, true or false,
-    // nothing, or another of its own attributes ("[data-src]"). Never an event handler.
-    'set-attr'(selector, attr, value) {
-      if (!selector || !attr || /^on/i.test(attr) || !/^[\w-]+$/.test(attr)) return;
+    // nothing, or another of its own attributes ("[data-src]"). Never an event
+    // handler. With trust (trusted-set-attr), to any value.
+    'set-attr'(selector, attr, value, trust) {
+      const trusted = trust === TRUST;
+      if (!selector || !attr || !/^[\w-]+$/.test(attr) || (!trusted && /^on/i.test(attr))) return;
       value = value === undefined ? '' : String(value);
       const copy = /^\[([\w-]+)\]$/.exec(value);
-      if (!copy && !/^(?:-?\d+|true|false|)$/.test(value)) return;
+      if (!copy && !trusted && !/^(?:-?\d+|true|false|)$/.test(value)) return;
       whenReady(() => {
         let found;
         try { found = doc.querySelectorAll(selector); } catch (e) { return; }
@@ -1596,6 +1741,207 @@
       whenReady(() => {
         for (const d of doc.querySelectorAll('dialog[open]')) if (hit(d)) try { d.close(); } catch (e) { }
       }, 'stay', ['open']);
+    },
+
+    // ------------------------------------------------ trusted (uBlock's own lists only)
+
+    'trusted-set-attr'(selector, attr, value) { lib['set-attr'](selector, attr, value, TRUST); },
+
+    // window's chain fixed at a value: set-constant's, any number, json:<JSON>
+    // or {"value": <JSON>}. Options after: as function / callback / resolved / rejected.
+    'trusted-set-constant'(chain, raw, ...rest) {
+      const v = trustedValue(raw);
+      if (chain && v) fixValue(chain, shaped(v.value, varargs(rest).as));
+    },
+
+    // A cookie set to any value ($now$, $currentDate$ and $currentISODate$ are
+    // filled in), for offset seconds ("1day", "1year", or a number) on path
+    // ("/" unless given; "none" for none). Options after: domain d, reload 1
+    // (the page loaded again once it's set).
+    'trusted-set-cookie'(name, value, offset, path, ...rest) {
+      if (!name || !/^[^\s;=,]+$/.test(name)) return;
+      const options = varargs(rest);
+      let v = stamped(value);
+      if (/[;\s]/.test(v)) v = encodeURIComponent(v);
+      if (cookieValue(name) === v) return;
+      let cookie = name + '=' + v;
+      const units = { day: 86400, days: 86400, year: 31536000, years: 31536000, hour: 3600, hours: 3600, minute: 60, minutes: 60 };
+      const m = /^(\d+)\s*([a-z]*)$/i.exec(String(offset || '').trim());
+      if (m) {
+        const seconds = +m[1] * (m[2] ? units[m[2].toLowerCase()] || 0 : 1);
+        if (seconds > 0) cookie += '; expires=' + new Date(Date.now() + seconds * 1000).toUTCString();
+      }
+      if (path !== 'none') cookie += '; path=' + (path && path.startsWith('/') ? path : '/');
+      const domain = options.domain;
+      if (domain && (location.hostname === domain || location.hostname.endsWith('.' + domain))) cookie += '; domain=' + domain;
+      try { doc.cookie = cookie; } catch (e) { return; }
+      if ((options.reload === '1' || rest.includes(TRUST)) && cookieValue(name) === v) try { location.reload(); } catch (e) { }
+    },
+    'trusted-set-cookie-reload'(name, value, offset, path, ...rest) {
+      lib['trusted-set-cookie'](name, value, offset, path, ...rest, TRUST);
+    },
+
+    // What a function is handed (argument argpos, or "this") replaced before it
+    // gets it: by a value (as trusted-set-constant takes them), "repl:/re/text"
+    // (text replaced in it) or "add:n". Options after: condition /re/ (only an
+    // argument it matches).
+    'trusted-replace-argument'(chain, argpos, argraw, ...rest) {
+      if (!chain || argpos === undefined || argpos === '') return;
+      const options = varargs(rest);
+      argraw = argraw === undefined ? '' : String(argraw);
+      let make;
+      const repl = /^repl:(\/.+\/[dgimsuvy]*)(.*)$/s.exec(argraw);
+      if (repl) {
+        const edit = replacer(repl[1], repl[2]);
+        if (!edit) return;
+        make = v => typeof v === 'string' ? edit(v) : v;
+      } else if (argraw.startsWith('add:')) {
+        const delta = parseFloat(argraw.slice(4));
+        if (isNaN(delta)) return;
+        make = v => v + delta;
+      } else {
+        const v = trustedValue(argraw);
+        if (!v) return;
+        make = () => v.value;
+      }
+      const condition = options.condition !== undefined ? toPattern(options.condition) : null;
+      wrapCallable(chain, (call, self, args) => {
+        if (argpos === 'this') return call(args); // a call's "this" can't be swapped through a Proxy's apply
+        const n = parseInt(argpos, 10);
+        if (isNaN(n)) return call(args);
+        const k = n >= 0 ? n : args.length + n;
+        if (k < 0) return call(args);
+        if (condition && !condition(String(args[k]))) return call(args);
+        args[k] = make(args[k]);
+        return call(args);
+      });
+    },
+
+    // Text a function returns, replaced (pattern to replacement) before the
+    // page gets it. Options after: condition /re/ (only text it matches),
+    // encoding base64 (the text is decoded first and encoded again after).
+    'trusted-replace-outbound-text'(chain, pattern, replacement, ...rest) {
+      const edit = replacer(pattern, replacement);
+      if (!chain || !edit) return;
+      const options = varargs(rest);
+      const condition = options.condition !== undefined ? toPattern(options.condition) : null;
+      const base64 = options.encoding === 'base64';
+      wrapCallable(chain, (call, self, args) => {
+        const result = call(args);
+        if (typeof result !== 'string') return result;
+        let text = result;
+        if (base64) { try { text = apply(nativeAtob, win, [text]); } catch (e) { return result; } }
+        if (condition && !condition(text)) return result;
+        let out = edit(text);
+        if (out === text) return result;
+        if (base64) { try { out = apply(nativeBtoa, win, [out]); } catch (e) { return result; } }
+        return out;
+      });
+    },
+
+    // A built-in function called with what signature describes ("|" between
+    // the arguments: JSON values, /regex/, or * for any) does nothing, or
+    // throws (how: abort). stack: only when the caller's stack matches it.
+    'trusted-suppress-native-method'(chain, signature, how, stack) {
+      if (!chain || signature === undefined || signature === '') return;
+      const tests = String(signature).split('|').map(s => {
+        s = s.trim();
+        if (s === '' || s === '*') return () => true;
+        let want;
+        try { want = fromJson(s); } catch (e) { const p = toPattern(s); return v => p(String(v)); }
+        if (typeof want === 'string' && /^\/.+\/[dimsuvy]*$/s.test(want)) { const p = toPattern(want); return v => p(String(v)); }
+        if (want !== null && typeof want === 'object') return v => { try { return toJson(v) === toJson(want); } catch (e) { return false; } };
+        return v => v === want || (typeof v === 'object' && v !== null && typeof want === 'string' && String(v) === want);
+      });
+      const stackOk = stack ? toNegatable(stack) : null;
+      wrapCallable(chain, (call, self, args) => {
+        if (!tests.every((t, i) => t(args[i])) || (stackOk && !stackOk(callerStack()))) return call(args);
+        if (how === 'abort') abort();
+        return undefined;
+      });
+    },
+
+    // A method (HTMLAnchorElement.prototype.click) does nothing on what selector
+    // finds, or throws (disposition: throw), or returns a value given.
+    'trusted-override-element-method'(chain, selector, disposition) {
+      const at = ownerOf(chain);
+      if (!at) return;
+      wrap(at.owner, at.name, (target, self, args) => {
+        let hit = false;
+        try { hit = !selector || (self instanceof Element && self.matches(selector)); } catch (e) { }
+        if (!hit) return apply(target, self, args);
+        if (disposition === 'throw') abort();
+        if (disposition) { const v = trustedValue(disposition); return v ? v.value : undefined; }
+        return undefined;
+      });
+    },
+
+    // Clicks what each selector finds, in turn, as it appears: a cookie
+    // banner's Reject, a "continue to the site" button. After delay ms (and
+    // that long between clicks); gives up 10 seconds on. extraMatch:
+    // "cookie:name" or "localStorage:key" (! before for "not"), all of which
+    // must hold for it to start.
+    'trusted-click-element'(selectors, extraMatch, delay) {
+      if (!selectors) return;
+      const list = splitSelectors(String(selectors));
+      if (!list.length) return;
+      if (extraMatch) {
+        for (const token of splitSelectors(String(extraMatch))) {
+          const m = /^(!)?(cookie|localStorage):(.+)$/.exec(token);
+          if (!m) return;
+          let has = false;
+          try {
+            if (m[2] === 'cookie') {
+              const ok = toPattern(m[3]);
+              has = doc.cookie.split(';').some(c => /^\/.+\/[a-z]*$/.test(m[3]) ? ok(c.trim()) : c.trim().split('=')[0] === m[3]);
+            } else has = win.localStorage.getItem(m[3]) !== null;
+          } catch (e) { }
+          if (has === !!m[1]) return;
+        }
+      }
+      const gap = Math.max(parseInt(delay, 10) || 0, 1);
+      const deadline = Date.now() + gap + 10000;
+      let i = 0, observer = null, waiting = false;
+      const stop = () => { if (observer) observer.disconnect(); observer = null; i = list.length; };
+      const next = () => {
+        if (waiting || i >= list.length) return;
+        if (Date.now() > deadline) { stop(); return; }
+        let el = null;
+        try { el = doc.querySelector(list[i]); } catch (e) { stop(); return; }
+        if (!el) return;
+        waiting = true;
+        later(() => {
+          waiting = false;
+          try { el.click(); } catch (e) { }
+          if (++i >= list.length) stop(); else next();
+        }, gap);
+      };
+      const start = () => {
+        if (Observer) { observer = new Observer(next); observer.observe(doc, { childList: true, subtree: true, attributes: true }); }
+        next();
+        later(stop, deadline - Date.now() + gap);
+      };
+      if (doc.readyState !== 'loading') start(); else listen(doc, 'DOMContentLoaded', start, { once: true });
+    },
+
+    // HTML of the list's own put in the element selector finds (html, head,
+    // body or another), and taken out again after duration ms if given.
+    'trusted-create-html'(selector, html, duration) {
+      if (!selector || !html || !win.DOMParser) return;
+      const insert = () => {
+        let parent;
+        try { parent = doc.querySelector(selector); } catch (e) { return true; }
+        if (!parent) return false;
+        let parsed;
+        try { parsed = new DOMParser().parseFromString(htmlText(String(html)), 'text/html'); } catch (e) { return true; }
+        const nodes = [...parsed.head.childNodes, ...parsed.body.childNodes];
+        for (const n of nodes) try { parent.appendChild(n); } catch (e) { }
+        const ms = parseInt(duration, 10);
+        if (ms > 0) later(() => { for (const n of nodes) try { n.remove(); } catch (e) { } }, ms);
+        return true;
+      };
+      if (insert()) return;
+      if (doc.readyState === 'loading') listen(doc, 'DOMContentLoaded', () => { if (!insert()) later(insert, 0); }, { once: true });
     },
   };
 

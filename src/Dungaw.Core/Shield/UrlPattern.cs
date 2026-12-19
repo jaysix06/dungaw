@@ -247,9 +247,12 @@ public sealed class UrlPattern
         if (_regexText is not null && !url.Contains(_regexText, StringComparison.Ordinal)) return false;
         try
         {
+            // The limit stops a pattern that runs away; a match takes microseconds.
+            // Not much lower: the clock runs on while the thread waits its turn,
+            // and a busy moment would then let the request through.
             _regex ??= new Regex(_regexSource!,
                 RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
-                TimeSpan.FromMilliseconds(5));
+                TimeSpan.FromMilliseconds(50));
             return _regex.IsMatch(url);
         }
         catch (ArgumentException) { _regexFailed = true; return false; }
