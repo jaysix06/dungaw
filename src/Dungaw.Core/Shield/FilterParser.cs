@@ -3,7 +3,9 @@ using System.Text.RegularExpressions;
 namespace Dungaw.Shield;
 
 /// One element-hiding filter: example.com##.ad, ##.banner, ~example.com##.x, #@#.y
-public sealed record CosmeticRule(string Selector, string[]? IncludeDomains, string[]? ExcludeDomains, bool IsException);
+/// Procedural: for a procedural selector, its steps as JSON (ProceduralSelector); null for a plain one.
+public sealed record CosmeticRule(string Selector, string[]? IncludeDomains, string[]? ExcludeDomains, bool IsException,
+    string? Procedural = null);
 
 /// Reads filter lists in Adblock Plus / uBlock Origin syntax (EasyList, EasyPrivacy,
 /// uBlock filters, Peter Lowe's list, hosts files) into rules.
@@ -72,7 +74,11 @@ public static class FilterParser
             if (!active) continue;
 
             if (line[0] is '!' or '[') continue;
-            var parsed = ParseLine(line.ToString(), names, trusted);
+            // A line this can't read is skipped, never the list: one that threw
+            // would leave every page with nothing blocked.
+            Line parsed;
+            try { parsed = ParseLine(line.ToString(), names, trusted); }
+            catch (Exception e) when (e is not OutOfMemoryException) { parsed = new(LineKind.Unsupported); }
             if (blocksPages && parsed is { Kind: LineKind.Network, Network: { IsException: false, Types: ResourceType.AllSubresources } rule })
                 parsed = parsed with { Network = rule.WithTypes(ResourceType.AllSubresources | ResourceType.Document) };
             if (parsed.Kind != LineKind.Ignored || parsed.BadfilterTarget is not null) lines.Add(parsed);
@@ -119,7 +125,7 @@ public static class FilterParser
         if (cosmetic.Index >= 0)
         {
             if (!cosmetic.Supported) return new(LineKind.Unsupported);
-            return ParseCosmetic(line, cosmetic.Index, cosmetic.Length, cosmetic.Exception, names);
+            return ParseCosmetic(line, cosmetic.Index, cosmetic.Length, cosmetic.Exception, names, cosmetic.Procedural);
         }
         return ParseNetwork(line, names);
     }
@@ -164,9 +170,10 @@ public static class FilterParser
         ":others(", ":if(", ":if-not(", ":shadow(", ":spath(",
     ];
 
-    readonly record struct Marker(int Index, int Length, bool Exception, bool Supported);
+    readonly record struct Marker(int Index, int Length, bool Exception, bool Supported, bool Procedural = false);
 
-    /// Where "##" / "#@#" (or an unsupported cousin like "#?#") splits domains from selector.
+    /// Where "##" / "#@#" / "#?#" / "#@?#" (or an unsupported cousin like "#$#")
+    /// splits domains from selector.
     static Marker FindCosmeticMarker(string line)
     {
         int i = line.IndexOf('#');
@@ -175,8 +182,9 @@ public static class FilterParser
             var rest = line.AsSpan(i);
             if (rest.StartsWith("##")) return new(i, 2, false, true);
             if (rest.StartsWith("#@#")) return new(i, 3, true, true);
-            if (rest.StartsWith("#?#") || rest.StartsWith("#$#") || rest.StartsWith("#%#")
-                || rest.StartsWith("#@?#") || rest.StartsWith("#@$#") || rest.StartsWith("#@%#")
+            if (rest.StartsWith("#?#")) return new(i, 3, false, true, Procedural: true);
+            if (rest.StartsWith("#@?#")) return new(i, 4, true, true, Procedural: true);
+            if (rest.StartsWith("#$#") || rest.StartsWith("#%#") || rest.StartsWith("#@$#") || rest.StartsWith("#@%#")
                 || rest.StartsWith("#$?#") || rest.StartsWith("#@$?#"))
                 return new(i, 0, false, false);
             i = line.IndexOf('#', i + 1);
@@ -184,7 +192,7 @@ public static class FilterParser
         return new(-1, 0, false, false);
     }
 
-    static Line ParseCosmetic(string line, int markerIndex, int markerLength, bool exception, HashSet<string>? names)
+    static Line ParseCosmetic(string line, int markerIndex, int markerLength, bool exception, HashSet<string>? names, bool procedural = false)
     {
         var selector = line[(markerIndex + markerLength)..].Trim();
         if (selector.Length == 0) return new(LineKind.Ignored);
@@ -192,7 +200,15 @@ public static class FilterParser
             return ParseScriptlet(line, markerIndex, selector, exception, names);
         if (selector[0] == '^') return new(LineKind.Unsupported);
         if (selector.Contains('{') || selector.Contains('}')) return new(LineKind.Unsupported);
-        if (selector.Contains(':')) // as every marker starts
+
+        // Procedural: read into steps for the page's engine, or refused.
+        string? steps = null;
+        if (procedural || ProceduralSelector.LooksProcedural(selector))
+        {
+            steps = ProceduralSelector.Compile(selector);
+            if (steps is null) return new(LineKind.Unsupported);
+        }
+        else if (selector.Contains(':')) // as every marker starts
             foreach (var marker in ProceduralMarkers)
                 if (selector.Contains(marker, StringComparison.Ordinal)) return new(LineKind.Unsupported);
 
@@ -202,7 +218,9 @@ public static class FilterParser
             if (!ParseDomainList(line.AsSpan(0, markerIndex), ',', names, out include, out exclude))
                 return new(LineKind.Unsupported);
         }
-        return new(LineKind.Cosmetic, Cosmetic: new CosmeticRule(selector, include, exclude, exception));
+        // A procedural selector runs on the sites it names only, as in uBlock.
+        if (steps is not null && include is null && !exception) return new(LineKind.Unsupported);
+        return new(LineKind.Cosmetic, Cosmetic: new CosmeticRule(selector, include, exclude, exception, steps));
     }
 
     /// example.com##+js(name, args...). Each needs a site: uBlock doesn't run a

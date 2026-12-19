@@ -424,7 +424,7 @@ public class NetworkTests
             ||x.example^$replace=/ads/x/
             example.com##+js(nobab)
             example.com##^script:has-text(ads)
-            example.com#?#div:has-text(Sponsored)
+            example.com#?#div:matches-prop(adsEnabled)
             example.com##.box:style(display: none)
             example.com$$script[tag-content="ad"]
             ||ok.example^

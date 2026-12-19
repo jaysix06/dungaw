@@ -359,6 +359,8 @@ public sealed class ShieldService
             ["off"] = IsOffFor(pageUrl),
             // What you hid here yourself: applied even where the blocker is off.
             ["user"] = IsWeb(pageUrl) ? _state.Hidden.CssFor(host) : "",
+            // Procedural hiding (:has-text and the like): its steps, for the engine.
+            ["procedural"] = new JsonArray([.. (plan.Procedural ?? []).Select(steps => JsonNode.Parse(steps))]),
             // $csp: a policy the lists add to this page.
             ["csp"] = IsOffFor(pageUrl) || !IsWeb(pageUrl) || (exemption & PageExemption.Document) != 0 ? "" : _set.Csp.For(pageUrl) ?? "",
         }.ToJsonString();
@@ -386,6 +388,9 @@ public sealed class ShieldService
                 Object.defineProperty(window, '__dungawUserSheet', { value: u, configurable: true });
                 document.adoptedStyleSheets = [...document.adoptedStyleSheets, u];
               }
+              // Procedural hiding, run as the page builds itself and whenever it changes.
+              if (p.procedural.length && location.hostname === p.host)
+                ({{CosmeticFilters.ProceduralScript}})(p.procedural);
               // $csp: the page's own policy, as if the site had sent it, put first in
               // its head the moment there is one, before any of its scripts runs.
               if (p.csp && window.top === window && !document.__dungawCsp) {
