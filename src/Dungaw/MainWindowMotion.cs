@@ -120,7 +120,7 @@ public sealed partial class MainWindow
     /// A panel that has just been opened rises into place, its first rows coming in after it.
     void EnterPanel(FrameworkElement panel)
     {
-        _ = Motion.Open(panel, EnterPanelWindow);
+        _ = Motion.Open(panel, p => Motion.Rise(p));
         void Laid(object? sender, object e)
         {
             panel.LayoutUpdated -= Laid;
@@ -137,8 +137,8 @@ public sealed partial class MainWindow
     /// Every panel goes (it sinks back as it fades), and the scrim unless another is coming.
     void ClosePanels(bool keepScrim)
     {
-        foreach (var (panel, _, _) in _panelWindows)
-            if (Motion.IsShown(panel)) _ = Motion.Close(panel, LeavePanelWindow);
+        foreach (var panel in _panels)
+            if (Motion.IsShown(panel)) _ = Motion.Close(panel, p => Motion.Leave(p, Motion.Exit));
         if (!keepScrim) _ = Motion.Close(Scrim, e => Motion.FadeOut(e, Motion.Fade));
     }
 

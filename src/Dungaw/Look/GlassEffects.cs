@@ -128,30 +128,6 @@ internal sealed partial class GaussianBlurEffect(IGraphicsEffectSource source, f
     protected override (string Name, uint Index, int Mapping)[] Live => [("BlurAmount", 0, Direct)];
 }
 
-internal sealed partial class ColorMatrixEffect(IGraphicsEffectSource source, float[] matrix) : D2DEffect
-{
-    protected override Guid Id => new("921F03D6-641C-47DF-852D-B4BB6153AE11");
-    // The 5×4 matrix; alpha: premultiplied; clamp what comes out to 0..1.
-    protected override object[] Properties() => [matrix, 1u, true];
-    protected override IGraphicsEffectSource[] Sources => [source];
-}
-
-internal sealed partial class FloodEffect(Windows.UI.Color colour) : D2DEffect
-{
-    protected override Guid Id => new("61C23C20-AE69-4D8E-94CF-50078DF638F2");
-    // Straight (not premultiplied) red, green, blue and alpha, 0..1.
-    protected override object[] Properties() => [new[] { colour.R / 255f, colour.G / 255f, colour.B / 255f, colour.A / 255f }];
-    protected override (string, uint, int)[] Live => [("Color", 0, ColourToVector4)];
-}
-
-internal sealed partial class CompositeEffect(params IGraphicsEffectSource[] layers) : D2DEffect
-{
-    protected override Guid Id => new("48FC9F51-F6AC-48F1-8B58-3B28AC46F76D");
-    // Source over: each input over the ones before it.
-    protected override object[] Properties() => [0u];
-    protected override IGraphicsEffectSource[] Sources => layers;
-}
-
 /// A picture repeated edge to edge, without end (the grain's tile).
 internal sealed partial class TileEffect(IGraphicsEffectSource source) : D2DEffect
 {

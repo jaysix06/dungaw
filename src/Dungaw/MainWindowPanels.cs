@@ -117,12 +117,17 @@ public sealed partial class MainWindow
         else if (_tabs.Selected is { } tab) _pages.Focus(tab);
     }
 
-    /// A panel in a window of its own, over the page (MainWindowPanelWindows).
+    /// The panels made so far, each a solid card in the window over the scrim.
+    readonly List<FrameworkElement> _panels = [];
+
+    /// A panel in the window itself, over the scrim (added after it), as a card is.
     T MadePanel<T>(T panel, Action<T> setUp) where T : UserControl
     {
         panel.Visibility = Visibility.Collapsed;
+        OverWindow(panel);
         setUp(panel);
-        _panelWindows.Add(WindowFor(panel));
+        Root.Children.Add(panel);
+        _panels.Add(panel);
         return panel;
     }
 

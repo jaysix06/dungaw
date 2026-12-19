@@ -187,7 +187,7 @@ public sealed class GlassShadow
             bool dark = _card.ActualTheme == ElementTheme.Dark;
             var (colour, down, soft) = _look(dark);
             if (_outline is not null && _corner is not null) _outline.CornerRadius = new Vector2(_corner());
-            _shadow.Color = GlassBrush.Colour(colour);
+            _shadow.Color = GlassLook.Colour(colour);
             _shadow.Offset = new Vector3(0, (float)down, 0);
             _shadow.BlurRadius = (float)soft;
         }

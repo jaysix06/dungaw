@@ -55,7 +55,6 @@ public sealed partial class MainWindow : Window
         SetUpTopBar();
         SetUpPopupWindows();
         SetUpMotion();
-        SetUpPanelWindows();
         SetUpShortcuts();
         SetUpPanels();
         ApplyTheme();
@@ -229,7 +228,6 @@ public sealed partial class MainWindow : Window
         };
         Palette.Theme = Root.ActualTheme;
         _pages.ApplyTheme();
-        RedressPanelWindows();
         UpdateCaptionColors();
     }
 
@@ -379,7 +377,7 @@ public sealed partial class MainWindow : Window
     void StandOut(ElementTheme theme, bool focused)
     {
         bool dark = theme == ElementTheme.Dark;
-        AddressField.Background = new SolidColorBrush(Look.GlassBrush.Colour(Wall.Glass.BarField(Look.GlassLook.Kind, dark, focused)));
+        AddressField.Background = new SolidColorBrush(Look.GlassLook.Colour(Wall.Glass.BarField(Look.GlassLook.Kind, dark, focused)));
         var (top, bottom) = Wall.Glass.BarFieldEdge(dark, focused);
         AddressField.BorderBrush = new LinearGradientBrush
         {
@@ -387,8 +385,8 @@ public sealed partial class MainWindow : Window
             EndPoint = new Windows.Foundation.Point(0, 1),
             GradientStops =
             {
-                new GradientStop { Color = Look.GlassBrush.Colour(top), Offset = 0 },
-                new GradientStop { Color = Look.GlassBrush.Colour(bottom), Offset = 1 },
+                new GradientStop { Color = Look.GlassLook.Colour(top), Offset = 0 },
+                new GradientStop { Color = Look.GlassLook.Colour(bottom), Offset = 1 },
             },
         };
     }
@@ -1889,28 +1887,23 @@ public sealed partial class MainWindow : Window
     void SetUpShortcuts()
     {
         KeyHints.Overrides = _state.Settings.Shortcuts;
-        // The window, and each panel's window of its own (keys pressed in a panel
-        // reach only what is in its window).
-        foreach (var target in _panelWindows.Select(w => (UIElement)w.Box).Prepend(Root))
+        // On the window: the panels are in it, so keys pressed in one reach these too.
+        Root.KeyboardAccelerators.Clear();
+        foreach (var (command, keys) in Commands.CommandTable.Bindings(_state.Settings.Shortcuts))
         {
-            target.KeyboardAccelerators.Clear();
-            target.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
-            foreach (var (command, keys) in Commands.CommandTable.Bindings(_state.Settings.Shortcuts))
+            var accelerator = keys.Accelerator();
+            var id = command.Id;
+            bool typingKeys = command.TypingKeys;
+            accelerator.Invoked += (_, e) =>
             {
-                var accelerator = keys.Accelerator();
-                var id = command.Id;
-                bool typingKeys = command.TypingKeys;
-                accelerator.Invoked += (_, e) =>
-                {
-                    // Settings › Shortcuts is recording keys: they're its, not a command.
-                    if (KeyCapture.Recording) { e.Handled = true; return; }
-                    // Ctrl+Shift+V in a text field pastes plain text there; leave it be.
-                    if (typingKeys && FocusedElement() is TextBox) return;
-                    e.Handled = true;
-                    Run(id);
-                };
-                target.KeyboardAccelerators.Add(accelerator);
-            }
+                // Settings › Shortcuts is recording keys: they're its, not a command.
+                if (KeyCapture.Recording) { e.Handled = true; return; }
+                // Ctrl+Shift+V in a text field pastes plain text there; leave it be.
+                if (typingKeys && FocusedElement() is TextBox) return;
+                e.Handled = true;
+                Run(id);
+            };
+            Root.KeyboardAccelerators.Add(accelerator);
         }
         ShowKeyHints();
     }
@@ -2292,8 +2285,7 @@ public sealed partial class MainWindow : Window
     /// A panel over the window, in place of any other: the scrim stays, the panel rises in.
     void ShowPanel(FrameworkElement panel, Action open)
     {
-        // No picture of the page: the panel's glass is a window of its own, over the
-        // page as it is (MainWindowPanelWindows).
+        // A solid card in the window: nothing of the page is pictured under it.
         CloseOverlays(keepScrim: true);
         ShowScrim();
         open();

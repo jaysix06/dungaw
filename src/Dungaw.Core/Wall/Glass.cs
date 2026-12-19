@@ -12,12 +12,9 @@ public enum GlassKind
     Blur,
 }
 
-/// The glass the panels, fields and flyouts are made of: what is behind them
-/// blurred by 14 pixels, its colours made half again as strong, then pulled
-/// toward white (light) or black (dark) so text always reads, under a sheet of
-/// white (light) or near black (dark). Light mode matches a frosted card:
-/// white at 42%, a bright edge brighter at the top, a soft shadow below.
-/// Colours are 0xAARRGGBB.
+/// The colours of glass for fields, flyouts' edges and the dim behind panels:
+/// a bright edge brighter at the top, a soft shadow below. (Panels themselves
+/// are solid cards on every ground.) Colours are 0xAARRGGBB.
 public static class Glass
 {
     public static GlassKind KindFor(string ground) => ground switch
@@ -26,32 +23,6 @@ public static class Glass
         "clear" => GlassKind.Tint,
         _ => GlassKind.Opaque,
     };
-
-    /// The blur's standard deviation, in pixels: the frosted card's 14, and
-    /// lighter on clear glass. (Unblurred, a page's text shows through a panel's
-    /// own and neither reads.)
-    public static double BlurFor(GlassKind kind) => kind == GlassKind.Tint ? 8 : 14;
-
-    /// How much stronger the colours behind are made (1 = as they are).
-    public static double Saturation(bool dark) => dark ? 1.4 : 1.5;
-
-    /// What is behind is pulled toward white (light) or black (dark) before the
-    /// sheet goes over it: each channel times scale, plus offset.
-    public static (double Scale, double Offset) Lift(bool dark) => dark ? (0.7, 0) : (0.5, 0.5);
-
-    /// The sheet's colour: white, or near black.
-    public static uint Sheet(bool dark) => dark ? 0xFF1E1E22u : 0xFFFFFFFFu;
-
-    /// How much of the sheet covers what is behind: less on clear glass.
-    /// Transparency (0 = most of the space's colour, 1 = clearest) moves it a
-    /// little either way.
-    public static double SheetAlpha(GlassKind kind, bool dark, double clear)
-    {
-        if (kind == GlassKind.Opaque) return 1;
-        double alpha = kind == GlassKind.Blur ? (dark ? 0.44 : 0.42) : (dark ? 0.36 : 0.32);
-        alpha += (0.5 - Math.Clamp(clear, 0, 1)) * 0.2;
-        return Math.Clamp(alpha, 0.2, 0.9);
-    }
 
     /// The edge, top and bottom: bright at the top, where light would catch it.
     public static (uint Top, uint Bottom) Edge(GlassKind kind, bool dark) => kind == GlassKind.Opaque
@@ -96,35 +67,6 @@ public static class Glass
     public static uint Scrim(GlassKind kind, bool dark) => kind == GlassKind.Opaque
         ? dark ? 0x66000000u : 0x33000000u
         : dark ? 0x4D000000u : 0x1A000000u;
-
-    /// The colour matrix that strengthens the colours (CSS saturate) and then
-    /// lifts them: 5 rows (red, green, blue, alpha in, and a constant) of 4
-    /// columns (red, green, blue, alpha out), as Direct2D's colour matrix takes it.
-    public static float[] Matrix(double saturation, double scale, double offset)
-    {
-        double s = saturation;
-        // CSS Filter Effects' saturate, as rows of what each output takes from red, green, blue.
-        double[,] sat =
-        {
-            { 0.213 + 0.787 * s, 0.715 - 0.715 * s, 0.072 - 0.072 * s },
-            { 0.213 - 0.213 * s, 0.715 + 0.285 * s, 0.072 - 0.072 * s },
-            { 0.213 - 0.213 * s, 0.715 - 0.715 * s, 0.072 + 0.928 * s },
-        };
-        var m = new float[20];
-        for (int input = 0; input < 3; input++)
-            for (int output = 0; output < 3; output++)
-                m[input * 4 + output] = (float)(sat[output, input] * scale);
-        m[3 * 4 + 3] = 1; // alpha stays
-        for (int output = 0; output < 3; output++) m[4 * 4 + output] = (float)offset;
-        return m;
-    }
-
-    /// The matrix applied to one colour (0..1 channels), clamped as Direct2D clamps it.
-    public static (double R, double G, double B) Apply(float[] m, double r, double g, double b)
-    {
-        double Out(int c) => Math.Clamp(r * m[c] + g * m[4 + c] + b * m[8 + c] + m[16 + c], 0, 1);
-        return (Out(0), Out(1), Out(2));
-    }
 
     /// A colour with another alpha.
     public static uint WithAlpha(uint colour, double alpha) =>
