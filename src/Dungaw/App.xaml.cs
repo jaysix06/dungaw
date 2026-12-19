@@ -35,8 +35,9 @@ public partial class App : Application
             SynchronizationContext.SetSynchronizationContext(new CrashNoting(ui));
         try
         {
-            _window = new MainWindow(Program.AddressesIn(_args).ToList());
+            _window = new MainWindow(LaunchArgs.Parse(_args));
             _window.Activate();
+            JumpList.Update();
             if (DebuggingAlso("MEMORY")) _ = LogMemoryAsync();
             if (DebuggingAlso("PANELS")) _window.CheckPanels();
         }
@@ -112,13 +113,11 @@ public partial class App : Application
         };
     }
 
-    /// Another launch of the app passed its addresses here (on a background thread).
+    /// Another launch of the app passed its addresses, or the jump list's New tab
+    /// or New private tab, here (on a background thread).
     internal void OnRedirected(AppActivationArguments activation)
     {
-        var words = activation.Data is ILaunchActivatedEventArgs launch
-            ? Program.SplitCommandLine(launch.Arguments)
-            : [];
-        var urls = Program.AddressesIn(words).ToList();
-        _window?.DispatcherQueue.TryEnqueue(() => _window.OpenFromElsewhere(urls));
+        var launch = activation.Data is ILaunchActivatedEventArgs l ? LaunchArgs.Parse(l.Arguments) : LaunchArgs.None;
+        _window?.DispatcherQueue.TryEnqueue(() => _window.OpenFromElsewhere(launch));
     }
 }

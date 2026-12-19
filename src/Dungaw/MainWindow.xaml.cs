@@ -28,7 +28,7 @@ public sealed partial class MainWindow : Window
     bool _foldedBeforeAddress;
     Tab? _shownTab;
 
-    public MainWindow(IReadOnlyList<string> startUrls)
+    public MainWindow(LaunchArgs launch)
     {
         InitializeComponent();
         AddressBox.RegisterPropertyChangedCallback(AutoSuggestBox.IsSuggestionListOpenProperty, OnSuggestionListOpenChanged);
@@ -64,7 +64,7 @@ public sealed partial class MainWindow : Window
         // Tabs come back once the window exists, so focus has somewhere to go.
         Root.Loaded += (_, _) =>
         {
-            RestoreSession(startUrls);
+            RestoreSession(launch);
             // DUNGAW_WELCOME shows it on any launch, for whoever is working on it.
             if ((_state.FirstRun && !_state.Settings.Welcomed) || Environment.GetEnvironmentVariable("DUNGAW_WELCOME") is { Length: > 0 })
                 OpenWelcome();
@@ -589,8 +589,9 @@ public sealed partial class MainWindow : Window
     readonly System.Collections.ObjectModel.ObservableCollection<Space> _spaces = [];
     Space _space = new();
 
-    void RestoreSession(IReadOnlyList<string> startUrls)
+    void RestoreSession(LaunchArgs launch)
     {
+        var startUrls = launch.Addresses;
         var savedSpaces = _state.Session.SpacesOrMigrated();
         SessionState.AssignProfiles(savedSpaces);
         foreach (var saved in savedSpaces)
@@ -626,7 +627,8 @@ public sealed partial class MainWindow : Window
         else
         {
             foreach (var url in startUrls) _tabs.Add(new Tab(url));
-            if (_tabs.Count == 0) NewTab();
+            if (launch.NewTab || launch.NewPrivateTab) OpenAskedTabs(launch);
+            else if (_tabs.Count == 0) NewTab();
         }
         UpdateSpaceName();
         ApplyBackdrop();
@@ -1197,6 +1199,15 @@ public sealed partial class MainWindow : Window
         FocusAddress();
     }
 
+    /// The jump list's New tab and New private tab (never in a locked space: NewTab says no).
+    void OpenAskedTabs(LaunchArgs launch)
+    {
+        if (!launch.NewTab && !launch.NewPrivateTab) return;
+        CloseOverlays();
+        if (launch.NewTab) NewTab();
+        if (launch.NewPrivateTab) NewTab(isPrivate: true);
+    }
+
     /// Pinned tabs close too, as with middle-click and the menu; Ctrl+Shift+T
     /// brings one back pinned.
     void CloseTab(Tab tab) => CloseWithMotion(tab);
@@ -1223,13 +1234,19 @@ public sealed partial class MainWindow : Window
         Clipboard.SetContent(package);
     }
 
-    /// Addresses handed over by a second launch of the app.
-    internal void OpenFromElsewhere(IReadOnlyList<string> urls)
+    /// Addresses handed over by a second launch of the app, or the jump list's
+    /// New tab or New private tab.
+    internal void OpenFromElsewhere(LaunchArgs launch)
     {
         // Not into a locked space: into one that's open, or once one is unlocked.
-        if (_space.IsLocked && _spaces.FirstOrDefault(s => !s.IsLocked) is { } open) SwitchSpace(open);
-        if (_space.IsLocked) _pendingUrls.AddRange(urls);
-        else foreach (var url in urls) _tabs.Add(new Tab(url));
+        // A new tab asked for while every space is locked isn't made: the lock stays.
+        if (_space.IsLocked && !launch.IsEmpty && _spaces.FirstOrDefault(s => !s.IsLocked) is { } open) SwitchSpace(open);
+        if (_space.IsLocked) _pendingUrls.AddRange(launch.Addresses);
+        else
+        {
+            foreach (var url in launch.Addresses) _tabs.Add(new Tab(url));
+            OpenAskedTabs(launch);
+        }
         if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } p) p.Restore();
         Activate();
     }
