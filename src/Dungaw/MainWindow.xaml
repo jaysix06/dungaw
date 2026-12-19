@@ -274,7 +274,7 @@
                         Click="OnReloadClick" />
             </StackPanel>
 
-            <!-- The one field: address or words; suggestions only from your own history. -->
+            <!-- The one field: address or words; suggestions from tabs, bookmarks, history and (optionally) the search engine. -->
             <Border x:Name="SideAddressSlot" Grid.Row="1">
                 <Grid x:Name="AddressField" CornerRadius="{StaticResource CardCorner}" Background="{ThemeResource FieldBrush}"
                       BorderThickness="1" BorderBrush="Transparent" Tapped="OnAddressFieldTapped">

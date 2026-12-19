@@ -15,7 +15,7 @@ Pages are drawn by **WebView2**, the Microsoft Edge engine that comes with Windo
 ## What it does
 
 - **A welcome, the first time.** A short tour on the first launch sets light or dark, the window's ground, the wall behind blank tabs, the search engine, Bitwarden and the blocker (Off, Standard or Strict). Each choice applies as you make it; Skip keeps what's chosen so far. Settings › About and updates › The welcome › Show it again brings it back.
-- **One address bar.** Type an address to go there, or words to search. Suggestions come from your own history and bookmarks only, and nothing you type is sent anywhere until you press Enter. Addresses are shown readably (`?q=café crème`, not `%20` escapes), except for escapes that change what the address means. It sits above the page, in the middle of the title bar, or at the top of the sidebar (Settings › Address bar › Address above the page).
+- **One address bar.** Type an address to go there, or words to search. Suggestions come from your open tabs, bookmarks and history, and, while you type words rather than an address, from your search engine: what you type is sent to it as you type, as in other browsers. Settings › Search suggestions turns that off, and private tabs never send it. Addresses are shown readably (`?q=café crème`, not `%20` escapes), except for escapes that change what the address means. It sits above the page, in the middle of the title bar, or at the top of the sidebar (Settings › Address bar › Address above the page).
 - **Tabs that stay out of the way.**
   - Pinned tabs shrink to their icon at the top. Drag a tab up among them to pin it, or a pin down among the tabs to unpin it.
   - Tabs from last time come back at launch but load nothing until you click them.
@@ -75,7 +75,9 @@ Like uBlock, it respects the lists' own exceptions. EasyList turns off generic h
 |---|---|
 | The pages you open, and their icons | The sites themselves |
 | Words you search for | The search engine you chose |
-| Filter lists, once a day | easylist.to, ublockorigin.github.io, pgl.yoyo.org and, for Strict, secure.fanboy.co.nz (and any list you add) |
+| Words you type in the address bar, as you type, for suggestions (not addresses, not in private tabs; Settings › Search suggestions turns it off) | The search engine you chose |
+| Filter lists, once a day (uBlock's quick fixes every 8 hours) | easylist.to, ublockorigin.github.io, pgl.yoyo.org and, for Strict, secure.fanboy.co.nz (and any list you add) |
+| The YouTube rules (names and page parts the blocker looks for), every 8 hours | raw.githubusercontent.com, from this repository's `filters/youtube.json` |
 | A check for a newer version, once a day | GitHub Releases for this repository (installed copies only) |
 | Extensions you add | Downloaded from the Chrome Web Store |
 | The engine's own services | Microsoft's, such as SmartScreen, as Windows' settings have them |
@@ -91,14 +93,15 @@ Everything it keeps is in `%LOCALAPPDATA%\Dungaw\`: history, open tabs, bookmark
 | | |
 |---|---|
 | Ctrl+L address · Ctrl+K switch tab · Ctrl+T new tab · Ctrl+W close · Ctrl+Shift+T reopen | Alt+← / Alt+→ back, forward · Ctrl+Tab / Ctrl+Shift+Tab next, previous tab · Ctrl+1 to Ctrl+8 jump · Ctrl+9 last tab |
-| Ctrl+Shift+N private tab · Ctrl+Shift+D duplicate · Ctrl+Shift+C copy address | Ctrl+Shift+S tabs in the sidebar or across the top · Ctrl+S fold the sidebar away |
+| Ctrl+Shift+N private tab · Ctrl+Shift+D duplicate · Ctrl+Alt+C copy address | Ctrl+Shift+S tabs in the sidebar or across the top · Ctrl+Q fold the sidebar away |
+| Ctrl+S save the page | Ctrl+Shift+C / F12 inspect (developer tools) |
 | Ctrl+Y / Ctrl+H history · Ctrl+, settings · Ctrl+F find · Ctrl+R / F5 reload | Esc puts away whatever is open · middle-click a tab to close it |
 | Ctrl+Alt+R reading mode · Ctrl+Shift+P float the video | Ctrl+Shift+H hide something · Ctrl+Shift+U what's hidden here |
 | Ctrl+Shift+V paste and go · Ctrl+Shift+R / Ctrl+F5 reload without the cache | Ctrl+[ / Ctrl+] back, forward |
 | Ctrl+D / Ctrl+Shift+B bookmark · Ctrl+Shift+O bookmarks · Ctrl+J / Ctrl+Shift+J downloads | Alt+1 to Alt+9 spaces · Ctrl+Alt+PageUp/PageDown previous, next space · Ctrl+Alt+Shift+N new space |
 | Ctrl+Alt+\ / Ctrl+Alt+N split · Ctrl+Alt+←/→ other half · Ctrl+Alt+Shift+U separate | Shift+click a link to peek · Ctrl+Enter keep it as a tab |
 
-Ctrl+W on a pinned tab unpins it first, so a pin is never lost by accident. Every key can be changed in Settings › Shortcuts.
+Ctrl+W closes a pinned tab too, and Ctrl+Shift+T brings it back pinned. Every key can be changed in Settings › Shortcuts.
 
 ## Installing
 
