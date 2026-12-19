@@ -413,8 +413,27 @@ public sealed class Settings
     public WindowPlacement? Window { get; set; }
     /// When the updater last asked for a newer version (it asks once a day).
     public DateTime? LastUpdateCheck { get; set; }
-    /// The welcome was seen through (or skipped).
+    /// A welcome was seen through (or skipped), whichever it was.
     public bool Welcomed { get; set; }
+    /// The welcome there is now. Raise it when the welcome has something new that
+    /// everyone should see: it then shows once more, to everyone.
+    /// 1: the first. 2: bookmarks from other browsers (1.1.25).
+    public const int WelcomeNow = 2;
+    /// The welcome last seen through (or skipped); 0 for none, or one from before they were counted.
+    public int WelcomeSeen { get; set; }
+    /// It shows at launch: until it's seen through or skipped, so closing Dungaw halfway
+    /// brings it back next time.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool WelcomeDue => WelcomeSeen < WelcomeNow;
+    /// Someone who has used Dungaw before, not new to it.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool UsedBefore => Welcomed || SeenVersion is not null;
+
+    public void SeeWelcome()
+    {
+        Welcomed = true;
+        WelcomeSeen = WelcomeNow;
+    }
     /// The version whose "What's new" was last seen; a newer one shows it again.
     public string? SeenVersion { get; set; }
     /// The one-time hint on how to work a split view was shown.

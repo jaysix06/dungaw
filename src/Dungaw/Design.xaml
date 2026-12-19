@@ -76,10 +76,6 @@
             <SolidColorBrush x:Key="MiniDarkFrame" Color="#1D1D21" />
             <SolidColorBrush x:Key="MiniDarkPage" Color="#2C2C31" />
             <SolidColorBrush x:Key="MiniDarkLine" Color="#33FFFFFF" />
-            <!-- The welcome's own colour, and only the welcome's (Settings' search flash borrows it). -->
-            <SolidColorBrush x:Key="BrandAccentBrush" Color="#5B4FE8" />
-            <SolidColorBrush x:Key="BrandAccentSoftBrush" Color="#1F5B4FE8" />
-            <SolidColorBrush x:Key="OnBrandAccentBrush" Color="#FFFFFF" />
             <!-- Ink: where Windows would put its accent colour (a switch that's on, a slider's
                  fill, the main button, the picture chosen), Dungaw puts this instead. -->
             <Color x:Key="InkColor">#2A2A2F</Color>
@@ -172,9 +168,6 @@
             <SolidColorBrush x:Key="MiniDarkFrame" Color="#141417" />
             <SolidColorBrush x:Key="MiniDarkPage" Color="#2A2A2F" />
             <SolidColorBrush x:Key="MiniDarkLine" Color="#33FFFFFF" />
-            <SolidColorBrush x:Key="BrandAccentBrush" Color="#A49AFF" />
-            <SolidColorBrush x:Key="BrandAccentSoftBrush" Color="#2EA49AFF" />
-            <SolidColorBrush x:Key="OnBrandAccentBrush" Color="#16141F" />
             <Color x:Key="InkColor">#ECECEE</Color>
             <SolidColorBrush x:Key="InkBrush" Color="#ECECEE" />
             <SolidColorBrush x:Key="InkHoverBrush" Color="#D6D6DA" />

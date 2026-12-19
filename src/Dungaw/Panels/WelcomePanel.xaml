@@ -1,11 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The welcome, on the first launch: a card over the window that
-     sets up the look, the blank tab, search, Bitwarden and the blocker. Every
-     choice applies at once, so the window behind changes as you pick. -->
+<!-- The welcome, on the first launch and again when it has something new: the
+     window filled by a wall with light falling through a window onto it
+     (Look.WindowLight), and a pane of glass over that with a step at a time:
+     bookmarks, the look, the blank tab, search, Bitwarden and the blocker. Every
+     choice applies at once; at the end it opens, like a window, onto Dungaw. -->
 <UserControl
     x:Class="Dungaw.WelcomePanel"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:look="using:Dungaw.Look"
     IsTabStop="False">
 
     <UserControl.Resources>
@@ -13,41 +16,35 @@
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Light">
                     <SolidColorBrush x:Key="WelcomeDotBrush" Color="#24000000" />
-                    <RadialGradientBrush x:Key="WelcomeBlob1Brush">
-                        <GradientStop Color="#A06C6CFF" Offset="0" />
-                        <GradientStop Color="#006C6CFF" Offset="1" />
+                    <!-- The pane's edge: light catches it along the top. -->
+                    <LinearGradientBrush x:Key="PaneEdgeBrush" StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#FFFFFFFF" Offset="0" />
+                        <GradientStop Color="#99FFFFFF" Offset="0.35" />
+                        <GradientStop Color="#59FFFFFF" Offset="1" />
+                    </LinearGradientBrush>
+                    <!-- The pool of light the icon stands in. -->
+                    <RadialGradientBrush x:Key="WelcomeGlowBrush">
+                        <GradientStop Color="#E6FFFFFF" Offset="0" />
+                        <GradientStop Color="#00FFFFFF" Offset="1" />
                     </RadialGradientBrush>
-                    <RadialGradientBrush x:Key="WelcomeBlob2Brush">
-                        <GradientStop Color="#90B07CFF" Offset="0" />
-                        <GradientStop Color="#00B07CFF" Offset="1" />
-                    </RadialGradientBrush>
-                    <RadialGradientBrush x:Key="WelcomeBlob3Brush">
-                        <GradientStop Color="#80FF94BE" Offset="0" />
-                        <GradientStop Color="#00FF94BE" Offset="1" />
-                    </RadialGradientBrush>
-                    <RadialGradientBrush x:Key="WelcomeBlob4Brush">
-                        <GradientStop Color="#8070C6FF" Offset="0" />
-                        <GradientStop Color="#0070C6FF" Offset="1" />
-                    </RadialGradientBrush>
+                    <!-- Where the two leaves meet, seen as they part. -->
+                    <SolidColorBrush x:Key="SeamBrush" Color="#B3FFFFFF" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Dark">
                     <SolidColorBrush x:Key="WelcomeDotBrush" Color="#2EFFFFFF" />
-                    <RadialGradientBrush x:Key="WelcomeBlob1Brush">
-                        <GradientStop Color="#A04B4BE6" Offset="0" />
-                        <GradientStop Color="#004B4BE6" Offset="1" />
+                    <!-- The pane's edge: light catches it along the top. -->
+                    <LinearGradientBrush x:Key="PaneEdgeBrush" StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#52FFFFFF" Offset="0" />
+                        <GradientStop Color="#1FFFFFFF" Offset="0.35" />
+                        <GradientStop Color="#12FFFFFF" Offset="1" />
+                    </LinearGradientBrush>
+                    <!-- The pool of light the icon stands in. -->
+                    <RadialGradientBrush x:Key="WelcomeGlowBrush">
+                        <GradientStop Color="#2BFFFFFF" Offset="0" />
+                        <GradientStop Color="#00FFFFFF" Offset="1" />
                     </RadialGradientBrush>
-                    <RadialGradientBrush x:Key="WelcomeBlob2Brush">
-                        <GradientStop Color="#907E44E4" Offset="0" />
-                        <GradientStop Color="#007E44E4" Offset="1" />
-                    </RadialGradientBrush>
-                    <RadialGradientBrush x:Key="WelcomeBlob3Brush">
-                        <GradientStop Color="#70D0558A" Offset="0" />
-                        <GradientStop Color="#00D0558A" Offset="1" />
-                    </RadialGradientBrush>
-                    <RadialGradientBrush x:Key="WelcomeBlob4Brush">
-                        <GradientStop Color="#702F7FD0" Offset="0" />
-                        <GradientStop Color="#002F7FD0" Offset="1" />
-                    </RadialGradientBrush>
+                    <!-- Where the two leaves meet, seen as they part. -->
+                    <SolidColorBrush x:Key="SeamBrush" Color="#40FFFFFF" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
 
@@ -78,8 +75,8 @@
                 </Setter>
             </Style>
             <Style x:Key="PillAccentButton" TargetType="Button" BasedOn="{StaticResource BareButton}">
-                <Setter Property="Background" Value="{ThemeResource BrandAccentBrush}" />
-                <Setter Property="Foreground" Value="{ThemeResource OnBrandAccentBrush}" />
+                <Setter Property="Background" Value="{ThemeResource InkBrush}" />
+                <Setter Property="Foreground" Value="{ThemeResource PageSurfaceBrush}" />
                 <Setter Property="CornerRadius" Value="22" />
                 <Setter Property="Height" Value="44" />
                 <Setter Property="Padding" Value="24,0" />
@@ -112,26 +109,42 @@
                 <Setter Property="IsHitTestVisible" Value="False" />
             </Style>
             <Style x:Key="CardRing" TargetType="Border">
-                <Setter Property="BorderBrush" Value="{ThemeResource BrandAccentBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource InkBrush}" />
                 <Setter Property="BorderThickness" Value="2" />
                 <Setter Property="CornerRadius" Value="14" />
                 <Setter Property="IsHitTestVisible" Value="False" />
             </Style>
             <Style x:Key="AccentFill" TargetType="Ellipse">
-                <Setter Property="Fill" Value="{ThemeResource BrandAccentBrush}" />
+                <Setter Property="Fill" Value="{ThemeResource InkBrush}" />
             </Style>
             <Style x:Key="AccentSoftFill" TargetType="Ellipse">
-                <Setter Property="Fill" Value="{ThemeResource BrandAccentSoftBrush}" />
+                <Setter Property="Fill" Value="{ThemeResource PinTileBrush}" />
+            </Style>
+            <Style x:Key="OnInkRing" TargetType="ProgressRing">
+                <Setter Property="Foreground" Value="{ThemeResource PageSurfaceBrush}" />
+            </Style>
+            <Style x:Key="OnInkStroke" TargetType="Path">
+                <Setter Property="Stroke" Value="{ThemeResource PageSurfaceBrush}" />
             </Style>
             <Style x:Key="OutlineRing" TargetType="Ellipse">
                 <Setter Property="Stroke" Value="{ThemeResource PanelBorderBrush}" />
                 <Setter Property="StrokeThickness" Value="1.5" />
             </Style>
             <Style x:Key="OnAccentIcon" TargetType="FontIcon">
-                <Setter Property="Foreground" Value="{ThemeResource OnBrandAccentBrush}" />
+                <Setter Property="Foreground" Value="{ThemeResource PageSurfaceBrush}" />
             </Style>
             <Style x:Key="AccentIcon" TargetType="FontIcon">
-                <Setter Property="Foreground" Value="{ThemeResource BrandAccentBrush}" />
+                <Setter Property="Foreground" Value="{ThemeResource InkBrush}" />
+            </Style>
+            <!-- Green is the blocker's, and only the blocker's. -->
+            <Style x:Key="ShieldFill" TargetType="Ellipse">
+                <Setter Property="Fill" Value="{ThemeResource ShieldBrush}" />
+            </Style>
+            <Style x:Key="ShieldSoftFill" TargetType="Ellipse">
+                <Setter Property="Fill" Value="{ThemeResource ShieldSoftBrush}" />
+            </Style>
+            <Style x:Key="ShieldIcon" TargetType="FontIcon">
+                <Setter Property="Foreground" Value="{ThemeResource ShieldBrush}" />
             </Style>
             <Style x:Key="MutedIcon" TargetType="FontIcon">
                 <Setter Property="Foreground" Value="{ThemeResource MutedTextBrush}" />
@@ -140,7 +153,7 @@
                 <Setter Property="FontSize" Value="11" />
                 <Setter Property="FontWeight" Value="SemiBold" />
                 <Setter Property="CharacterSpacing" Value="140" />
-                <Setter Property="Foreground" Value="{ThemeResource BrandAccentBrush}" />
+                <Setter Property="Foreground" Value="{ThemeResource MutedTextBrush}" />
             </Style>
             <Style x:Key="Heading" TargetType="TextBlock">
                 <Setter Property="FontSize" Value="30" />
@@ -172,7 +185,14 @@
             <Style x:Key="RecapText" TargetType="TextBlock">
                 <Setter Property="FontSize" Value="14" />
                 <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+                <Setter Property="MaxWidth" Value="250" />
                 <Setter Property="Foreground" Value="{ThemeResource TextBrush}" />
+            </Style>
+            <!-- A row of cards: shrunk to fit a narrow window, never stretched. -->
+            <Style x:Key="FitRow" TargetType="Viewbox">
+                <Setter Property="StretchDirection" Value="DownOnly" />
+                <Setter Property="HorizontalAlignment" Value="Left" />
             </Style>
             <Style x:Key="Dot" TargetType="Border">
                 <Setter Property="Background" Value="{ThemeResource WelcomeDotBrush}" />
@@ -180,7 +200,7 @@
                 <Setter Property="CornerRadius" Value="4" />
             </Style>
             <Style x:Key="DotOn" TargetType="Border">
-                <Setter Property="Background" Value="{ThemeResource BrandAccentBrush}" />
+                <Setter Property="Background" Value="{ThemeResource InkBrush}" />
                 <Setter Property="Height" Value="8" />
                 <Setter Property="CornerRadius" Value="4" />
             </Style>
@@ -193,38 +213,42 @@
     </UserControl.Resources>
 
     <Grid x:Name="Shade" KeyDown="OnKeyDown">
-        <!-- The dim over the window; it fades on its own, apart from the card. -->
-        <Border x:Name="ShadeFill" Background="{ThemeResource ScrimBrush}" />
-        <Grid x:Name="ShadowCatcher" />
+        <!-- The wall and the light on it, twice over: one behind the other until the
+             end, when each is cut to its half of the window and they part. -->
+        <look:WindowLight x:Name="RightLeaf" />
+        <look:WindowLight x:Name="LeftLeaf" />
+        <Border x:Name="RightSeam" Width="1.5" HorizontalAlignment="Center" Background="{ThemeResource SeamBrush}"
+                IsHitTestVisible="False" Visibility="Collapsed" />
+        <Border x:Name="LeftSeam" Width="1.5" HorizontalAlignment="Center" Background="{ThemeResource SeamBrush}"
+                IsHitTestVisible="False" Visibility="Collapsed" />
 
         <Grid x:Name="CardHost" MaxWidth="960" MaxHeight="690" Margin="40,52,40,36">
-            <Grid x:Name="Card" CornerRadius="20" Background="{ThemeResource PanelBrush}"
-                  BorderBrush="{ThemeResource PanelBorderBrush}" BorderThickness="1">
+            <!-- The pane: the light behind it, blurred; the sheet's tint and edge (the code
+                 colours it, and makes it solid where glass can't be drawn); a little grain. -->
+            <Border x:Name="PaneGlass" CornerRadius="24" />
+            <Border x:Name="PaneSheet" CornerRadius="24" BorderThickness="1" BorderBrush="{ThemeResource PaneEdgeBrush}" />
+            <Grid CornerRadius="24" IsHitTestVisible="False">
+                <look:GrainLayer x:Name="PaneGrain" Opacity="0.022" />
+            </Grid>
 
-                <!-- Colour, drifting slowly: bright on the welcome, a glow behind the heading after. -->
-                <Grid x:Name="Glow" IsHitTestVisible="False">
-                    <Ellipse x:Name="Blob1" Width="640" Height="640" HorizontalAlignment="Left" VerticalAlignment="Top"
-                             Margin="-200,-260,0,0" Fill="{ThemeResource WelcomeBlob1Brush}" />
-                    <Ellipse x:Name="Blob2" Width="600" Height="600" HorizontalAlignment="Right" VerticalAlignment="Top"
-                             Margin="0,-220,-180,0" Fill="{ThemeResource WelcomeBlob2Brush}" />
-                    <Ellipse x:Name="Blob3" Width="620" Height="620" HorizontalAlignment="Left" VerticalAlignment="Bottom"
-                             Margin="-120,0,0,-300" Fill="{ThemeResource WelcomeBlob3Brush}" />
-                    <Ellipse x:Name="Blob4" Width="560" Height="560" HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                             Margin="0,0,-160,-240" Fill="{ThemeResource WelcomeBlob4Brush}" />
-                </Grid>
-
+            <Grid x:Name="Card" CornerRadius="24">
                 <Grid>
 
                     <!-- 1. Welcome -->
                     <Grid x:Name="WelcomeScreen">
-                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,24">
+                        <Viewbox StretchDirection="DownOnly" Margin="24,0,24,24">
+                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                             <Grid Width="240" Height="240" HorizontalAlignment="Center" Margin="0,-40,0,-40">
-                                <Ellipse x:Name="IconGlow" Fill="{ThemeResource SettingGlowBrush}" />
+                                <Ellipse x:Name="IconGlow" Fill="{ThemeResource WelcomeGlowBrush}" />
                                 <Image x:Name="WelcomeIcon" Source="ms-appx:///Assets/Dungaw.png" Width="116" Height="116" />
                             </Grid>
                             <StackPanel x:Name="TitleLetters" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,10,0,0" />
                             <TextBlock x:Name="Slogan" Text="A quieter window to the web." FontSize="20"
                                        HorizontalAlignment="Center" Margin="0,6,0,0" Foreground="{ThemeResource MutedTextBrush}" />
+                            <!-- Someone here before: why the welcome is back. -->
+                            <TextBlock x:Name="BackAgain" FontSize="14" LineHeight="21" MaxWidth="420" TextWrapping="Wrap" TextAlignment="Center"
+                                       HorizontalAlignment="Center" Margin="0,18,0,0" Foreground="{ThemeResource MutedTextBrush}"
+                                       Text="The welcome can bring your bookmarks over from another browser now. Everything you've chosen before is as you left it." />
                             <Button x:Name="BeginButton" Style="{StaticResource PillAccentButton}" Width="60" Height="60"
                                     CornerRadius="30" Padding="0" Margin="0,40,0,0" HorizontalAlignment="Center"
                                     Click="OnContinueClick" ToolTipService.ToolTip="Begin" AutomationProperties.Name="Begin">
@@ -233,24 +257,68 @@
                             <TextBlock x:Name="BeginHint" Text="Press Enter to begin" FontSize="12" HorizontalAlignment="Center"
                                        Margin="0,14,0,0" Foreground="{ThemeResource MutedTextBrush}" />
                         </StackPanel>
+                        </Viewbox>
                     </Grid>
 
-                    <!-- 2. Look -->
+                    <!-- 2. Bookmarks -->
+                    <ScrollViewer x:Name="BookmarkScreen" Visibility="Collapsed" Padding="56,44,56,100">
+                        <StackPanel x:Name="BookmarkItems">
+                            <StackPanel>
+                                <TextBlock Text="BOOKMARKS" Style="{StaticResource Eyebrow}" />
+                                <TextBlock Text="Bring your bookmarks" Style="{StaticResource Heading}" />
+                                <TextBlock x:Name="BookmarkLead" Style="{StaticResource Lead}" />
+                            </StackPanel>
+                            <!-- A row for each browser profile found, then one for a file. -->
+                            <Grid Margin="0,24,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition MaxWidth="764" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel x:Name="SourceRows" Spacing="10" />
+                            </Grid>
+                            <Grid Margin="0,22,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition MaxWidth="764" />
+                                </Grid.ColumnDefinitions>
+                            <Border Style="{StaticResource CardSurface}" Padding="18,10,18,10">
+                                <Grid ColumnSpacing="16">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center" Spacing="2">
+                                        <TextBlock Text="Show the bookmarks bar" Style="{StaticResource CardTitle}" />
+                                        <TextBlock Text="Your bookmarks in a row above the page." Style="{StaticResource CardNote}" />
+                                    </StackPanel>
+                                    <ToggleSwitch x:Name="BookmarksBarSwitch" Grid.Column="1" MinWidth="0" OnContent="" OffContent=""
+                                                  AutomationProperties.Name="Show the bookmarks bar" Toggled="OnBookmarksBarToggled" />
+                                </Grid>
+                            </Border>
+                            </Grid>
+                            <TextBlock Style="{StaticResource CardNote}" Margin="0,14,0,0" MaxWidth="640" HorizontalAlignment="Left"
+                                       Text="You can import later too, from the Bookmarks panel or Settings&#160;›&#160;Bookmarks." />
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- 3. Look -->
                     <ScrollViewer x:Name="LookScreen" Visibility="Collapsed" Padding="56,44,56,100">
                         <StackPanel x:Name="LookItems">
                             <StackPanel>
                                 <TextBlock Text="APPEARANCE" Style="{StaticResource Eyebrow}" />
                                 <TextBlock Text="Theme" Style="{StaticResource Heading}" />
                                 <TextBlock Style="{StaticResource Lead}"
-                                           Text="Dungaw changes behind this card as you choose." />
+                                           Text="Light, dark or whichever Windows is on, and what the window itself is made of." />
                             </StackPanel>
                             <StackPanel>
                                 <TextBlock Text="Light and dark" Style="{StaticResource Label}" />
-                                <StackPanel x:Name="ThemeCards" Orientation="Horizontal" Spacing="14" />
+                                <Viewbox Style="{StaticResource FitRow}">
+                                    <StackPanel x:Name="ThemeCards" Orientation="Horizontal" Spacing="14" />
+                                </Viewbox>
                             </StackPanel>
                             <StackPanel>
                                 <TextBlock Text="Window" Style="{StaticResource Label}" />
-                                <StackPanel x:Name="GroundCards" Orientation="Horizontal" Spacing="12" />
+                                <Viewbox Style="{StaticResource FitRow}">
+                                    <StackPanel x:Name="GroundCards" Orientation="Horizontal" Spacing="12" />
+                                </Viewbox>
                                 <TextBlock x:Name="GroundHint" Style="{StaticResource CardNote}" Margin="0,12,0,0" MaxWidth="660"
                                            HorizontalAlignment="Left" />
                                 <Grid x:Name="GlassOptions" ColumnSpacing="28" Margin="0,8,0,0" HorizontalAlignment="Left">
@@ -267,7 +335,7 @@
                         </StackPanel>
                     </ScrollViewer>
 
-                    <!-- 3. Blank tab -->
+                    <!-- 4. Blank tab -->
                     <ScrollViewer x:Name="WallScreen" Visibility="Collapsed" Padding="56,44,56,100">
                         <StackPanel x:Name="WallItems">
                             <StackPanel>
@@ -276,14 +344,15 @@
                                 <TextBlock Style="{StaticResource Lead}"
                                            Text="A picture behind every blank tab, in a style you choose. It's drawn once at your screen's size, so it costs nothing while you browse." />
                             </StackPanel>
-                            <Grid ColumnSpacing="32" Margin="0,24,0,0">
+                            <Viewbox Style="{StaticResource FitRow}" Margin="0,24,0,0">
+                            <Grid ColumnSpacing="32">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Spacing="8">
                                     <!-- A small window: its frame, a column of tabs and the blank tab with the wall. -->
-                                    <Border Width="404" Height="252" CornerRadius="12" Style="{StaticResource Tile}">
+                                    <Border Width="380" Height="237" CornerRadius="12" Style="{StaticResource Tile}">
                                         <Grid>
                                             <StackPanel Orientation="Horizontal" Spacing="5" Margin="12,10,0,0"
                                                         VerticalAlignment="Top" HorizontalAlignment="Left">
@@ -327,25 +396,31 @@
                                                Margin="0,10,0,0" />
                                 </StackPanel>
                             </Grid>
+                            </Viewbox>
                             <StackPanel>
                                 <TextBlock Text="Picture" Style="{StaticResource Label}" Margin="0,18,0,10" />
-                                <StackPanel x:Name="PictureTiles" Orientation="Horizontal" Spacing="10" />
+                                <Viewbox Style="{StaticResource FitRow}">
+                                    <StackPanel x:Name="PictureTiles" Orientation="Horizontal" Spacing="10" />
+                                </Viewbox>
                             </StackPanel>
                         </StackPanel>
                     </ScrollViewer>
 
-                    <!-- 4. Search -->
+                    <!-- 5. Search -->
                     <ScrollViewer x:Name="SearchScreen" Visibility="Collapsed" Padding="56,44,56,100">
                         <StackPanel x:Name="SearchItems">
                             <StackPanel>
                                 <TextBlock Text="SEARCH" Style="{StaticResource Eyebrow}" />
                                 <TextBlock Text="Search engine" Style="{StaticResource Heading}" />
                                 <TextBlock Style="{StaticResource Lead}"
-                                           Text="Words typed in the address bar go to the engine you pick, and nowhere else. Suggestions come from your own history." />
+                                           Text="Words typed in the address bar go to the engine you pick. It also suggests searches as you type, which sends it what you type; Settings&#160;›&#160;General can turn that off." />
                             </StackPanel>
                             <!-- The address bar, typing. -->
-                            <Grid Height="50" CornerRadius="25" Margin="0,26,0,0" MaxWidth="640"
-                                  HorizontalAlignment="Left" Width="640" Background="{ThemeResource FieldFocusedBrush}"
+                            <Grid Margin="0,26,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition MaxWidth="764" />
+                                </Grid.ColumnDefinitions>
+                            <Grid Height="50" CornerRadius="25" Background="{ThemeResource FieldFocusedBrush}"
                                   BorderBrush="{ThemeResource PanelBorderBrush}" BorderThickness="1" Padding="18,0,20,0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
@@ -356,7 +431,7 @@
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
                                     <TextBlock x:Name="MockQuery" FontSize="15" Foreground="{ThemeResource TextBrush}" />
                                     <Border x:Name="MockCaret" Width="2" Height="20" Margin="1,0,0,0" CornerRadius="1"
-                                            Background="{ThemeResource BrandAccentBrush}" />
+                                            Background="{ThemeResource InkBrush}" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                     <TextBlock x:Name="MockSearchWith" FontSize="13" Foreground="{ThemeResource MutedTextBrush}" />
@@ -365,11 +440,14 @@
                                     </Border>
                                 </StackPanel>
                             </Grid>
-                            <Grid x:Name="EngineCards" ColumnSpacing="12" RowSpacing="12" Margin="0,22,0,0" HorizontalAlignment="Left" />
+                            </Grid>
+                            <Viewbox Style="{StaticResource FitRow}" Margin="0,22,0,0">
+                                <Grid x:Name="EngineCards" ColumnSpacing="12" RowSpacing="12" />
+                            </Viewbox>
                         </StackPanel>
                     </ScrollViewer>
 
-                    <!-- 5. Passwords -->
+                    <!-- 6. Passwords -->
                     <ScrollViewer x:Name="PasswordScreen" Visibility="Collapsed" Padding="56,44,56,100">
                         <StackPanel x:Name="PasswordItems">
                             <StackPanel>
@@ -402,8 +480,8 @@
                                                 <TextBlock x:Name="BitwardenLabel" Text="Add Bitwarden" HorizontalAlignment="Center"
                                                            VerticalAlignment="Center" />
                                                 <ProgressRing x:Name="BitwardenRing" Width="20" Height="20" IsActive="False"
-                                                              Foreground="{ThemeResource OnBrandAccentBrush}" />
-                                                <Path x:Name="BitwardenCheck" Data="M 1,8 L 6,13 L 16,2" Stroke="{ThemeResource OnBrandAccentBrush}"
+                                                              Foreground="{ThemeResource PageSurfaceBrush}" />
+                                                <Path x:Name="BitwardenCheck" Data="M 1,8 L 6,13 L 16,2" Stroke="{ThemeResource PageSurfaceBrush}"
                                                       StrokeThickness="2.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                                       StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"
                                                       StrokeDashArray="9" StrokeDashOffset="9" />
@@ -424,7 +502,7 @@
                         </StackPanel>
                     </ScrollViewer>
 
-                    <!-- 6. Ads and trackers -->
+                    <!-- 7. Ads and trackers -->
                     <ScrollViewer x:Name="BlockerScreen" Visibility="Collapsed" Padding="56,44,56,100">
                         <StackPanel x:Name="BlockerItems">
                             <StackPanel>
@@ -433,7 +511,9 @@
                                 <TextBlock Style="{StaticResource Lead}"
                                            Text="Dungaw blocks with uBlock Origin's filter lists, inside the engine, before a request is sent. The lists come from their authors once a day." />
                             </StackPanel>
-                            <Grid x:Name="BlockerCards" ColumnSpacing="14" Margin="0,28,0,0" HorizontalAlignment="Left" />
+                            <Viewbox Style="{StaticResource FitRow}" Margin="0,28,0,0">
+                                <Grid x:Name="BlockerCards" ColumnSpacing="14" />
+                            </Viewbox>
                             <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,22,0,0">
                                 <FontIcon Glyph="&#xEA18;" FontSize="14" Foreground="{ThemeResource MutedTextBrush}" />
                                 <TextBlock x:Name="RulesCount" FontSize="13" Foreground="{ThemeResource TextBrush}" VerticalAlignment="Center" />
@@ -443,12 +523,14 @@
                         </StackPanel>
                     </ScrollViewer>
 
-                    <!-- 7. All set -->
-                    <Grid x:Name="DoneScreen" Visibility="Collapsed" Padding="56,40,56,100">
-                        <StackPanel x:Name="DoneItems" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="560">
+                    <!-- 8. All set -->
+                    <Grid x:Name="DoneScreen" Visibility="Collapsed" Padding="40,36,40,84">
+                        <Viewbox StretchDirection="DownOnly">
+                        <StackPanel x:Name="DoneItems" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="680">
                             <Grid x:Name="DoneBadge" Width="88" Height="88" HorizontalAlignment="Center">
+                                <Ellipse x:Name="DoneRing" Stroke="{ThemeResource InkBrush}" StrokeThickness="1.5" />
                                 <Ellipse Style="{StaticResource AccentFill}" />
-                                <Path x:Name="DoneCheck" Data="M 0,12 L 10,22 L 30,0" Stroke="{ThemeResource OnBrandAccentBrush}"
+                                <Path x:Name="DoneCheck" Data="M 0,12 L 10,22 L 30,0" Stroke="{ThemeResource PageSurfaceBrush}"
                                       StrokeThickness="5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                                       HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,4,0,0"
                                       StrokeDashArray="9" StrokeDashOffset="9" />
@@ -457,11 +539,20 @@
                                        HorizontalAlignment="Center" Margin="0,22,0,0" />
                             <TextBlock Style="{StaticResource Lead}" HorizontalAlignment="Center" TextAlignment="Center"
                                        Text="All of it can be changed later in Settings." />
-                            <StackPanel x:Name="Recap" Spacing="10" Margin="0,26,0,0" HorizontalAlignment="Center" />
+                            <Grid x:Name="Recap" ColumnSpacing="36" RowSpacing="14" Margin="0,28,0,0" HorizontalAlignment="Center">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                            </Grid>
                             <Button x:Name="StartButton" Content="Start browsing" Style="{StaticResource PillAccentButton}"
                                     Height="50" CornerRadius="25" Padding="34,0" FontSize="15" Margin="0,32,0,0"
                                     HorizontalAlignment="Center" Click="OnStartClick" />
+                            <!-- After an update: in place of the What's new card, which would come up over this. -->
+                            <Button x:Name="WhatsNewButton" Style="{StaticResource PillQuietButton}" Margin="0,6,0,0"
+                                    HorizontalAlignment="Center" Click="OnWhatsNewClick" />
                         </StackPanel>
+                        </Viewbox>
                     </Grid>
                 </Grid>
 

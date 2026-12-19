@@ -133,6 +133,15 @@ public class BookmarkImportTests
         finally { Directory.Delete(root, true); }
     }
 
+    [Theory]
+    [InlineData(0, 0, null, "No bookmarks found there.")]
+    [InlineData(0, 0, "Edge", "No bookmarks found in Edge.")]
+    [InlineData(12, 0, null, "Nothing new: you have all 12 bookmarks already.")]
+    [InlineData(214, 214, null, "Added 214 bookmarks.")]
+    [InlineData(214, 200, "Chrome", "Added 200 bookmarks from Chrome. Skipped 14 you already had.")]
+    public void Outcome_says_what_was_added(int found, int added, string? from, string expected) =>
+        Assert.Equal(expected, BookmarkImport.Outcome(found, added, from));
+
     [Fact]
     public void AddMany_skips_what_is_kept_already_and_changes_once()
     {

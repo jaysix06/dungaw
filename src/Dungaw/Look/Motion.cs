@@ -31,7 +31,7 @@ public static class Motion
     /// Slow start, quick finish: things leaving.
     static CompositionEasingFunction In() => C.CreateCubicBezierEasingFunction(new(0.4f, 0f), new(1f, 1f));
     /// Ease in and out, for things that drift.
-    static CompositionEasingFunction InOut() => C.CreateCubicBezierEasingFunction(new(0.45f, 0f), new(0.55f, 1f));
+    internal static CompositionEasingFunction InOut() => C.CreateCubicBezierEasingFunction(new(0.45f, 0f), new(0.55f, 1f));
     /// A soft start and a long, even settle: large surfaces moving together (the side and the page).
     internal static CompositionEasingFunction Drawer() => C.CreateCubicBezierEasingFunction(new(0.2f, 0f), new(0f, 1f));
 
@@ -308,6 +308,23 @@ public static class Motion
         CenterScale(e);
         e.StartAnimation(Scalar("Opacity", 1, 0, ms, 0, In()));
         e.StartAnimation(Vector("Scale", Vector3.One, new(1.04f, 1.04f, 1), ms, 0, Out()));
+        return Done(0, ms);
+    }
+
+    /// A ring breaking out of something and gone: a choice made, a step done.
+    public static void Ring(UIElement e, float to = 1.7f, int ms = 760, int delay = 0)
+    {
+        if (!On) { Hide(e); return; }
+        CenterScale(e);
+        e.StartAnimation(Scalar("Opacity", 0.5f, 0, ms, delay, Out()));
+        e.StartAnimation(Vector("Scale", Vector3.One, new(to, to, 1), ms, delay, Out()));
+    }
+
+    /// Slides away sideways by dx, staying as solid as it is: a window's leaf opening.
+    public static Task Part(UIElement e, float dx, int ms)
+    {
+        e.StartAnimation(Vector("Translation", Vector3.Zero, new(dx, 0, 0), ms, 0,
+            C.CreateCubicBezierEasingFunction(new(0.55f, 0f), new(0.2f, 1f))));
         return Done(0, ms);
     }
 

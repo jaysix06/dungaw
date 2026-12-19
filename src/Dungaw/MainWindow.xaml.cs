@@ -69,21 +69,14 @@ public sealed partial class MainWindow : Window
         {
             RestoreSession(launch);
             // DUNGAW_WELCOME shows it on any launch, for whoever is working on it.
-            if ((_state.FirstRun && !_state.Settings.Welcomed) || Environment.GetEnvironmentVariable("DUNGAW_WELCOME") is { Length: > 0 })
-                OpenWelcome();
+            if (_state.Settings.WelcomeDue || Environment.GetEnvironmentVariable("DUNGAW_WELCOME") is { Length: > 0 })
+                OpenWelcome(atLaunch: true);
             else
                 ShowWhatsNewIfUpdated();
         };
         _ = _shield.StartAsync();
         _shield.Updated += UpdateShield;
-        _updater.Changed += () =>
-        {
-            bool ready = _updater.State == Updates.UpdateState.Ready;
-            Motion.Toggle(UpdateDot, ready, e => Motion.Pop(e, 120, 0.2f));
-            // With tabs across the top, the settings button is out of sight: on the ⋮ menu.
-            Motion.Toggle(TopUpdateDot, ready && TopOn, e => Motion.Pop(e, 120, 0.2f));
-        };
-        _updater.Start();
+        SetUpUpdates();
 
         Closed += (_, _) =>
         {
@@ -2238,14 +2231,25 @@ public sealed partial class MainWindow : Window
         };
     }
 
-    void OpenWelcome()
+    void OpenWelcome() => OpenWelcome(atLaunch: false);
+
+    /// The welcome, filling the window. After an update it comes instead of What's new,
+    /// and offers it on its last screen.
+    void OpenWelcome(bool atLaunch)
     {
         CloseOverlays();
-        WelcomeView.Open();
+        _notesAfterWelcome = !atLaunch ? []
+            : ReleaseNotes.ToShow(WhatsNewPanel.Bundled, _state.Settings.SeenVersion, AppInfo.Version, !_state.Settings.UsedBefore);
+        // The window's own buttons stay within reach, over it.
+        Canvas.SetZIndex(WindowButtons, 35);
+        WelcomeView.Open(atLaunch, _notesAfterWelcome.Count > 0 ? AppInfo.Version : null);
+        ShowUpdateBanner();
     }
 
+    IReadOnlyList<Release> _notesAfterWelcome = [];
+
     /// The first launch after an update: what's new since the version last seen,
-    /// once. A first launch has the welcome instead, and notes the version as seen.
+    /// once. The welcome, when it shows, comes instead, and notes the version as seen.
     /// DUNGAW_WHATS_NEW shows it on any launch, as if updated from the version it
     /// names (or from before the card existed), for whoever is working on it.
     async void ShowWhatsNewIfUpdated()

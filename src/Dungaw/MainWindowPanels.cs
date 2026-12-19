@@ -75,7 +75,8 @@ public sealed partial class MainWindow
     DownloadAskPanel? _downloadAsk;
     DownloadAskPanel DownloadAskView => _downloadAsk ??= MadeCard(new DownloadAskPanel(), 25, SetUpDownloadAskCard);
 
-    /// The welcome, over everything, on the first launch (and from Settings › About).
+    /// The welcome, over everything, on the first launch, when it has something new
+    /// (Settings.WelcomeNow), and from Settings › About.
     WelcomePanel? _welcome;
     WelcomePanel WelcomeView => _welcome ??= MadeCard(new WelcomePanel(), 30, panel =>
     {
@@ -85,11 +86,21 @@ public sealed partial class MainWindow
         panel.WallChanged += UpdateWall;
         panel.AddBitwarden = AddBitwardenAsync;
         panel.HasBitwarden = HasBitwardenAsync;
+        panel.ImportBookmarks = path => KeepBookmarksAsync(() => Store.BookmarkImport.FromFile(path));
+        panel.PickBookmarksFile = PickBookmarksFileAsync;
         panel.Finished += () =>
         {
+            Canvas.SetZIndex(WindowButtons, 0);
             MarkVersionSeen();
             UpdateWall();
             FocusPageOrAddress();
+            ShowUpdateBanner();
+        };
+        panel.WhatsNewRequested += () =>
+        {
+            CloseOverlays();
+            WhatsNewView.Open(_notesAfterWelcome, null, afterUpdate: true);
+            ShowUpdateBanner();
         };
     });
 
@@ -105,6 +116,7 @@ public sealed partial class MainWindow
         {
             MarkVersionSeen();
             FocusPageOrAddress();
+            ShowUpdateBanner();
         };
     });
 

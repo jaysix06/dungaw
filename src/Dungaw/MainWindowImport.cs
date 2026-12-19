@@ -31,33 +31,41 @@ public sealed partial class MainWindow
 
     async Task ImportFromFileAsync()
     {
+        if (await PickBookmarksFileAsync() is { } path) await ImportAsync(Path.GetFileName(path), () => BookmarkImport.FromFile(path));
+    }
+
+    /// A bookmarks file chosen by hand; null when none was.
+    async Task<string?> PickBookmarksFileAsync()
+    {
         var picker = new FileOpenPicker(AppWindow.Id) { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
         // The HTML file browsers export, or a Chromium profile's Bookmarks file (it has no extension).
         foreach (var ext in new[] { ".html", ".htm", "*" }) picker.FileTypeFilter.Add(ext);
-        var picked = await picker.PickSingleFileAsync();
-        if (picked is null) return;
-        await ImportAsync(Path.GetFileName(picked.Path), () => BookmarkImport.FromFile(picked.Path));
+        return (await picker.PickSingleFileAsync())?.Path;
+    }
+
+    /// Reads the bookmarks on another thread and keeps those that are new. Throws
+    /// when they can't be read (BookmarkImport.IsUnreadable).
+    async Task<ImportResult> KeepBookmarksAsync(Func<List<ImportedBookmark>> read)
+    {
+        var found = await Task.Run(read);
+        int added = _state.Bookmarks.AddMany(found);
+        _bookmarksPanel?.Refresh();
+        return new(found.Count, added);
     }
 
     async Task ImportAsync(string from, Func<List<ImportedBookmark>> read)
     {
-        List<ImportedBookmark> found;
-        try { found = await Task.Run(read); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
+        ImportResult result;
+        try { result = await KeepBookmarksAsync(read); }
+        catch (Exception e) when (BookmarkImport.IsUnreadable(e))
         {
             App.Debug("import: " + e.Message);
             ShowNotice($"Couldn't read bookmarks from {from}.");
             return;
         }
-        int added = _state.Bookmarks.AddMany(found);
-        _bookmarksPanel?.Refresh();
-        int had = found.Count - added;
-        ShowNotice(added switch
-        {
-            0 when found.Count == 0 => $"No bookmarks found in {from}.",
-            0 => $"Nothing new from {from}: you have all {Words.Count(found.Count, "bookmark")} already.",
-            _ => $"Added {Words.Count(added, "bookmark")} from {from}."
-                 + (had > 0 ? $" Skipped {had:N0} you already had." : ""),
-        });
+        ShowNotice(BookmarkImport.Outcome(result.Found, result.Added, from));
     }
 }
+
+/// What an import found, and how many of those were new.
+public readonly record struct ImportResult(int Found, int Added);

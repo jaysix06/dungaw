@@ -4,11 +4,10 @@ using Velopack.Sources;
 
 namespace Dungaw.Updates;
 
-public enum UpdateState { NotInstalled, UpToDate, Checking, Downloading, Ready, Failed }
-
 /// Keeps an installed Dungaw current, quietly: each time the app opens, and
 /// once a day while it stays open, it asks GitHub for a newer release, downloads
-/// it in the background, and has it take over the next time the app starts. Nothing restarts on its own; Settings offers a restart.
+/// it in the background, and has it take over the next time the app starts. Nothing
+/// restarts on its own; the banner (MainWindowUpdates) and Settings offer a restart.
 ///
 /// The only request it makes is to the project's GitHub Releases. A copy run
 /// from a build folder (not installed) never checks.
@@ -26,6 +25,8 @@ public sealed class Updater
     UpdateInfo? _downloaded;
 
     public UpdateState State { get; private set; }
+    /// The newer version a check found, on its way, here, or stopped halfway; null for none.
+    public string? FoundVersion { get; private set; }
     public string? ReadyVersion { get; private set; }
     public int Progress { get; private set; }
     public string? Error { get; private set; }
@@ -48,7 +49,7 @@ public sealed class Updater
         _timer.Tick += (_, _) => _ = CheckAsync(evenIfRecent: false);
 
         _firstCheck = queue.CreateTimer();
-        _firstCheck.Interval = TimeSpan.FromSeconds(10);
+        _firstCheck.Interval = TimeSpan.FromSeconds(3);
         _firstCheck.IsRepeating = false;
         _firstCheck.Tick += (_, _) => _ = CheckAsync(evenIfRecent: true);
     }
@@ -61,10 +62,11 @@ public sealed class Updater
 
     public void Start()
     {
+        if (Environment.GetEnvironmentVariable("DUNGAW_UPDATE_BANNER") is { Length: > 0 } pretend) { _ = PretendAsync(pretend); return; }
         if (!_manager.IsInstalled) { Set(UpdateState.NotInstalled); return; }
         if (_manager.UpdatePendingRestart is { } pending)
         {
-            ReadyVersion = pending.Version.ToString();
+            FoundVersion = ReadyVersion = pending.Version.ToString();
             Set(UpdateState.Ready);
             return;
         }
@@ -92,7 +94,8 @@ public sealed class Updater
             _state.Settings.LastUpdateCheck = DateTime.UtcNow;
             _state.SettingsChanged();
             Log(update is null ? "up to date" : $"found {update.TargetFullRelease.Version}");
-            if (update is null) { Set(UpdateState.UpToDate); return; }
+            if (update is null) { FoundVersion = null; Set(UpdateState.UpToDate); return; }
+            FoundVersion = update.TargetFullRelease.Version.ToString();
 
             Progress = 0;
             Set(UpdateState.Downloading);
@@ -110,6 +113,24 @@ public sealed class Updater
             Log("failed: " + e.Message);
             Set(UpdateState.Failed);
         }
+    }
+
+    /// For whoever is working on the banner: a copy run from a build folder never
+    /// finds an update, so DUNGAW_UPDATE_BANNER has it go through one that isn't
+    /// there. "failed" stops it halfway.
+    async Task PretendAsync(string how)
+    {
+        Set(UpdateState.UpToDate);
+        await Task.Delay(_firstCheck.Interval);
+        FoundVersion = "9.9.9";
+        for (Progress = 0; Progress < 100; Progress += 4)
+        {
+            Set(UpdateState.Downloading);
+            await Task.Delay(160);
+            if (how == "failed" && Progress > 40) { Set(UpdateState.Failed); return; }
+        }
+        ReadyVersion = FoundVersion;
+        Set(UpdateState.Ready);
     }
 
     /// One line per check in updates.log in the data folder; never sent anywhere.

@@ -223,6 +223,21 @@ public static partial class BookmarkImport
         return names;
     }
 
+    /// What came of an import, in a sentence or two. from: the browser or file, for a
+    /// notice on its own; left out where its name is already beside it.
+    public static string Outcome(int found, int added, string? from = null)
+    {
+        var source = from is null ? "" : $" from {from}";
+        if (found == 0) return from is null ? "No bookmarks found there." : $"No bookmarks found in {from}.";
+        if (added == 0) return $"Nothing new{source}: you have all {Words.Count(found, "bookmark")} already.";
+        return $"Added {Words.Count(added, "bookmark")}{source}."
+               + (found > added ? $" Skipped {found - added:N0} you already had." : "");
+    }
+
+    /// What reading a file that isn't there, is in use, or isn't bookmarks throws.
+    public static bool IsUnreadable(Exception e) =>
+        e is IOException or UnauthorizedAccessException or InvalidDataException or JsonException;
+
     static bool IsWeb(string url) =>
         Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
         && uri.Host.Length > 0;

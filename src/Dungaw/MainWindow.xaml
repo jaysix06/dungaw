@@ -659,15 +659,19 @@
                                Text="Private tab: nothing goes into history, and its cookies and site data are forgotten when you close it." />
                 </StackPanel>
             </Border>
-            <!-- A site asks for something (camera, location...): Dungaw's own question, remembered per site. -->
-            <Border x:Name="PermissionBar" Style="{StaticResource PanelBorder}" Padding="14,10"
-                    HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,12,0,0" Visibility="Collapsed">
-                <StackPanel Orientation="Horizontal" Spacing="12">
-                    <TextBlock x:Name="PermissionText" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="420" />
-                    <Button Content="Allow" Style="{StaticResource AccentButtonStyle}" Click="OnPermissionAllow" />
-                    <Button Content="Block" Click="OnPermissionBlock" />
-                </StackPanel>
-            </Border>
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Top">
+                <!-- A site asks for something (camera, location...): Dungaw's own question, remembered per site. -->
+                <Border x:Name="PermissionBar" Style="{StaticResource PanelBorder}" Padding="14,10"
+                        HorizontalAlignment="Center" Margin="0,12,0,0" Visibility="Collapsed">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <TextBlock x:Name="PermissionText" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="420" />
+                        <Button Content="Allow" Style="{StaticResource AccentButtonStyle}" Click="OnPermissionAllow" />
+                        <Button Content="Block" Click="OnPermissionBlock" />
+                    </StackPanel>
+                </Border>
+                <!-- A newer Dungaw: on its way, ready, or stopped coming (MainWindowUpdates). -->
+                <local:UpdateBanner x:Name="UpdateBanner" HorizontalAlignment="Center" Margin="0,12,0,0" Visibility="Collapsed" />
+            </StackPanel>
             <!-- The zoom, for a moment, each time it changes (Ctrl+Plus, Ctrl+Minus, Ctrl+wheel). -->
             <Border x:Name="ZoomBubble" Style="{StaticResource PanelBorder}" Padding="11,5,12,6" CornerRadius="14"
                     HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,12,0,0"

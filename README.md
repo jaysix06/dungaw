@@ -14,7 +14,7 @@ Pages are drawn by **WebView2**, the Microsoft Edge engine that comes with Windo
 
 ## What it does
 
-- **A welcome, the first time.** A short tour on the first launch sets light or dark, the window's ground, the wall behind blank tabs, the search engine, Bitwarden and the blocker (Off, Standard or Strict). Each choice applies as you make it; Skip keeps what's chosen so far. Settings › About and updates › The welcome › Show it again brings it back.
+- **A welcome, the first time.** A short tour on the first launch brings in your bookmarks from other browsers and sets light or dark, the window's ground, the wall behind blank tabs, the search engine, Bitwarden and the blocker (Off, Standard or Strict). Each choice applies as you make it; Skip keeps what's chosen so far. It's a pane of glass over light falling through a window, or a solid pane where Windows' transparency effects are off. After an update that adds something to it, it shows once more. Settings › About and updates › The welcome › Show it again brings it back.
 - **One address bar.** Type an address to go there, or words to search. Suggestions come from your open tabs, bookmarks and history, and, while you type words rather than an address, from your search engine: what you type is sent to it as you type, as in other browsers. Settings › Search suggestions turns that off, and private tabs never send it. Addresses are shown readably (`?q=café crème`, not `%20` escapes), except for escapes that change what the address means. It sits above the page, in the middle of the title bar, or at the top of the sidebar (Settings › Address bar › Address above the page).
 - **Tabs that stay out of the way.**
   - Pinned tabs shrink to their icon at the top. Drag a tab up among them to pin it, or a pin down among the tabs to unpin it.
@@ -115,7 +115,7 @@ Download `DungawBrowser-win-Setup.exe` from the [latest release](https://github.
 
 The installer isn't code-signed yet, so Windows SmartScreen may say it "protected your PC". Choose **More info**, then **Run anyway**.
 
-**Updates** happen on their own. Each time you open Dungaw, and once a day while it stays open, it checks for a newer release, downloads it in the background (usually a small delta), and uses it the next time you open it. A dot on the settings button means one is ready; Settings also has **Restart to update**. Nothing restarts on its own. Each check is written to `updates.log` in the data folder, on your computer only.
+**Updates** happen on their own. Each time you open Dungaw, and once a day while it stays open, it checks for a newer release, downloads it in the background (usually a small delta), and uses it the next time you open it. A banner at the top of the page says when one is found and how far it has got, then offers **Restart to update**, **What's new** and **Later**, which puts it away until you next open Dungaw. A dot on the settings button stays while one is ready, and Settings also has **Restart to update**. Nothing restarts on its own. If the check itself fails, offline for example, nothing is shown. Each check is written to `updates.log` in the data folder, on your computer only.
 
 **Uninstalling** from Windows' Installed apps removes the app and its shortcuts. Your history, tabs and settings in `%LOCALAPPDATA%\Dungaw` stay, in case you reinstall. Delete that folder to remove them too.
 
@@ -156,9 +156,11 @@ The script also builds `Dungaw-Setup.exe`, a small per-user [NSIS](https://nsis.
 
 `filters/youtube.json` is what the blocker looks for on YouTube. Installed copies fetch it from `main` every 8 hours, so a change there reaches everyone without a release; a copy that fails its checks (`YouTubeRules`) is ignored. `tools/update-suffixes.ps1` refreshes the built-in Public Suffix List.
 
-Before releasing, add the new version's notes to `src/Dungaw/ReleaseNotes.json`: what was added, changed and optimized. The first time an updated copy opens, it shows them on a "What's new" card, once (Settings › About and updates shows them again). The release script also uses them as the GitHub release's notes, and warns if the version has none. To see the card on any launch, set `DUNGAW_WHATS_NEW` to the version to pretend you updated from, for example `1.1.0`.
+Before releasing, add the new version's notes to `src/Dungaw/ReleaseNotes.json`: what was added, changed and optimized. The first time an updated copy opens, it shows them on a "What's new" card, once (Settings › About and updates shows them again). When the welcome shows after an update, it comes instead, and links to them on its last screen. The release script also uses them as the GitHub release's notes, and warns if the version has none. To see the card on any launch, set `DUNGAW_WHATS_NEW` to the version to pretend you updated from, for example `1.1.0`.
 
-To try an update before publishing it, build two versions into `artifacts/releases`, then start the installed app with `DUNGAW_UPDATE_SOURCE` set to that folder.
+To try an update before publishing it, build two versions into `artifacts/releases`, then start the installed app with `DUNGAW_UPDATE_SOURCE` set to that folder. A copy run from a build folder never finds an update; to see the banner there, set `DUNGAW_UPDATE_BANNER` to `1`, or to `failed` for a download that stops halfway (its Restart does nothing).
+
+To show the welcome to everyone once more, when it has something new, raise `WelcomeNow` in `src/Dungaw.Core/Store/Session.cs`. To see it on any launch, set `DUNGAW_WELCOME`.
 
 ## The website
 

@@ -16,9 +16,13 @@ using Windows.System;
 
 namespace Dungaw;
 
-/// The welcome, on Dungaw's first launch (and from Settings › About): the look,
-/// the blank tab, search, Bitwarden and the blocker, a screen each. Choices are
-/// saved and applied as they're made; Skip keeps what's chosen so far.
+/// The welcome, on Dungaw's first launch, once more when it has something new
+/// (Settings.WelcomeNow), and from Settings › About: bookmarks, the look, the blank
+/// tab, search, Bitwarden and the blocker, a screen each. Choices are saved and
+/// applied as they're made; Skip keeps what's chosen so far.
+///
+/// As on the phone, light falls through a window onto a wall behind it all, and at
+/// the end the wall opens like a window. The steps are on a pane of glass over it.
 public sealed partial class WelcomePanel : UserControl
 {
     AppState _state = null!;
@@ -30,12 +34,14 @@ public sealed partial class WelcomePanel : UserControl
     public event Action? WallChanged;
     /// Seen through or skipped; the panel has hidden itself.
     public event Action? Finished;
+    /// "What's new" on the last screen: the panel has finished first.
+    public event Action? WhatsNewRequested;
     /// Adds Bitwarden from the Chrome Web Store and pins it, giving its name.
     public Func<Task<string>>? AddBitwarden { get; set; }
     /// Whether Bitwarden is already there (the welcome seen again).
     public Func<Task<bool>>? HasBitwarden { get; set; }
 
-    const int Welcome = 0, LookStep = 1, WallStep = 2, SearchStep = 3, PasswordStep = 4, BlockerStep = 5, Done = 6;
+    const int Welcome = 0, BookmarkStep = 1, LookStep = 2, WallStep = 3, SearchStep = 4, PasswordStep = 5, BlockerStep = 6, Done = 7;
 
     FrameworkElement[] _screens = null!;
     int _screen;
@@ -53,13 +59,15 @@ public sealed partial class WelcomePanel : UserControl
     public WelcomePanel()
     {
         InitializeComponent();
+        PaneGlass.Background = new PaneBrush();
+        PaneSheet.Background = _sheet;
     }
 
     public void Initialize(AppState state, ShieldService shield)
     {
         _state = state;
         _shield = shield;
-        _screens = [WelcomeScreen, LookScreen, WallScreen, SearchScreen, PasswordScreen, BlockerScreen, DoneScreen];
+        _screens = [WelcomeScreen, BookmarkScreen, LookScreen, WallScreen, SearchScreen, PasswordScreen, BlockerScreen, DoneScreen];
 
         foreach (var ch in AppInfo.Name)
             TitleLetters.Children.Add(new TextBlock { Text = ch.ToString(), Style = S("TitleLetter") });
@@ -69,7 +77,8 @@ public sealed partial class WelcomePanel : UserControl
         BuildEffectChips();
         BuildEngineCards();
         BuildBlockerCards();
-        for (int i = LookStep; i <= Done; i++) Dots.Children.Add(new Border { Style = S("Dot"), Width = 8 });
+        // A dot for each choice; the hello and the end aren't any.
+        for (int i = BookmarkStep; i <= BlockerStep; i++) Dots.Children.Add(new Border { Style = S("Dot"), Width = 8 });
 
         Hoverable(BeginButton, lift: 1.08f);
         Hoverable(ContinueButton, lift: 1.03f);
@@ -79,20 +88,19 @@ public sealed partial class WelcomePanel : UserControl
         Hoverable(NotNowButton, lift: 1.02f);
         Hoverable(SkipButton, lift: 1.04f);
 
-        // The card stands off the window a little.
-        var shadow = new ThemeShadow();
-        shadow.Receivers.Add(ShadowCatcher);
-        Card.Shadow = shadow;
-        Card.Translation = new Vector3(0, 0, 48);
-        Snapshot.Margin = new Thickness(-1);
+        Hoverable(WhatsNewButton, lift: 1.02f);
 
+        Snapshot.Margin = new Thickness(0);
+        Motion.Hide(DoneRing);
         Motion.Hide(Shimmer);
         Motion.Hide(BitwardenRing);
         Motion.Hide(BitwardenCheck);
 
         _shield.Updated += () => { if (Visibility == Visibility.Visible && _screen == BlockerStep) ShowRules(); };
+        PaneBrush.Failed += () => DispatcherQueue.TryEnqueue(() => TintPane(0));
         ActualThemeChanged += (_, _) =>
         {
+            Relight();
             _wallStale = true;
             if (Visibility == Visibility.Visible && _screen == WallStep) _ = RefreshWallAsync(chips: true);
         };
@@ -108,7 +116,9 @@ public sealed partial class WelcomePanel : UserControl
 
     // ================================================================ opening and closing
 
-    public void Open()
+    /// atLaunch: it's there before the window behind it is seen, rather than fading in over it.
+    /// whatsNew: the version whose notes the last screen offers, after an update.
+    public void Open(bool atLaunch = false, string? whatsNew = null)
     {
         _loading = true;
         Sync();
@@ -125,16 +135,28 @@ public sealed partial class WelcomePanel : UserControl
         Motion.Rest(ContinueButton);
         Motion.Rest(Footer);
         foreach (var dot in Dots.Children.OfType<Border>()) { dot.Style = S("Dot"); dot.Width = 8; dot.Opacity = 1; }
+        Dots.Visibility = Visibility.Visible;
+        Motion.Rest(Dots);
+        BackAgain.Visibility = _state.Settings.UsedBefore && _state.Settings.WelcomeDue ? Visibility.Visible : Visibility.Collapsed;
+        WhatsNewButton.Content = $"What's new in {whatsNew}";
+        WhatsNewButton.Visibility = whatsNew is null ? Visibility.Collapsed : Visibility.Visible;
         Visibility = Visibility.Visible;
+        _ = FindSourcesAsync();
 
         Motion.Rest(WelcomeScreen);
-        Motion.Rest(Glow);
-        Motion.Place(Glow, Vector3.Zero);
-        _ = Motion.FadeIn(ShadeFill, 360);
-        _ = Motion.Rise(CardHost, 40);
+        bool dark = ActualTheme == ElementTheme.Dark;
+        foreach (var leaf in Leaves)
+        {
+            leaf.Clip = null;
+            Motion.Rest(leaf);
+            leaf.Open(dark, 1800);
+        }
+        LeftSeam.Visibility = RightSeam.Visibility = Visibility.Collapsed;
+        TintPane(0);
+        if (atLaunch) Motion.Rest(Shade); else _ = Motion.FadeIn(Shade, 360);
+        _ = Motion.Rise(CardHost, 60);
         _ = Motion.FadeIn(SkipButton, 400, 1200);
-        StartDrift();
-        PlayWelcome(160);
+        PlayWelcome(200);
         DispatcherQueue.TryEnqueue(() => BeginButton.Focus(FocusState.Programmatic));
     }
 
@@ -142,6 +164,7 @@ public sealed partial class WelcomePanel : UserControl
     void Sync()
     {
         var s = _state.Settings;
+        BookmarksBarSwitch.IsOn = LookNow.BookmarksBar;
         _themes.Select(s.Theme, false);
         _grounds.Select(LookNow.GroundNow, false);
         GlassClearSlider.Value = LookNow.GlassClear;
@@ -166,32 +189,92 @@ public sealed partial class WelcomePanel : UserControl
         if (_finishing) return;
         _finishing = true;
         _move++;
-        _state.Settings.Welcomed = true;
+        _state.Settings.SeeWelcome();
         _state.SettingsChanged();
-        _ = Motion.FadeOut(ShadeFill, skipped ? 240 : 340);
-        await Motion.Leave(CardHost, skipped ? 240 : 320);
+        // What's on the pane goes, and the pane with it; then the wall opens in the
+        // middle, like a window, onto Dungaw.
+        await Motion.Leave(CardHost, skipped ? 200 : 280);
+        CardHost.Opacity = 0;
+        await OpenLeavesAsync(skipped ? 620 : 900);
         Visibility = Visibility.Collapsed;
+        CardHost.Opacity = 1;
         StopLoops();
         Finished?.Invoke();
+        if (_thenWhatsNew) WhatsNewRequested?.Invoke();
+        _thenWhatsNew = false;
     }
 
-    void StartDrift()
+    bool _thenWhatsNew;
+
+    void OnWhatsNewClick(object sender, RoutedEventArgs e)
     {
-        // Each on its own slow path and period, so together they never visibly repeat.
-        Motion.Drift(Blob1, [new(0, 0, 0), new(140, 60, 0), new(60, 150, 0), new(-40, 70, 0)], 38);
-        Motion.Drift(Blob2, [new(0, 0, 0), new(-120, 90, 0), new(-200, 10, 0), new(-60, -40, 0)], 46);
-        Motion.Drift(Blob3, [new(0, 0, 0), new(110, -80, 0), new(220, -20, 0), new(80, 40, 0)], 52);
-        Motion.Drift(Blob4, [new(0, 0, 0), new(-90, -110, 0), new(-170, -30, 0), new(-30, 30, 0)], 34);
+        _thenWhatsNew = true;
+        Finish(skipped: false);
     }
 
     void StopLoops()
     {
-        foreach (var blob in new UIElement[] { Blob1, Blob2, Blob3, Blob4 }) Motion.Place(blob, Vector3.Zero);
+        foreach (var leaf in Leaves) leaf.Stop();
         Motion.Rest(IconGlow);
         Motion.Place(Shimmer, Vector3.Zero);
         Motion.Hide(Shimmer);
         _typer?.Stop();
         _countTimer?.Stop();
+    }
+
+    // ================================================================ the wall and the pane
+
+    WindowLight[] Leaves => [LeftLeaf, RightLeaf];
+
+    /// Each half of the wall, with the light on it, slides off its own side.
+    async Task OpenLeavesAsync(int ms)
+    {
+        if (!Motion.On) return;
+        double w = Shade.ActualWidth, h = Shade.ActualHeight, scale = XamlRoot?.RasterizationScale ?? 1;
+        // On a whole pixel, so no line shows where they meet.
+        double middle = Math.Round(w / 2 * scale) / scale;
+        LeftLeaf.Clip = new RectangleGeometry { Rect = new(0, 0, middle, h) };
+        RightLeaf.Clip = new RectangleGeometry { Rect = new(middle, 0, Math.Max(0, w - middle), h) };
+        LeftSeam.Visibility = RightSeam.Visibility = Visibility.Visible;
+        float far = (float)w / 2 + 2;
+        _ = Motion.Part(LeftLeaf, -far, ms);
+        _ = Motion.Part(LeftSeam, -far, ms);
+        _ = Motion.Part(RightSeam, far, ms);
+        await Motion.Part(RightLeaf, far, ms);
+    }
+
+    readonly SolidColorBrush _sheet = new();
+
+    /// The tint over the glass: a breath of white, more of it on light; or a solid
+    /// sheet where Windows doesn't draw glass.
+    void TintPane(int ms)
+    {
+        bool dark = ActualTheme == ElementTheme.Dark;
+        uint colour = PaneBrush.CanDraw ? dark ? 0x12FFFFFFu : 0x8CFFFFFFu : dark ? 0xFF1B1B1Fu : 0xFFF6F6F8u;
+        PaneGrain.Visibility = PaneBrush.CanDraw ? Visibility.Visible : Visibility.Collapsed;
+        var to = GlassLook.Colour(colour);
+        if (ms <= 0 || !Motion.On) { _tinting?.Stop(); _tinting = null; _sheet.Color = to; return; }
+        var fade = new Microsoft.UI.Xaml.Media.Animation.ColorAnimation { To = to, Duration = TimeSpan.FromMilliseconds(ms) };
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(fade, _sheet);
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(fade, "Color");
+        _tinting = new Microsoft.UI.Xaml.Media.Animation.Storyboard { Children = { fade } };
+        _tinting.Begin();
+    }
+
+    Microsoft.UI.Xaml.Media.Animation.Storyboard? _tinting;
+
+    /// Where the theme was chosen, on the wall: the new one spreads from there.
+    Windows.Foundation.Point? _spreadFrom;
+
+    /// Light or dark changed, here or in Windows: the wall, the light and the pane with it.
+    void Relight()
+    {
+        if (Visibility != Visibility.Visible) return;
+        bool dark = ActualTheme == ElementTheme.Dark;
+        LeftLeaf.Change(dark, _spreadFrom);
+        RightLeaf.Change(dark, null);
+        _spreadFrom = null;
+        TintPane(520);
     }
 
     // ================================================================ moving between screens
@@ -244,6 +327,9 @@ public sealed partial class WelcomePanel : UserControl
         Motion.Stagger(ItemsOf(i), delay: 30, step: 70, distance: 14, ms: 460);
         switch (i)
         {
+            case BookmarkStep:
+                Motion.Stagger(SourceRows.Children, 220, 60);
+                break;
             case LookStep:
                 Motion.Stagger(_themes.Buttons, 200, 45);
                 Motion.Stagger(_grounds.Buttons, 330, 40);
@@ -270,6 +356,7 @@ public sealed partial class WelcomePanel : UserControl
 
     IEnumerable<UIElement> ItemsOf(int i) => i switch
     {
+        BookmarkStep => BookmarkItems.Children,
         LookStep => LookItems.Children,
         WallStep => WallItems.Children,
         SearchStep => SearchItems.Children,
@@ -278,28 +365,20 @@ public sealed partial class WelcomePanel : UserControl
         _ => [],
     };
 
-    /// The footer, the dots, Skip and the colour behind, for the screen now.
+    /// The footer, the dots, Skip and the light behind, for the screen now.
     void UpdateChrome()
     {
         bool welcome = _screen == Welcome, done = _screen == Done;
         ShowOrHide(Footer, !welcome, rise: true);
         ShowOrHide(ContinueButton, !done);
         ShowOrHide(SkipButton, !done);
-        if (welcome)
-        {
-            Motion.FadeTo(Glow, 1, 800);
-            Motion.MoveTo(Glow, Vector3.Zero, 900);
-        }
-        else
-        {
-            Motion.FadeTo(Glow, 0.32f, 800);
-            Motion.MoveTo(Glow, new Vector3(0, -150, 0), 1000);
-        }
+        ShowOrHide(Dots, !done);
+        foreach (var leaf in Leaves) leaf.MoveTo(_screen / (double)Done);
 
         for (int i = 0; i < Dots.Children.Count; i++)
         {
             var dot = (Border)Dots.Children[i];
-            int step = i + LookStep;
+            int step = i + BookmarkStep;
             dot.Style = step <= _screen ? S("DotOn") : S("Dot");
             dot.Opacity = step < _screen ? 0.45 : 1;
             Motion.Animate(dot, "Width", step == _screen ? 26 : 8, 420, ease: Motion.Springy());
@@ -366,6 +445,7 @@ public sealed partial class WelcomePanel : UserControl
         int i = 0;
         foreach (var letter in TitleLetters.Children) _ = Motion.FadeUp(letter, delay + 380 + i++ * 38, 16, 560);
         _ = Motion.FadeUp(Slogan, delay + 380 + i * 38 + 140, 10, 560);
+        _ = Motion.FadeUp(BackAgain, delay + 380 + i * 38 + 240, 10, 560);
         _ = Motion.Pop(BeginButton, delay + 980, 0.5f, 0.5f, 55);
         _ = Motion.FadeIn(BeginHint, 500, delay + 1300);
     }
@@ -376,7 +456,219 @@ public sealed partial class WelcomePanel : UserControl
         if (Visibility == Visibility.Visible && _screen == Welcome) Motion.Breathe(IconGlow, 1.07f, 7);
     }
 
-    // ================================================================ 2. look
+    // ================================================================ 2. bookmarks
+
+    /// Reads a browser's bookmarks, or a file's, and keeps the new ones.
+    public Func<string, Task<ImportResult>>? ImportBookmarks { get; set; }
+    /// Asks for a bookmarks file; null when none was chosen.
+    public Func<Task<string?>>? PickBookmarksFile { get; set; }
+
+    int _finding;
+
+    /// The browsers on this computer with bookmarks to bring, a row each, and a row for a file.
+    async Task FindSourcesAsync()
+    {
+        int finding = ++_finding;
+        SourceRows.Children.Clear();
+        BookmarkLead.Text = "Looking for other browsers on this computer…";
+        List<(BookmarkSource Source, int Count)> found;
+        try { found = await Task.Run(CountSources); }
+        catch (Exception e) { App.WriteCrash(e); found = []; }
+        // Opened again meanwhile: that one fills the rows.
+        if (finding != _finding) return;
+        BookmarkLead.Text = found.Count > 0
+            ? "From the other browsers on this computer. Dungaw only reads their files, and skips pages you have already."
+            : "No other browser with bookmarks was found on this computer. You can bring them in from a file instead.";
+        foreach (var (source, count) in found)
+        {
+            var row = new ImportRow(this, source.Name, Words.Count(count, "bookmark"), "Import", BrowserGlyph(source.Name));
+            row.Chosen += () => _ = ImportIntoAsync(row, () => Task.FromResult<string?>(source.Path));
+            SourceRows.Children.Add(row.Card);
+            _ = ShowBrowserIconAsync(row, source.Name);
+        }
+        var file = new ImportRow(this, "From a file", "The file any browser exports, Firefox's included.", "Choose…",
+            new FontIcon { Glyph = "\uE8E5", FontSize = 16, Style = S("MutedIcon") });
+        file.Chosen += () => _ = ImportIntoAsync(file, PickBookmarksFile ?? (() => Task.FromResult<string?>(null)));
+        SourceRows.Children.Add(file.Card);
+        if (_screen == BookmarkStep) Motion.Stagger(SourceRows.Children, 0, 60);
+    }
+
+    static List<(BookmarkSource, int)> CountSources()
+    {
+        var all = new List<(BookmarkSource, int)>();
+        foreach (var source in BookmarkImport.FindSources(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)))
+        {
+            // One that can't be read, or has nothing in it, isn't offered.
+            try { if (BookmarkImport.FromFile(source.Path).Count is > 0 and var count) all.Add((source, count)); }
+            catch (Exception e) when (BookmarkImport.IsUnreadable(e)) { App.Debug($"import: {source.Name}: {e.Message}"); }
+        }
+        return all;
+    }
+
+    async Task ImportIntoAsync(ImportRow row, Func<Task<string?>> pick)
+    {
+        if (row.Busy || ImportBookmarks is null) return;
+        row.Busy = true;
+        try
+        {
+            if (await pick() is not { } path) return;
+            row.Work();
+            var result = await ImportBookmarks(path);
+            if (result.Found == 0) row.Again("Try again", BookmarkImport.Outcome(0, 0));
+            else row.Finish(BookmarkImport.Outcome(result.Found, result.Added));
+        }
+        catch (Exception e)
+        {
+            if (!BookmarkImport.IsUnreadable(e)) App.WriteCrash(e);
+            row.Again("Try again", "Couldn't read the bookmarks there.");
+        }
+        finally { row.Busy = false; }
+    }
+
+    void OnBookmarksBarToggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading || _state is null || LookNow.BookmarksBar == BookmarksBarSwitch.IsOn) return;
+        LookNow.BookmarksBar = BookmarksBarSwitch.IsOn;
+        Changed();
+        AppearanceChanged?.Invoke();
+    }
+
+    /// The browser's own icon in place of its letter, from where Windows says it is.
+    static async Task ShowBrowserIconAsync(ImportRow row, string name)
+    {
+        if (BrowserPath(name) is { } exe && await FileIcons.OwnAsync(exe, picture: false) is { } icon)
+            row.Icon = new Image { Source = icon, Width = 24, Height = 24 };
+    }
+
+    UIElement BrowserGlyph(string name) =>
+        new TextBlock { Text = Tab.LetterOf(name), FontWeight = Microsoft.UI.Text.FontWeights.Bold, FontSize = 15, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Style = S("CardTitle") };
+
+    /// Where Windows has the browser (its App Paths), by the name its bookmarks go by ("Chrome — Work").
+    static string? BrowserPath(string name)
+    {
+        var exe = name.Split(" — ")[0] switch
+        {
+            "Chrome" => "chrome.exe", "Edge" => "msedge.exe", "Brave" => "brave.exe", "Vivaldi" => "vivaldi.exe",
+            "Opera" or "Opera GX" => "opera.exe", _ => null,
+        };
+        if (exe is null) return null;
+        foreach (var root in new[] { Microsoft.Win32.Registry.CurrentUser, Microsoft.Win32.Registry.LocalMachine })
+        {
+            try
+            {
+                using var key = root.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\" + exe);
+                if (key?.GetValue(null) is string path && File.Exists(path.Trim('"'))
+                    // Others built on Chromium (Helium) go by chrome.exe too.
+                    && (exe != "chrome.exe" || path.Contains(@"\Google\Chrome", StringComparison.OrdinalIgnoreCase)))
+                    return path.Trim('"');
+            }
+            catch (Exception e) when (e is System.Security.SecurityException or IOException or UnauthorizedAccessException) { }
+        }
+        return null;
+    }
+
+    /// A place to import from: its icon, its name, what's there (then what came of
+    /// it), and a button that gathers into a ring while it works and ends as a check.
+    sealed class ImportRow
+    {
+        const double Wide = 108, High = 38;
+
+        readonly Border _icon;
+        readonly TextBlock _note, _label;
+        readonly Button _button;
+        readonly ProgressRing _ring;
+        readonly Microsoft.UI.Xaml.Shapes.Path _check;
+        bool _done;
+
+        public Border Card { get; }
+        public bool Busy { get; set; }
+        public event Action? Chosen;
+        public UIElement Icon { set => _icon.Child = value; }
+
+        public ImportRow(WelcomePanel panel, string name, string note, string action, UIElement icon)
+        {
+            _icon = new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(12), Child = icon };
+            _icon.Style = panel.S("Tile");
+            _note = new TextBlock { Text = note, Style = panel.S("CardNote") };
+            _label = new TextBlock { Text = action, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            _ring = new ProgressRing { Width = 18, Height = 18, IsActive = false, Style = panel.S("OnInkRing") };
+            _check = (Microsoft.UI.Xaml.Shapes.Path)Microsoft.UI.Xaml.Markup.XamlReader.Load(
+                """<Path xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Data="M 1,7 L 5,11.5 L 14,1.5" StrokeThickness="2.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center" StrokeDashArray="9" StrokeDashOffset="9" />""");
+            _check.Style = panel.S("OnInkStroke");
+            _button = new Button
+            {
+                Style = panel.S("PillAccentButton"), Width = Wide, Height = High, CornerRadius = new CornerRadius(High / 2), Padding = new Thickness(0),
+                FontSize = 13, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center,
+                Content = new Grid { Children = { _label, _ring, _check } },
+            };
+            AutomationProperties.SetName(_button, $"{action.TrimEnd('…')}: {name}");
+            Motion.Hide(_ring);
+            Motion.Hide(_check);
+            Hoverable(_button, lift: 1.04f);
+            _button.Click += (_, _) => { if (!_done) Chosen?.Invoke(); };
+
+            var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 1 };
+            words.Children.Add(new TextBlock { Text = name, Style = panel.S("CardTitle") });
+            words.Children.Add(_note);
+            // The button's room is kept while it's only a ring.
+            var place = new Grid { Width = Wide, Children = { _button } };
+            var row = new Grid { ColumnSpacing = 14 };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition());
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Grid.SetColumn(words, 1);
+            Grid.SetColumn(place, 2);
+            row.Children.Add(_icon);
+            row.Children.Add(words);
+            row.Children.Add(place);
+            Card = new Border { Style = panel.S("CardSurface"), Padding = new Thickness(14, 12, 14, 12), Child = row };
+        }
+
+        public void Work()
+        {
+            _ = Motion.FadeOut(_label, 120);
+            Motion.Animate(_button, "Width", High, 320);
+            _ring.IsActive = true;
+            _ = Motion.FadeIn(_ring, 200, 160);
+        }
+
+        public void Finish(string note)
+        {
+            _done = true;
+            StopRing();
+            AutomationProperties.SetName(_button, note);
+            Motion.Rest(_check);
+            Motion.Pulse(_button, 1.12f);
+            Motion.Animate(_check, "StrokeDashOffset", 0, 460, from: 9, delay: 160);
+            Say(note);
+        }
+
+        public void Again(string action, string note)
+        {
+            StopRing();
+            _label.Text = action;
+            Motion.Animate(_button, "Width", Wide, 360, ease: Motion.Springy());
+            _ = Motion.FadeIn(_label, 220, 140);
+            Motion.Shake(_button);
+            Say(note);
+        }
+
+        void StopRing()
+        {
+            _ring.IsActive = false;
+            Motion.Hide(_ring);
+        }
+
+        void Say(string note)
+        {
+            _note.Text = note;
+            _ = Motion.FadeUp(_note, 0, 6, 320);
+        }
+    }
+
+    // ================================================================ 3. look
 
     void BuildThemeCards()
     {
@@ -387,22 +679,25 @@ public sealed partial class WelcomePanel : UserControl
             content.Children.Add(mini);
             content.Children.Add(new TextBlock { Text = name, Style = S("CardTitle"), HorizontalAlignment = HorizontalAlignment.Center });
             var choice = MakeCard(content, theme, 192, double.NaN, name);
-            choice.Button.Click += (_, _) => PickTheme(theme);
+            choice.Button.Click += (_, _) => PickTheme(theme, choice.Button);
             _themes.Add(choice);
             ThemeCards.Children.Add(choice.Button);
         }
     }
 
-    async void PickTheme(Theme theme)
+    async void PickTheme(Theme theme, FrameworkElement from)
     {
         _themes.Select(theme, true);
         if (_state.Settings.Theme == theme) return;
-        // The card cross-fades from the old mode to the new rather than snapping;
-        // the window behind changes for real.
+        // The new mode spreads over the wall from the card chosen, while what's on
+        // the pane cross-fades from the old mode to the new rather than snapping.
         await SnapshotCardAsync();
+        _spreadFrom = from.TransformToVisual(LeftLeaf)
+            .TransformPoint(new Windows.Foundation.Point(from.ActualWidth / 2, from.ActualHeight / 2));
         _state.Settings.Theme = theme;
         Changed();
         AppearanceChanged?.Invoke();
+        Relight();
         await Task.Delay(30);
         await Motion.FadeOut(Snapshot, 300);
         Snapshot.Visibility = Visibility.Collapsed;
@@ -493,7 +788,7 @@ public sealed partial class WelcomePanel : UserControl
         GlassChanged?.Invoke();
     }
 
-    // ================================================================ 3. new tab
+    // ================================================================ 4. new tab
 
     bool _wallStale = true;
     int _wallRequest;
@@ -525,8 +820,9 @@ public sealed partial class WelcomePanel : UserControl
 
     void BuildEffectChips()
     {
+        const int across = 4;
         int i = 0;
-        for (int c = 0; c < 3; c++) EffectChips.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        for (int c = 0; c < across; c++) EffectChips.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         foreach (var (effect, name) in Effects.All)
         {
             var image = new Image { Stretch = Stretch.UniformToFill };
@@ -537,9 +833,9 @@ public sealed partial class WelcomePanel : UserControl
             choice.Button.Click += (_, _) => PickEffect(effect);
             _effects.Add(choice);
             _effectThumbs[effect] = image;
-            if (EffectChips.RowDefinitions.Count <= i / 3) EffectChips.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            Grid.SetRow(choice.Button, i / 3);
-            Grid.SetColumn(choice.Button, i % 3);
+            if (EffectChips.RowDefinitions.Count <= i / across) EffectChips.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            Grid.SetRow(choice.Button, i / across);
+            Grid.SetColumn(choice.Button, i % across);
             EffectChips.Children.Add(choice.Button);
             i++;
         }
@@ -653,7 +949,7 @@ public sealed partial class WelcomePanel : UserControl
         Motion.Place(Shimmer, new Vector3(-140, 0, 0));
     }
 
-    // ================================================================ 4. search
+    // ================================================================ 5. search
 
     const string Query = "quiet browsers";
     Microsoft.UI.Dispatching.DispatcherQueueTimer? _typer;
@@ -745,7 +1041,7 @@ public sealed partial class WelcomePanel : UserControl
         _typer.Start();
     }
 
-    // ================================================================ 5. passwords
+    // ================================================================ 6. passwords
 
     bool _bitwardenAdded, _bitwardenBusy, _bitwardenChecked;
 
@@ -836,7 +1132,7 @@ public sealed partial class WelcomePanel : UserControl
         _ = Motion.FadeUp(BitwardenStatus, 0, 8, 320);
     }
 
-    // ================================================================ 6. blocker
+    // ================================================================ 7. blocker
 
     Microsoft.UI.Dispatching.DispatcherQueueTimer? _countTimer;
     int _shownRules;
@@ -854,13 +1150,13 @@ public sealed partial class WelcomePanel : UserControl
         {
             BlockerCards.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var shield = new Grid { Width = 50, Height = 50, HorizontalAlignment = HorizontalAlignment.Left };
-            if (level == BlockerLevel.Strict) shield.Children.Add(new Ellipse { Style = S("AccentFill") });
-            else if (level == BlockerLevel.Standard) shield.Children.Add(new Ellipse { Style = S("AccentSoftFill") });
+            if (level == BlockerLevel.Strict) shield.Children.Add(new Ellipse { Style = S("ShieldFill") });
+            else if (level == BlockerLevel.Standard) shield.Children.Add(new Ellipse { Style = S("ShieldSoftFill") });
             else shield.Children.Add(new Ellipse { Style = S("OutlineRing") });
             shield.Children.Add(new FontIcon
             {
                 Glyph = "", FontSize = 20,
-                Style = S(level switch { BlockerLevel.Strict => "OnAccentIcon", BlockerLevel.Standard => "AccentIcon", _ => "MutedIcon" }),
+                Style = S(level switch { BlockerLevel.Strict => "OnAccentIcon", BlockerLevel.Standard => "ShieldIcon", _ => "MutedIcon" }),
             });
             var content = new StackPanel { Spacing = 6, Padding = new Thickness(22, 22, 22, 20) };
             content.Children.Add(shield);
@@ -936,7 +1232,7 @@ public sealed partial class WelcomePanel : UserControl
 
     static string RulesText(int rules) => $"{rules:N0} rules in use";
 
-    // ================================================================ 7. all set
+    // ================================================================ 8. all set
 
     void PlayDone()
     {
@@ -944,16 +1240,21 @@ public sealed partial class WelcomePanel : UserControl
         DoneCheck.StrokeDashOffset = 9;
         _ = Motion.Pop(DoneBadge, 80, 0.4f, 0.55f, 60);
         Motion.Animate(DoneCheck, "StrokeDashOffset", 0, 520, from: 9, delay: 380);
-        var items = DoneItems.Children.Where(c => c != DoneBadge && c != Recap && c != StartButton).ToList();
+        Motion.Ring(DoneRing, 2.1f, 1200, 300);
+        var items = DoneItems.Children.Where(c => c != DoneBadge && c != Recap && c != StartButton && c != WhatsNewButton).ToList();
         Motion.Stagger(items, 260, 80, 12, 480);
         int end = Motion.Stagger(Recap.Children, 520, 70, 10, 420);
         _ = Motion.Pop(StartButton, end - 160, 0.7f, 0.6f, 55);
+        _ = Motion.FadeIn(WhatsNewButton, 360, end);
     }
 
     void FillRecap()
     {
         Recap.Children.Clear();
+        Recap.RowDefinitions.Clear();
         var s = _state.Settings;
+        int kept = _state.Bookmarks.All.Count;
+        RecapLine("\uE728", kept == 0 ? "No bookmarks yet" : Words.Count(kept, "bookmark"));
         var theme = Themes.All.First(t => t.Theme == s.Theme).Name;
         var ground = LookNow.GroundNow switch { "solid" => "a solid window", "frosted" => "frosted glass", "clear" => "clear glass", _ => "Mica" };
         RecapLine("", $"{theme}, on {ground}");
@@ -991,6 +1292,11 @@ public sealed partial class WelcomePanel : UserControl
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14 };
         row.Children.Add(icon);
         row.Children.Add(new TextBlock { Text = text, Style = S("RecapText") });
+        // Two across.
+        int at = Recap.Children.Count;
+        if (at % 2 == 0) Recap.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Grid.SetRow(row, at / 2);
+        Grid.SetColumn(row, at % 2);
         Recap.Children.Add(row);
     }
 

@@ -79,7 +79,7 @@ public sealed partial class GrainBrush : XamlCompositionBrushBase
 
     /// A brush that has just left the screen goes once the compositor has
     /// finished with it, not in the middle of the frame that swapped it out.
-    static void Retire(CompositionBrush? old)
+    internal static void Retire(CompositionBrush? old)
     {
         if (old is null) return;
         var queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
