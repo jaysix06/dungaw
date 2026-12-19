@@ -12,11 +12,16 @@ namespace Dungaw;
 /// list defines them; a host the list doesn't know has its last label as suffix.
 public static class Domains
 {
-    /// The list's rules, split by kind: plain ("co.uk"), wildcard ("*.ck", kept as
-    /// "ck") and exception ("!www.ck", kept as "www.ck").
-    static readonly HashSet<string> Suffixes = new(StringComparer.Ordinal);
-    static readonly HashSet<string> WildcardSuffixes = new(StringComparer.Ordinal);
-    static readonly HashSet<string> ExceptionSuffixes = new(StringComparer.Ordinal);
+    /// What a name is in the list. Node: the end of some rule ("uk" of "co.uk"),
+    /// so a longer name may still match; a name that isn't one ends the search.
+    [Flags]
+    enum Rule : byte { Node = 1, Plain = 2, Wildcard = 4, Exception = 8 }
+
+    /// Every rule and every end of one, with what it is: "co.uk" (plain), "ck"
+    /// for "*.ck" (wildcard), "www.ck" for "!www.ck" (exception). One lookup per
+    /// label of a host, from its end, no more than the list could match.
+    static readonly Dictionary<string, Rule> Rules = new(StringComparer.Ordinal);
+    static readonly Dictionary<string, Rule>.AlternateLookup<ReadOnlySpan<char>> RuleLookup;
 
     static Domains()
     {
@@ -26,13 +31,17 @@ public static class Domains
         while (reader.ReadLine() is { } line)
         {
             if (line.Length == 0 || line.StartsWith("//", StringComparison.Ordinal)) continue;
-            if (line[0] == '!') ExceptionSuffixes.Add(line[1..]);
-            else if (line.StartsWith("*.", StringComparison.Ordinal)) WildcardSuffixes.Add(line[2..]);
-            else Suffixes.Add(line);
+            var (name, kind) = line[0] == '!' ? (line[1..], Rule.Exception)
+                : line.StartsWith("*.", StringComparison.Ordinal) ? (line[2..], Rule.Wildcard)
+                : (line, Rule.Plain);
+            Rules[name] = Rules.GetValueOrDefault(name) | kind | Rule.Node;
+            for (int dot = name.IndexOf('.'); dot >= 0; dot = name.IndexOf('.', dot + 1))
+            {
+                var end = name[(dot + 1)..];
+                Rules[end] = Rules.GetValueOrDefault(end) | Rule.Node;
+            }
         }
-        SuffixLookup = Suffixes.GetAlternateLookup<ReadOnlySpan<char>>();
-        WildcardLookup = WildcardSuffixes.GetAlternateLookup<ReadOnlySpan<char>>();
-        ExceptionLookup = ExceptionSuffixes.GetAlternateLookup<ReadOnlySpan<char>>();
+        RuleLookup = Rules.GetAlternateLookup<ReadOnlySpan<char>>();
     }
 
     /// The lower-case host of a URL, "www." and all; "" when it has none.
@@ -56,8 +65,11 @@ public static class Domains
 
     public static bool IsIpAddress(string host) => IsIpAddress(host.AsSpan());
 
+    /// An address ends in a digit (IPv4) or has a colon (IPv6, bracketed in URLs):
+    /// a name doesn't need parsing to be told apart.
     static bool IsIpAddress(ReadOnlySpan<char> host) =>
-        host.Length > 0 && (host[0] == '[' || IPAddress.TryParse(host, out _));
+        host.Length > 0 && (host[0] == '['
+            || ((char.IsAsciiDigit(host[^1]) || host.Contains(':')) && IPAddress.TryParse(host, out _)));
 
     /// The public suffix of a host: "co.uk" for "news.bbc.co.uk", "com" for "example.com".
     public static string PublicSuffix(string host) => Same(host, SuffixOf(host));
@@ -73,30 +85,33 @@ public static class Domains
         return !SiteOf(requestHost).SequenceEqual(SiteOf(pageHost));
     }
 
-    static readonly HashSet<string>.AlternateLookup<ReadOnlySpan<char>> SuffixLookup, WildcardLookup, ExceptionLookup;
-
     /// part (a view into host) as a string: host itself when it is all of it.
     static string Same(string host, ReadOnlySpan<char> part) => part.Length == host.Length ? host : part.ToString();
 
-    /// The longest rule that matches wins, an exception before anything else, as
-    /// the list defines. Walked from the whole host down, one label at a time:
-    /// views into the host, nothing made.
+    /// The longest rule that matches wins, and an exception over a wildcard, as
+    /// the list defines. Walked from the host's last label outward, while the
+    /// name so far is the end of some rule: views into the host, nothing made.
     static ReadOnlySpan<char> SuffixOf(ReadOnlySpan<char> host)
     {
         if (host.Length == 0 || IsIpAddress(host)) return [];
-        var candidate = host;
+        int start = host.LastIndexOf('.') + 1;
+        // The list's default rule ("*"): the last label.
+        var best = host[start..];
         while (true)
         {
-            int dot = candidate.IndexOf('.');
+            var name = host[start..];
+            if (!RuleLookup.TryGetValue(name, out var rule)) break;
             // "!www.ck": www.ck is not a suffix, but what follows its first label is.
-            if (ExceptionLookup.Contains(candidate)) return dot < 0 ? candidate : candidate[(dot + 1)..];
-            if (SuffixLookup.Contains(candidate)) return candidate;
-            if (dot < 0) return candidate; // The last label: the list's default rule ("*").
-            var parent = candidate[(dot + 1)..];
-            // "*.ck": any one label in front of ck is a suffix.
-            if (WildcardLookup.Contains(parent)) return candidate;
-            candidate = parent;
+            if ((rule & Rule.Exception) != 0) return name[(name.IndexOf('.') + 1)..];
+            if ((rule & Rule.Plain) != 0) best = name;
+            if (start == 0) break;
+            int next = host[..(start - 1)].LastIndexOf('.') + 1;
+            // "*.ck": any one label in front of ck is a suffix (unless an exception says
+            // otherwise, which the next turn finds: exceptions are ends of rules too).
+            if ((rule & Rule.Wildcard) != 0) best = host[next..];
+            start = next;
         }
+        return best;
     }
 
     static ReadOnlySpan<char> SiteOf(ReadOnlySpan<char> host)
