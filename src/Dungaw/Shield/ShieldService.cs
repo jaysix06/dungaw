@@ -175,6 +175,17 @@ public sealed class ShieldService
         tab.BlockedCount++;
     }
 
+    /// Whether a new tab or window the page at openerUrl opens, at url, is one the
+    /// lists' $popup rules name (pop-under ads on streaming sites, mostly): it's
+    /// closed before it shows. A click doesn't let it through: those ads come on
+    /// the first click anywhere on the page.
+    public bool BlocksPopup(string url, string openerUrl)
+    {
+        if (!Domains.IsWeb(url) || !Domains.IsWeb(openerUrl) || IsOffFor(openerUrl)) return false;
+        if ((ExemptionsFor(openerUrl) & PageExemption.Document) != 0) return false;
+        return _set.Network.Match(Request.Create(url, openerUrl, ResourceType.Popup)).Blocked;
+    }
+
     /// Web pages, and their sockets.
     static bool IsWeb(string uri) =>
         Domains.IsWeb(uri)

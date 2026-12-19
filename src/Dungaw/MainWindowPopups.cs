@@ -16,6 +16,12 @@ public sealed partial class MainWindow
     void SetUpPopupWindows()
     {
         _pages.PopupWindowRequested += OnPopupWindowRequested;
+        // An ad a page's new tab or window was sent on to ($popup): it goes.
+        _pages.PopupBlocked += tab =>
+        {
+            if (_popupWindows.TryGetValue(tab, out var window)) window.Close();
+            else if (_tabs.All.Contains(tab)) CloseTab(tab);
+        };
         // They go with the main window.
         Closed += (_, _) =>
         {
@@ -25,7 +31,11 @@ public sealed partial class MainWindow
 
     async void OnPopupWindowRequested(Tab opener, CoreWebView2NewWindowRequestedEventArgs e, Windows.Foundation.Deferral deferral)
     {
-        var tab = new Tab(e.Uri, "", false, opener.IsPrivate, opener.ProfileName);
+        var tab = new Tab(e.Uri, "", false, opener.IsPrivate, opener.ProfileName)
+        {
+            PopupFrom = opener.PageUrl,
+            PopupOpened = DateTime.UtcNow,
+        };
         var window = new PopupWindow(opener, tab, Root.ActualTheme);
         window.Place(e.WindowFeatures,
             new RectInt32(AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height), DpiScale());

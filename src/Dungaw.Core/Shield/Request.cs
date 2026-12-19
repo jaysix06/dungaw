@@ -18,6 +18,9 @@ public enum ResourceType
     Ping = 1 << 9,
     Object = 1 << 10,
     Other = 1 << 11,
+    /// A new tab or window a page opens ($popup): only rules that name it apply,
+    /// as in uBlock; a rule with no type option leaves pop-ups alone.
+    Popup = 1 << 12,
 
     /// What a rule with no type option applies to: everything but the page itself.
     AllSubresources = Subdocument | Stylesheet | Script | Image | Font | Media

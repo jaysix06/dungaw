@@ -10,7 +10,8 @@ public sealed record CosmeticRule(string Selector, string[]? IncludeDomains, str
 ///
 /// What it understands: network filters with anchors, wildcards and separators,
 /// regex filters, @@ exceptions, the options $third-party/$1p/$3p, resource types,
-/// $domain=/$from=, $important, $badfilter, page exceptions ($document,
+/// $popup (a new tab or window a page opens), $domain=/$from=, $important,
+/// $badfilter, page exceptions ($document,
 /// $elemhide, $generichide, $specifichide), element hiding (##, #@#, ~domain,
 /// entity domains like example.*), hosts-file lines and !#if/!#else/!#endif.
 ///
@@ -22,7 +23,7 @@ public sealed record CosmeticRule(string Selector, string[]? IncludeDomains, str
 /// something: other scriptlets, HTML filters (##^, $$), procedural cosmetic
 /// filters (:has-text and friends), :style(), $removeparam on anything but
 /// pages, and options that rewrite rather than block ($redirect, $csp,
-/// $popup, ...).
+/// $popunder, ...).
 public static class FilterParser
 {
     public enum LineKind { Ignored, Network, Cosmetic, Scriptlet, Unsupported }
@@ -286,7 +287,7 @@ public static class FilterParser
                             return new(LineKind.Unsupported);
                         break;
                     case "all":
-                        types |= ResourceType.AllSubresources; break;
+                        types |= ResourceType.AllSubresources | ResourceType.Popup; break;
                     case "document" or "doc" when exception:
                         exemption |= PageExemption.Document; break;
                     case "elemhide" or "ehide" when exception:
@@ -400,6 +401,7 @@ public static class FilterParser
         "ping" or "beacon" => ResourceType.Ping,
         "object" or "object-subrequest" => ResourceType.Object,
         "other" => ResourceType.Other,
+        "popup" => ResourceType.Popup,
         _ => ResourceType.None,
     };
 

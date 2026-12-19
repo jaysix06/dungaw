@@ -175,7 +175,7 @@ internal sealed class RuleIndex
     /// have several hundred such rules, and nearly all are limited one way or the other.
     readonly Dictionary<string, List<NetworkRule>> _fallbackBySite = new(StringComparer.Ordinal);
     readonly List<NetworkRule>[] _fallbackByType = new List<NetworkRule>[TypeBits];
-    const int TypeBits = 12;
+    const int TypeBits = 13;
 
     public int Count { get; private set; }
     public int FallbackCount => _fallback.Count;

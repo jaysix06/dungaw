@@ -21,6 +21,46 @@ public class NetworkTests
     }
 
     [Fact]
+    public void Popup_rules_close_ad_tabs_and_nothing_else()
+    {
+        // As EasyList and uBlock's lists have them.
+        var set = Lists("""
+            ||popads.example^$popup
+            ||adsterra.example^$popup,third-party
+            &zoneid=*&direct=$popup
+            ||everything.example^$all
+            ||plain.example^
+            ||stream.example^$popup,domain=movies.example
+            @@||popads.example/allowed^$popup
+            """);
+        const string page = "https://movies.example/watch/1";
+        Assert.Equal(0, set.Stats.Unsupported);
+        // A new tab to an ad network: closed.
+        Assert.True(Blocked(set, "https://popads.example/go?x=1", page, ResourceType.Popup));
+        Assert.True(Blocked(set, "https://adsterra.example/r", page, ResourceType.Popup));
+        Assert.True(Blocked(set, "https://redirect.example/c?a=1&zoneid=5&direct=1", page, ResourceType.Popup));
+        Assert.True(Blocked(set, "https://everything.example/", page, ResourceType.Popup));
+        Assert.True(Blocked(set, "https://stream.example/ad", page, ResourceType.Popup));
+        // Its exception, a rule for another site, and a plain rule with no type: left alone.
+        Assert.False(Blocked(set, "https://popads.example/allowed", page, ResourceType.Popup));
+        Assert.False(Blocked(set, "https://stream.example/ad", "https://other.example/", ResourceType.Popup));
+        Assert.False(Blocked(set, "https://plain.example/", page, ResourceType.Popup));
+        // First-party: adsterra's own site opening its own page isn't third-party.
+        Assert.False(Blocked(set, "https://adsterra.example/r", "https://www.adsterra.example/", ResourceType.Popup));
+        // $popup rules don't touch what a page loads; $all does.
+        Assert.False(Blocked(set, "https://popads.example/x.js", page, ResourceType.Script));
+        Assert.True(Blocked(set, "https://everything.example/x.js", page, ResourceType.Script));
+        Assert.True(Blocked(set, "https://plain.example/x.js", page, ResourceType.Script));
+    }
+
+    [Fact]
+    public void Popunder_is_still_skipped()
+    {
+        var set = Lists("||ads.example^$popunder");
+        Assert.Equal(1, set.Stats.Unsupported);
+    }
+
+    [Fact]
     public void Host_rule_is_filed_by_host()
     {
         var set = Lists("||ads.example.com^");
@@ -209,7 +249,7 @@ public class NetworkTests
     {
         var set = Lists("""
             ||ads.example^$redirect=noop.js
-            ||pop.example^$popup
+            ||pop.example^$popunder
             ||x.example^$xhr,removeparam=utm_source
             example.com##+js(nobab)
             example.com##^script:has-text(ads)

@@ -214,6 +214,11 @@ public sealed partial class Tab : Observable
 
     // What the page view and the blocker keep about the page, not shown.
     internal string PageUrl { get; set; } = "";
+    /// A tab or window a page opened: the opener's page, and when. Its first
+    /// steps are checked against the lists' $popup rules (an ad often opens a
+    /// blank tab first and sends it on after).
+    internal string? PopupFrom { get; set; }
+    internal DateTime PopupOpened { get; set; }
     internal string? PendingTopUri { get; set; }
     internal PageExemption Exemption { get; set; }
     internal string? PageScriptId { get; set; }

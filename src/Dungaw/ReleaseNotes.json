@@ -13,6 +13,7 @@
       "Settings › Advanced gathers the finer choices, from roomier tabs to the logs for a bug report."
     ],
     "changed": [
+      "Ad tabs and pop-ups that streaming and other sites open when you click anywhere on the page are now closed before they show, using the pop-up rules in EasyList and uBlock's lists.",
       "On YouTube, Dungaw now runs uBlock's own fixes for YouTube's \"ad blockers are not allowed\" wall as uBlock ships them, so a video that was refused should play. They come from uBlock's own lists only and run on YouTube's sites only.",
       "Downloads go straight to your Downloads folder instead of asking where each time. Turn Ask where to save each download back on in Settings › Downloads if you liked it.",
       "Ctrl+W closes a pinned tab too, and Ctrl+Shift+T brings it back pinned.",

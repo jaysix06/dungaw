@@ -1434,6 +1434,21 @@ public sealed class Pages
 
         core.NavigationStarting += async (_, e) =>
         {
+            // A tab or window a page just opened, sent on to an ad the lists name
+            // ($popup): stopped and closed. Its first few seconds only: what you
+            // do in it afterwards is yours.
+            if (tab.PopupFrom is { } from)
+            {
+                if (DateTime.UtcNow - tab.PopupOpened > PopupWatch) tab.PopupFrom = null;
+                else if (_shield.BlocksPopup(e.Uri, from))
+                {
+                    App.Debug($"pop-up blocked as it went on: {Domains.HostOf(e.Uri)} from {Domains.HostOf(from)}");
+                    e.Cancel = true;
+                    tab.PopupFrom = null;
+                    _host.DispatcherQueue.TryEnqueue(() => PopupBlocked?.Invoke(tab));
+                    return;
+                }
+            }
             // Tracking parameters taken out of the address before the page is
             // asked for. Only for a new page, not a form being sent or a step
             // back through history.
@@ -1554,6 +1569,15 @@ public sealed class Pages
                 ExtensionWindowRequested(tab, e, windowDeferral);
                 return;
             }
+            // An ad the lists name ($popup): never opened, clicked for or not.
+            var openerUrl = core.Source;
+            if (_shield.BlocksPopup(e.Uri, openerUrl))
+            {
+                App.Debug($"pop-up blocked: {Domains.HostOf(e.Uri)} from {Domains.HostOf(openerUrl)}");
+                e.Handled = true;
+                tab.BlockedCount++;
+                return;
+            }
             // Pop-ups nobody clicked for are refused, as in other browsers, unless
             // you let this site open them (site card).
             bool allowed = e.IsUserInitiated
@@ -1570,6 +1594,8 @@ public sealed class Pages
                 return;
             }
             var popup = OpenPopupTab(tab, popupWindow || !e.IsUserInitiated);
+            popup.PopupFrom = openerUrl;
+            popup.PopupOpened = DateTime.UtcNow;
             _ = AttachPopupAsync(tab, popup, e, deferral);
         };
         core.ContextMenuRequested += (_, e) =>
@@ -1665,6 +1691,13 @@ public sealed class Pages
 
     /// Raised when an extension closed a tab (chrome.tabs.remove): its page is gone.
     public event Action<Tab>? PageClosedByExtension;
+
+    /// A tab or window a page opened turned out to be an ad ($popup), on its way
+    /// there: the window closes it.
+    public event Action<Tab>? PopupBlocked;
+
+    /// How long a page's new tab or window is watched for being sent on to an ad.
+    static readonly TimeSpan PopupWatch = TimeSpan.FromSeconds(10);
 
     /// A view whose page went with no close request: an extension removed it, or
     /// the engine itself stopped. Only in the first case (the extensions' own page
