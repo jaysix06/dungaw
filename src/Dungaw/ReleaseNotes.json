@@ -4,6 +4,28 @@
 // any of the three lists may be left out.
 [
   {
+    "version": "1.1.23",
+    "added": [
+      "Import bookmarks from Chrome, Edge, Brave, Vivaldi or Opera (each profile), or from the file any browser exports, Firefox's included: in the Bookmarks panel or Settings › Bookmarks. Pages you already have are skipped.",
+      "Ctrl+S saves the page, Ctrl+Shift+C (or F12) opens the developer tools to inspect it, and Copy address moves to Ctrl+Alt+C. Ctrl+Q now folds the sidebar. Keys you changed yourself stay as you set them.",
+      "Right-click Dungaw on the taskbar for New tab and New private tab.",
+      "Each site's card has In the background: Automatic, Always awake (never frozen or asleep) or Let it sleep (even chat and mail). Sites you kept awake before stay awake.",
+      "Settings › Advanced gathers the finer choices, from roomier tabs to the logs for a bug report."
+    ],
+    "changed": [
+      "Downloads go straight to your Downloads folder instead of asking where each time. Turn Ask where to save each download back on in Settings › Downloads if you liked it.",
+      "Ctrl+W closes a pinned tab too, and Ctrl+Shift+T brings it back pinned.",
+      "Panels like Settings and History are solid cards in the window again, and rise into place as they open.",
+      "Where one site ends and another begins now follows the Public Suffix List, so sites on shared hosting are told apart properly. A few choices saved for such a site may need setting again.",
+      "What Dungaw looks for on YouTube can now be updated without a new version of Dungaw.",
+      "Settings, the README and the website say plainly that search suggestions send what you type to your search engine."
+    ],
+    "optimized": [
+      "Filter lists are read faster, each on a thread of its own, and the hiding sheet every page gets is about half the size, so pages and frames read it in half the time.",
+      "A blocked request or a page changing its title no longer redraws the whole column of tabs, and history is saved within 20 seconds of a visit however busy browsing gets."
+    ]
+  },
+  {
     "version": "1.1.22",
     "date": "2026-12-19",
     "added": [
