@@ -240,7 +240,7 @@ public sealed partial class MainWindow
 
     // ------------------------------------------------------------ tab rows
 
-    /// Roomier rows and titles in the column (Settings › Tabs and sidebar › Roomier tabs);
+    /// Roomier rows and titles in the column (Settings › Advanced › Roomier tabs);
     /// as a strip of icons, each row a 44 wide tile like a pinned tab, its icon
     /// in the middle. The row you're on has its title in semibold.
     void StyleTabRow(ListViewBase list, ListViewItem? item)

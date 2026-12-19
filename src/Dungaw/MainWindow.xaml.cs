@@ -89,7 +89,7 @@ public sealed partial class MainWindow : Window
         };
         // Told once it starts, so a tester knows it runs on with Settings closed.
         LogRecorder.Changed += () => DispatcherQueue.TryEnqueue(() =>
-            ShowNotice(LogRecorder.Recording ? "Recording a log. Stop it in Settings › About and updates." : "Log recorded. Show file is in Settings › About and updates."));
+            ShowNotice(LogRecorder.Recording ? "Recording a log. Stop it in Settings › Advanced." : "Log recorded. Show file is in Settings › Advanced."));
     }
 
     bool _restarting;

@@ -1030,7 +1030,7 @@ public sealed class Pages
             });
     }
 
-    /// The engine's own switches for Settings › Page › From the page engine and
+    /// The engine's own switches for Settings › Advanced › From the page engine and
     /// Settings › Connection. It reads them once, as it starts, so a change takes
     /// effect at the next start.
     string BrowserArguments(ConnectionNow connection)

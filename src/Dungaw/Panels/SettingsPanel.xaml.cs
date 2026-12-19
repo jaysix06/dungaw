@@ -316,12 +316,13 @@ public sealed partial class SettingsPanel : UserControl
         new("Appearance", "Appearance", "Light or dark, and what the window sits on."),
         new("Tabs", "Tabs and sidebar", "How tabs and the sidebar look and fold away."),
         new("Address", "Address bar", "The address bar and the buttons beside it."),
-        new("Page", "Page", "How pages sit in the window."),
+        new("Page", "Page", "How pages look."),
         new("Bookmarks", "Bookmarks bar", "A row of bookmarks above the page."),
         new("Wall", "Blank tab", "The wall a blank tab shows."),
         new("Downloads", "Downloads", "How files come down, and how fast."),
         new("Connection", "Connection", "Secure DNS, and the way Dungaw reaches the web."),
         new("Privacy", "Privacy and blocking", "Ads and trackers, and what sites keep."),
+        new("Advanced", "Advanced", "Finer choices for tabs, pages, downloads and the connection, and help with problems."),
         new("Shortcuts", "Shortcuts", "Keys for every command."),
         new("About", "About and updates", "Version, updates and what Dungaw sends."),
     ];
@@ -330,7 +331,7 @@ public sealed partial class SettingsPanel : UserControl
     [
         ("General", GeneralSection), ("Appearance", AppearanceSection), ("Tabs", TabsSection),
         ("Address", AddressSection), ("Page", PageSection), ("Bookmarks", BookmarksSection),
-        ("Wall", WallSection), ("Downloads", DownloadsSection), ("Connection", ConnectionSection), ("Privacy", PrivacySection), ("Shortcuts", ShortcutsSection),
+        ("Wall", WallSection), ("Downloads", DownloadsSection), ("Connection", ConnectionSection), ("Privacy", PrivacySection), ("Advanced", AdvancedSection), ("Shortcuts", ShortcutsSection),
         ("About", AboutSection),
     ];
 

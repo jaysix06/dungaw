@@ -37,7 +37,7 @@ public sealed partial class MainWindow
         catch (Exception e) { App.Debug($"panels: no extension added ({e.Message})"); }
         (string Name, Action Open)[] steps =
         [
-            // Everything after this is recorded (Settings › About › Record a log).
+            // Everything after this is recorded (Settings › Advanced › Record a log).
             ("record a log", () => SettingsView.CheckRecording(true)),
             ("history", OpenHistory),
             ("bookmarks", OpenBookmarks),

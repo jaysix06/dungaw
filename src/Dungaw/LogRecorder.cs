@@ -2,7 +2,7 @@ using System.Diagnostics;
 
 namespace Dungaw;
 
-/// Settings › About › Record a log: for a problem that doesn't close Dungaw.
+/// Settings › Advanced › Record a log: for a problem that doesn't close Dungaw.
 /// While it records, everything Dungaw notes down (App.Debug, which otherwise
 /// writes only with DUNGAW_DEBUG set), every error it meets and gets past,
 /// pages that fail to load or whose engine stops, and how much memory it holds

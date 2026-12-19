@@ -132,6 +132,12 @@
                             <TextBlock Text="Privacy and blocking" VerticalAlignment="Center" />
                         </StackPanel>
                     </ListViewItem>
+                    <ListViewItem Tag="Advanced">
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <FontIcon Glyph="&#xE9E9;" FontSize="15" Foreground="{ThemeResource IconBrush}" />
+                            <TextBlock Text="Advanced" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ListViewItem>
                     <ListViewItem Tag="Shortcuts">
                         <StackPanel Orientation="Horizontal" Spacing="12">
                             <FontIcon Glyph="&#xE765;" FontSize="15" Foreground="{ThemeResource IconBrush}" />
@@ -178,7 +184,7 @@
                             <ToggleSwitch x:Name="SuggestionsToggle" Toggled="OnSuggestionsToggled" />
                         </local:SettingCard>
                         <local:SettingCard Glyph="&#xE708;" Header="Sleeping tabs" Keywords="memory sleep performance"
-                                           Description="Tabs you haven't looked at for a while let go of their page to save memory. Tabs playing sound or downloading, and sites kept awake, never sleep.">
+                                           Description="Tabs you haven't looked at for a while let go of their page to save memory. Tabs playing sound or downloading, and sites set to Always awake in their site card, never sleep.">
                             <ComboBox x:Name="SleepBox" MinWidth="150" SelectionChanged="OnSleepChanged">
                                 <x:String>Never</x:String>
                                 <x:String>After 15 minutes</x:String>
@@ -186,10 +192,6 @@
                                 <x:String>After 1 hour</x:String>
                                 <x:String>After 2 hours</x:String>
                             </ComboBox>
-                        </local:SettingCard>
-                        <local:SettingCard Glyph="&#xE769;" Header="Freeze tabs in the background" Keywords="memory freeze suspend performance"
-                                           Description="A minute after you leave a tab, its page pauses and gives back memory. It comes back as you left it, without reloading. Tabs playing sound, on a call or downloading, and sites kept awake, keep running.">
-                            <ToggleSwitch x:Name="FreezeToggle" Toggled="OnFreezeToggled" />
                         </local:SettingCard>
                     </StackPanel>
 
@@ -212,11 +214,6 @@
                                 <Slider x:Name="GlassClearSlider" Minimum="0" Maximum="1" StepFrequency="0.05" Width="220"
                                         IsThumbToolTipEnabled="False" ValueChanged="OnGlassSliderChanged" />
                             </local:SettingCard>
-                            <local:SettingCard Glyph="&#xE81E;" Header="Grain" Keywords="glass noise texture"
-                                               Description="A fine texture over the glass.">
-                                <Slider x:Name="GlassGrainSlider" Minimum="0" Maximum="1" StepFrequency="0.05" Width="220"
-                                        IsThumbToolTipEnabled="False" ValueChanged="OnGlassSliderChanged" />
-                            </local:SettingCard>
                         </StackPanel>
                         <local:SettingCard Glyph="&#xE922;" Header="Window buttons" Margin="0,4,0,0"
                                            Keywords="close minimize maximize mac macos windows caption title bar traffic lights"
@@ -233,29 +230,10 @@
                         <local:SettingCard x:Name="TabsOnTopCard" Glyph="&#xE8A0;" Header="Tabs across the top" Keywords="layout horizontal vertical sidebar">
                             <ToggleSwitch x:Name="TabsOnTopToggle" Toggled="OnTabsOnTopToggled" />
                         </local:SettingCard>
-                        <local:SettingCard Glyph="&#xE740;" Header="Roomier tabs" Keywords="size bigger larger"
-                                           Description="Taller rows and larger titles.">
-                            <ToggleSwitch x:Name="RoomyTabsToggle" Toggled="OnLookToggled" />
-                        </local:SettingCard>
-                        <local:SettingCard Glyph="&#xE73F;" Header="Slimmer row of tabs" Keywords="compact slim tab bar"
-                                           Description="Less room above and below tabs across the top.">
-                            <ToggleSwitch x:Name="CompactTabBarToggle" Toggled="OnLookToggled" />
-                        </local:SettingCard>
-                        <local:SettingCard Glyph="&#xE8D2;" Header="First letters instead of icons" Keywords="favicon letter"
-                                           Description="Tabs show the site's first letter rather than its icon.">
-                            <ToggleSwitch x:Name="LettersToggle" Toggled="OnLookToggled" />
-                        </local:SettingCard>
 
                         <TextBlock Text="Sidebar" Style="{StaticResource SettingGroupHeader}" />
                         <local:SettingCard x:Name="SidebarEdgeCard" Glyph="&#xE89F;" Header="Show the sidebar at the window's edge" Keywords="fold hidden hover">
                             <ToggleSwitch x:Name="SidebarAtEdgeToggle" Toggled="OnLookToggled" />
-                        </local:SettingCard>
-                        <local:SettingCard x:Name="FoldIconsCard" Glyph="&#xE71D;" Header="Fold to a strip of icons" Keywords="collapse compact">
-                            <ToggleSwitch x:Name="FoldToIconsToggle" Toggled="OnLookToggled" />
-                        </local:SettingCard>
-                        <local:SettingCard Glyph="&#xE740;" Header="Resize by dragging its edge" Keywords="width wider narrower resize drag sidebar"
-                                           Description="Drag the sidebar's right edge to make it wider or narrower. Double-click the edge to go back to the usual width.">
-                            <ToggleSwitch x:Name="ResizableSidebarToggle" Toggled="OnLookToggled" />
                         </local:SettingCard>
                         <local:SettingCard Glyph="&#xE768;" Header="Now playing" Keywords="music video audio media"
                                            Description="What's playing in other tabs, at the foot of the sidebar, to pause it or go to it.">
@@ -286,33 +264,9 @@
 
                     <!-- Page -->
                     <StackPanel x:Name="PageSection" Style="{StaticResource Section}" Visibility="Collapsed">
-                        <local:SettingCard Glyph="&#xE7C3;" Header="Page as a card" Keywords="rounded corners margin"
-                                           Description="A little room around the page, with round corners.">
-                            <ToggleSwitch x:Name="PageCardToggle" Toggled="OnLookToggled" />
-                        </local:SettingCard>
-                        <local:SettingCard Glyph="&#xE916;" Header="Loading line" Keywords="progress"
-                                           Description="A thin line along the page's top while it loads.">
-                            <ToggleSwitch x:Name="LoadingLineToggle" Toggled="OnLookToggled" />
-                        </local:SettingCard>
-
-                        <TextBlock Text="From the page engine" Style="{StaticResource SettingGroupHeader}" Margin="2,22,0,2" />
-                        <TextBlock Style="{StaticResource SectionLead}"
-                                   Text="The engine reads these as it starts: they change the next time you open Dungaw." />
                         <local:SettingCard Glyph="&#xE708;" Header="Darken light pages" Keywords="dark mode night"
-                                           Description="While Dungaw is dark, pages that stay light are darkened too.">
+                                           Description="While Dungaw is dark, pages that stay light are darkened too. From the next time you open Dungaw.">
                             <ToggleSwitch x:Name="DarkenPagesToggle" Toggled="OnLookToggled" />
-                        </local:SettingCard>
-                        <local:SettingCard Glyph="&#xE8CB;" Header="Thin, fading scroll bars" Keywords="scrollbar overlay"
-                                           Description="Scroll bars that fade once scrolling stops.">
-                            <ToggleSwitch x:Name="ThinScrollbarsToggle" Toggled="OnLookToggled" />
-                        </local:SettingCard>
-                        <local:SettingCard Glyph="&#xE767;" Header="Let screen sharing pick up sound" Keywords="audio discord share screen stream"
-                                           Description="Apps like Discord hear Dungaw when you share its window.">
-                            <ToggleSwitch x:Name="ShareSoundToggle" Toggled="OnLookToggled" />
-                        </local:SettingCard>
-                        <local:SettingCard Glyph="&#xE71B;" Header="Link address on hover" Keywords="status url preview"
-                                           Description="A link's address in the corner while you point at it.">
-                            <ToggleSwitch x:Name="LinkPreviewToggle" Toggled="OnLookToggled" />
                         </local:SettingCard>
                     </StackPanel>
 
@@ -433,46 +387,6 @@
                                            Description="Before a download starts, Dungaw shows its name, size and folder, so you can change them. Off, files go straight to Downloads; right-click a picture, video or link and choose Download using Dungaw to ask for one file.">
                             <ToggleSwitch x:Name="AskWhereToggle" Toggled="OnDownloadsChanged" />
                         </local:SettingCard>
-                        <local:SettingCard Glyph="&#xE896;" Header="Faster downloads"
-                                           Keywords="download manager connections accelerate resume pause"
-                                           Description="Dungaw fetches a file over several connections at once, and can carry on with it after you close Dungaw. Where the server doesn't allow that, the page engine downloads it as before.">
-                            <ToggleSwitch x:Name="FasterDownloadsToggle" Toggled="OnDownloadsChanged" />
-                        </local:SettingCard>
-                        <StackPanel x:Name="FasterDownloadsOptions" Style="{StaticResource Nested}">
-                            <local:SettingCard Header="Use for" Keywords="download size large files small"
-                                               Description="Which downloads Dungaw fetches itself.">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <ComboBox x:Name="DownloadsForBox" MinWidth="130" SelectionChanged="OnDownloadsChanged">
-                                        <x:String>All files</x:String>
-                                        <x:String>Files over</x:String>
-                                    </ComboBox>
-                                    <StackPanel x:Name="OverMegabytesParts" Orientation="Horizontal" Spacing="8">
-                                        <NumberBox x:Name="OverMegabytesBox" Minimum="1" Maximum="100000" Width="96"
-                                                   SpinButtonPlacementMode="Hidden" ValueChanged="OnDownloadsNumberChanged" />
-                                        <TextBlock Text="MB" VerticalAlignment="Center" />
-                                    </StackPanel>
-                                </StackPanel>
-                            </local:SettingCard>
-                            <local:SettingCard Header="Connections per download" Keywords="download threads parallel segments"
-                                               Description="More is often faster. Some servers allow only a few; Dungaw drops the ones they turn away.">
-                                <ComboBox x:Name="ConnectionsBox" MinWidth="90" SelectionChanged="OnDownloadsChanged" />
-                            </local:SettingCard>
-                        </StackPanel>
-                        <local:SettingCard Glyph="&#xEC4A;" Header="Limit download speed" Keywords="bandwidth throttle cap slow"
-                                           Description="Keeps downloads below a speed, so the rest of the connection stays quick.">
-                            <ToggleSwitch x:Name="LimitSpeedToggle" Toggled="OnDownloadsChanged" />
-                        </local:SettingCard>
-                        <StackPanel x:Name="LimitSpeedOptions" Style="{StaticResource Nested}">
-                            <local:SettingCard Header="At most" Keywords="download speed megabytes per second">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <NumberBox x:Name="LimitSpeedBox" Minimum="0.1" Maximum="10000" Width="96"
-                                               SpinButtonPlacementMode="Hidden" ValueChanged="OnDownloadsNumberChanged" />
-                                    <TextBlock Text="MB/s" VerticalAlignment="Center" />
-                                </StackPanel>
-                            </local:SettingCard>
-                        </StackPanel>
-                        <TextBlock Style="{StaticResource SectionLead}" Margin="2,12,0,0"
-                                   Text="The limit applies to the downloads Dungaw fetches itself, and changes them at once. Downloads left to the page engine aren't held to it." />
                     </StackPanel>
 
                     <!-- Connection -->
@@ -516,11 +430,6 @@
                             <local:SettingCard x:Name="WarpStatusCard" Header="Cloudflare WARP" Keywords="warp proxy mode cloudflare one client">
                                 <Button x:Name="WarpProxyModeButton" Content="Use proxy mode" Visibility="Collapsed" Click="OnWarpProxyModeClick" />
                             </local:SettingCard>
-                            <local:SettingCard Header="WARP's proxy port" Keywords="warp port socks 40000"
-                                               Description="Where WARP listens in proxy mode: 40000 unless it was changed.">
-                                <NumberBox x:Name="WarpPortBox" Minimum="1" Maximum="65535" Width="96"
-                                           SpinButtonPlacementMode="Hidden" ValueChanged="OnWarpPortChanged" />
-                            </local:SettingCard>
                         </StackPanel>
                         <StackPanel x:Name="ProxyOptions" Style="{StaticResource Nested}">
                             <local:SettingCard x:Name="ProxyAddressCard" Header="Proxy address" Keywords="proxy socks http https address host port vpn">
@@ -528,10 +437,6 @@
                                          TextChanged="OnProxyAddressChanged" />
                             </local:SettingCard>
                         </StackPanel>
-                        <local:SettingCard x:Name="LeakCard" Glyph="&#xE72E;" Header="Leak protection" Keywords="webrtc ip leak video call address"
-                                           Description="On whenever Dungaw goes through WARP or a proxy. Calls and other live connections then use only the route, so sites can't see your computer's own address. A video call may not connect if the route can't carry it.">
-                            <TextBlock x:Name="LeakState" VerticalAlignment="Center" Foreground="{ThemeResource MutedTextBrush}" />
-                        </local:SettingCard>
                     </StackPanel>
 
                     <!-- Privacy and blocking -->
@@ -559,13 +464,6 @@
 
                         <TextBlock Text="Filter lists" Style="{StaticResource SettingGroupHeader}" />
                         <StackPanel x:Name="ListsPanel" Spacing="4" />
-                        <local:SettingCard x:Name="AddListCard" Glyph="&#xE710;" Header="Add a list" Keywords="filter custom url"
-                                           Description="Any list in uBlock Origin's format, by its address.">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <TextBox x:Name="CustomListBox" PlaceholderText="https://…" Width="230" KeyDown="OnCustomListKeyDown" />
-                                <Button Content="Add" Click="OnAddListClick" />
-                            </StackPanel>
-                        </local:SettingCard>
                         <local:SettingCard x:Name="UpdateListsCard" Glyph="&#xE895;" Header="Update lists now" Keywords="filter refresh download"
                                            Description="They also update once a day on their own.">
                             <Button x:Name="UpdateListsButton" Content="Update" Click="OnUpdateListsClick" />
@@ -603,6 +501,150 @@
                                 </Button.Flyout>
                             </Button>
                         </local:SettingCard>
+                    </StackPanel>
+
+                    <!-- Advanced: the finer choices, moved here as they were, names and handlers kept. -->
+                    <StackPanel x:Name="AdvancedSection" Style="{StaticResource Section}" Visibility="Collapsed">
+                        <TextBlock Text="Tabs" Style="{StaticResource SettingGroupHeader}" Margin="2,2,0,4" />
+                        <local:SettingCard Glyph="&#xE769;" Header="Freeze tabs in the background" Keywords="memory freeze suspend performance"
+                                           Description="A minute after you leave a tab, its page pauses and gives back memory. It comes back as you left it, without reloading. Tabs playing sound, on a call or downloading, chat and mail, and sites set to Always awake, keep running.">
+                            <ToggleSwitch x:Name="FreezeToggle" Toggled="OnFreezeToggled" />
+                        </local:SettingCard>
+                        <local:SettingCard Glyph="&#xE740;" Header="Roomier tabs" Keywords="size bigger larger"
+                                           Description="Taller rows and larger titles.">
+                            <ToggleSwitch x:Name="RoomyTabsToggle" Toggled="OnLookToggled" />
+                        </local:SettingCard>
+                        <local:SettingCard Glyph="&#xE73F;" Header="Slimmer row of tabs" Keywords="compact slim tab bar"
+                                           Description="Less room above and below tabs across the top.">
+                            <ToggleSwitch x:Name="CompactTabBarToggle" Toggled="OnLookToggled" />
+                        </local:SettingCard>
+                        <local:SettingCard Glyph="&#xE8D2;" Header="First letters instead of icons" Keywords="favicon letter"
+                                           Description="Tabs show the site's first letter rather than its icon.">
+                            <ToggleSwitch x:Name="LettersToggle" Toggled="OnLookToggled" />
+                        </local:SettingCard>
+
+                        <TextBlock Text="Sidebar" Style="{StaticResource SettingGroupHeader}" />
+                        <local:SettingCard x:Name="FoldIconsCard" Glyph="&#xE71D;" Header="Fold to a strip of icons" Keywords="collapse compact">
+                            <ToggleSwitch x:Name="FoldToIconsToggle" Toggled="OnLookToggled" />
+                        </local:SettingCard>
+                        <local:SettingCard Glyph="&#xE740;" Header="Resize by dragging its edge" Keywords="width wider narrower resize drag sidebar"
+                                           Description="Drag the sidebar's right edge to make it wider or narrower. Double-click the edge to go back to the usual width.">
+                            <ToggleSwitch x:Name="ResizableSidebarToggle" Toggled="OnLookToggled" />
+                        </local:SettingCard>
+
+                        <TextBlock Text="Window and page" Style="{StaticResource SettingGroupHeader}" />
+                        <local:SettingCard Glyph="&#xE81E;" Header="Grain" Keywords="glass noise texture"
+                                           Description="A fine texture over the glass, with frosted or clear glass chosen in Appearance.">
+                            <Slider x:Name="GlassGrainSlider" Minimum="0" Maximum="1" StepFrequency="0.05" Width="220"
+                                    IsThumbToolTipEnabled="False" ValueChanged="OnGlassSliderChanged" />
+                        </local:SettingCard>
+                        <local:SettingCard Glyph="&#xE7C3;" Header="Page as a card" Keywords="rounded corners margin"
+                                           Description="A little room around the page, with round corners.">
+                            <ToggleSwitch x:Name="PageCardToggle" Toggled="OnLookToggled" />
+                        </local:SettingCard>
+                        <local:SettingCard Glyph="&#xE916;" Header="Loading line" Keywords="progress"
+                                           Description="A thin line along the page's top while it loads.">
+                            <ToggleSwitch x:Name="LoadingLineToggle" Toggled="OnLookToggled" />
+                        </local:SettingCard>
+
+                        <TextBlock Text="From the page engine" Style="{StaticResource SettingGroupHeader}" />
+                        <TextBlock Style="{StaticResource SectionLead}"
+                                   Text="The engine reads these as it starts: they change the next time you open Dungaw." />
+                        <local:SettingCard Glyph="&#xE8CB;" Header="Thin, fading scroll bars" Keywords="scrollbar overlay"
+                                           Description="Scroll bars that fade once scrolling stops.">
+                            <ToggleSwitch x:Name="ThinScrollbarsToggle" Toggled="OnLookToggled" />
+                        </local:SettingCard>
+                        <local:SettingCard Glyph="&#xE767;" Header="Let screen sharing pick up sound" Keywords="audio discord share screen stream"
+                                           Description="Apps like Discord hear Dungaw when you share its window.">
+                            <ToggleSwitch x:Name="ShareSoundToggle" Toggled="OnLookToggled" />
+                        </local:SettingCard>
+                        <local:SettingCard Glyph="&#xE71B;" Header="Link address on hover" Keywords="status url preview"
+                                           Description="A link's address in the corner while you point at it.">
+                            <ToggleSwitch x:Name="LinkPreviewToggle" Toggled="OnLookToggled" />
+                        </local:SettingCard>
+
+                        <TextBlock Text="Downloads" Style="{StaticResource SettingGroupHeader}" />
+                        <local:SettingCard Glyph="&#xE896;" Header="Faster downloads"
+                                           Keywords="download manager connections accelerate resume pause"
+                                           Description="Dungaw fetches a file over several connections at once, and can carry on with it after you close Dungaw. Where the server doesn't allow that, the page engine downloads it as before.">
+                            <ToggleSwitch x:Name="FasterDownloadsToggle" Toggled="OnDownloadsChanged" />
+                        </local:SettingCard>
+                        <StackPanel x:Name="FasterDownloadsOptions" Style="{StaticResource Nested}">
+                            <local:SettingCard Header="Use for" Keywords="download size large files small"
+                                               Description="Which downloads Dungaw fetches itself.">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <ComboBox x:Name="DownloadsForBox" MinWidth="130" SelectionChanged="OnDownloadsChanged">
+                                        <x:String>All files</x:String>
+                                        <x:String>Files over</x:String>
+                                    </ComboBox>
+                                    <StackPanel x:Name="OverMegabytesParts" Orientation="Horizontal" Spacing="8">
+                                        <NumberBox x:Name="OverMegabytesBox" Minimum="1" Maximum="100000" Width="96"
+                                                   SpinButtonPlacementMode="Hidden" ValueChanged="OnDownloadsNumberChanged" />
+                                        <TextBlock Text="MB" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </local:SettingCard>
+                            <local:SettingCard Header="Connections per download" Keywords="download threads parallel segments"
+                                               Description="More is often faster. Some servers allow only a few; Dungaw drops the ones they turn away.">
+                                <ComboBox x:Name="ConnectionsBox" MinWidth="90" SelectionChanged="OnDownloadsChanged" />
+                            </local:SettingCard>
+                        </StackPanel>
+                        <local:SettingCard Glyph="&#xEC4A;" Header="Limit download speed" Keywords="bandwidth throttle cap slow"
+                                           Description="Keeps the downloads Dungaw fetches itself below a speed, so the rest of the connection stays quick. It changes them at once; downloads left to the page engine aren't held to it.">
+                            <ToggleSwitch x:Name="LimitSpeedToggle" Toggled="OnDownloadsChanged" />
+                        </local:SettingCard>
+                        <StackPanel x:Name="LimitSpeedOptions" Style="{StaticResource Nested}">
+                            <local:SettingCard Header="At most" Keywords="download speed megabytes per second">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <NumberBox x:Name="LimitSpeedBox" Minimum="0.1" Maximum="10000" Width="96"
+                                               SpinButtonPlacementMode="Hidden" ValueChanged="OnDownloadsNumberChanged" />
+                                    <TextBlock Text="MB/s" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </local:SettingCard>
+                        </StackPanel>
+
+                        <TextBlock Text="Connection" Style="{StaticResource SettingGroupHeader}" />
+                        <local:SettingCard Glyph="&#xE968;" Header="WARP's proxy port" Keywords="warp port socks 40000"
+                                           Description="Where Cloudflare WARP listens in proxy mode: 40000 unless it was changed.">
+                            <NumberBox x:Name="WarpPortBox" Minimum="1" Maximum="65535" Width="96"
+                                       SpinButtonPlacementMode="Hidden" ValueChanged="OnWarpPortChanged" />
+                        </local:SettingCard>
+                        <local:SettingCard x:Name="LeakCard" Glyph="&#xE72E;" Header="Leak protection" Keywords="webrtc ip leak video call address"
+                                           Description="On whenever Dungaw goes through WARP or a proxy. Calls and other live connections then use only the route, so sites can't see your computer's own address. A video call may not connect if the route can't carry it.">
+                            <TextBlock x:Name="LeakState" VerticalAlignment="Center" Foreground="{ThemeResource MutedTextBrush}" />
+                        </local:SettingCard>
+
+                        <TextBlock Text="Blocking" Style="{StaticResource SettingGroupHeader}" />
+                        <local:SettingCard x:Name="AddListCard" Glyph="&#xE710;" Header="Add a list" Keywords="filter custom url"
+                                           Description="Any list in uBlock Origin's format, by its address.">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBox x:Name="CustomListBox" PlaceholderText="https://…" Width="230" KeyDown="OnCustomListKeyDown" />
+                                <Button Content="Add" Click="OnAddListClick" />
+                            </StackPanel>
+                        </local:SettingCard>
+
+                        <TextBlock Text="Troubleshooting" Style="{StaticResource SettingGroupHeader}" />
+                        <local:SettingCard x:Name="CrashLogCard" Glyph="&#xE7BA;" Header="Crash log" Keywords="crash error bug report log"
+                                           Description="What went wrong the times Dungaw had a problem. Send it along with a bug report."
+                                           Visibility="Collapsed">
+                            <Button Content="Show file" Click="OnShowCrashLogClick" />
+                        </local:SettingCard>
+                        <local:SettingCard x:Name="RecordLogCard" Glyph="&#xE7C8;" Header="Record a log" Keywords="debug log record bug report problem tester diagnostics"
+                                           Description="For a problem that doesn't close Dungaw: record, make it happen, then stop and send the file with your report. It notes what Dungaw does and the errors it meets, with the names of the sites you open while it records.">
+                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <StackPanel x:Name="RecordingMark" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
+                                            Margin="0,0,4,0" Visibility="Collapsed">
+                                    <Ellipse x:Name="RecordingDot" Width="8" Height="8" VerticalAlignment="Center"
+                                             Fill="{ThemeResource SystemFillColorCriticalBrush}" />
+                                    <TextBlock x:Name="RecordingTime" FontSize="12" VerticalAlignment="Center"
+                                               Foreground="{ThemeResource MutedTextBrush}" />
+                                </StackPanel>
+                                <Button x:Name="ShowRecordingButton" Content="Show file" Click="OnShowRecordingClick" Visibility="Collapsed" />
+                                <Button x:Name="RecordButton" Content="Record" MinWidth="76" Click="OnRecordClick" />
+                            </StackPanel>
+                        </local:SettingCard>
+                        <local:SettingCard Glyph="&#xE774;" Header="The page engine" Keywords="webview2 edge chromium"
+                                           Description="Pages are drawn by Microsoft Edge's engine (WebView2), which comes with Windows." />
                     </StackPanel>
 
                     <!-- Shortcuts -->
@@ -666,27 +708,6 @@
                         <local:SettingCard x:Name="DataFolderCard" Glyph="&#xE8B7;" Header="Your data" Keywords="folder files history settings">
                             <Button Content="Open folder" Click="OnOpenDataFolderClick" />
                         </local:SettingCard>
-                        <local:SettingCard x:Name="CrashLogCard" Glyph="&#xE7BA;" Header="Crash log" Keywords="crash error bug report log"
-                                           Description="What went wrong the times Dungaw had a problem. Send it along with a bug report."
-                                           Visibility="Collapsed">
-                            <Button Content="Show file" Click="OnShowCrashLogClick" />
-                        </local:SettingCard>
-                        <local:SettingCard x:Name="RecordLogCard" Glyph="&#xE7C8;" Header="Record a log" Keywords="debug log record bug report problem tester diagnostics"
-                                           Description="For a problem that doesn't close Dungaw: record, make it happen, then stop and send the file with your report. It notes what Dungaw does and the errors it meets, with the names of the sites you open while it records.">
-                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                <StackPanel x:Name="RecordingMark" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
-                                            Margin="0,0,4,0" Visibility="Collapsed">
-                                    <Ellipse x:Name="RecordingDot" Width="8" Height="8" VerticalAlignment="Center"
-                                             Fill="{ThemeResource SystemFillColorCriticalBrush}" />
-                                    <TextBlock x:Name="RecordingTime" FontSize="12" VerticalAlignment="Center"
-                                               Foreground="{ThemeResource MutedTextBrush}" />
-                                </StackPanel>
-                                <Button x:Name="ShowRecordingButton" Content="Show file" Click="OnShowRecordingClick" Visibility="Collapsed" />
-                                <Button x:Name="RecordButton" Content="Record" MinWidth="76" Click="OnRecordClick" />
-                            </StackPanel>
-                        </local:SettingCard>
-                        <local:SettingCard Glyph="&#xE774;" Header="The page engine" Keywords="webview2 edge chromium"
-                                           Description="Pages are drawn by Microsoft Edge's engine (WebView2), which comes with Windows." />
                         <local:SettingCard x:Name="WhatsNewCard" Glyph="&#xE8A5;" Header="What's new" Keywords="release notes changelog changes version update"
                                            Description="What each version added, changed and made faster.">
                             <Button Content="Show" Click="OnWhatsNewClick" />

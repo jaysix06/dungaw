@@ -57,7 +57,7 @@ public partial class App : Application
 
     internal static void Debug(string message)
     {
-        // Settings › About › Record a log: in its file, with or without DUNGAW_DEBUG.
+        // Settings › Advanced › Record a log: in its file, with or without DUNGAW_DEBUG.
         LogRecorder.Note(message);
         if (!Debugging) return;
         try { File.AppendAllText(AppInfo.PathFor("debug.log"), $"{DateTime.Now:T} {message}\n"); }
@@ -79,7 +79,7 @@ public partial class App : Application
     }
 
     /// Kept on this computer only, in the data folder, for whoever is fixing it.
-    /// crash.log in the data folder (Settings › About › Crash log), for testers to
+    /// crash.log in the data folder (Settings › Advanced › Crash log), for testers to
     /// send: when, which Dungaw on which Windows, and what went wrong.
     internal static string CrashLogPath => AppInfo.PathFor("crash.log");
 

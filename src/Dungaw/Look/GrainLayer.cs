@@ -5,7 +5,7 @@ using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace Dungaw.Look;
 
-/// A fine speckle over the glass (Settings › Appearance › Grain): one small tile of
+/// A fine speckle over the glass (Settings › Advanced › Grain): one small tile of
 /// noise, made once, laid edge to edge. WinUI's brushes don't tile, so it is
 /// a canvas of images sharing the one bitmap, as many as the window needs.
 public sealed partial class GrainLayer : Canvas

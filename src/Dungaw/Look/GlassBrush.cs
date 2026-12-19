@@ -148,7 +148,7 @@ public sealed partial class GlassBrush : XamlCompositionBrushBase
 }
 
 /// The grain alone, for a flyout's ground over the frosted backdrop Windows
-/// draws under it (Settings › Appearance › Grain), as the window has it.
+/// draws under it (Settings › Advanced › Grain), as the window has it.
 public sealed partial class GrainBrush : XamlCompositionBrushBase
 {
     static readonly List<WeakReference<GrainBrush>> Live = [];
