@@ -51,7 +51,7 @@ public sealed partial class BookmarksPanel : UserControl
         PanelKeys.ShowEmpty(Results, EmptyText, found.Count == 0, all == 0 ? "No bookmarks yet" : "No bookmarks match");
         CountText.Text = all == 0 ? "" : found.Count == all ? Words.Count(all, "bookmark") : $"{found.Count:N0} of {all:N0}";
         HintText.Text = KeyHints.Of("bookmark") is { Length: > 0 } key
-            ? $"{key} bookmarks the page you're on. Right-click a bookmark to change it."
+            ? $"{key} adds this page. Right-click one to change it."
             : "Right-click a bookmark to change it.";
     }
 

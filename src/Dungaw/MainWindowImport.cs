@@ -51,12 +51,13 @@ public sealed partial class MainWindow
         }
         int added = _state.Bookmarks.AddMany(found);
         _bookmarksPanel?.Refresh();
+        int had = found.Count - added;
         ShowNotice(added switch
         {
             0 when found.Count == 0 => $"No bookmarks found in {from}.",
             0 => $"Nothing new from {from}: you have all {Words.Count(found.Count, "bookmark")} already.",
             _ => $"Added {Words.Count(added, "bookmark")} from {from}."
-                 + (found.Count > added ? $" {found.Count - added:N0} you had already were left as they are." : ""),
+                 + (had > 0 ? $" Skipped {had:N0} you already had." : ""),
         });
     }
 }
