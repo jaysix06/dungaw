@@ -98,10 +98,10 @@ public class ScriptletTests
     {
         var set = Lists("""
             example.com##+js(trusted-click-element, button)
-            example.com##+js(nobab)
+            example.com##+js(multiup)
             ##+js(set, everywhere, true)
             /regex-domain/##+js(set, x, true)
-            example.com#@#+js(nobab)
+            example.com#@#+js(multiup)
             """);
         Assert.Equal(4, set.Stats.Unsupported);
         Assert.Equal(0, set.Stats.ScriptletRules);
@@ -174,6 +174,32 @@ public class ScriptletTests
         Assert.False(FilterLists.Custom("https://ublockorigin.github.io/uAssets/filters/filters.txt").Trusted);
         Assert.Equal("replace-node-text", ScriptletFilters.Canonical("rpnt"));
         Assert.Equal("trusted-replace-fetch-response", ScriptletFilters.Canonical("trusted-rpfr"));
+    }
+
+    [Theory]
+    [InlineData("adjust-setTimeout", "nano-setTimeout-booster")]
+    [InlineData("adjust-setInterval", "nano-setInterval-booster")]
+    [InlineData("popads.net.js", "popads.net")]
+    [InlineData("no-requestAnimationFrame-if", "norafif")]
+    [InlineData("json-edit", "json-edit")]
+    [InlineData("xml-prune.js", "xml-prune")]
+    [InlineData("prevent-clipboard-write", "prevent-clipboard-write")]
+    public void Ordinary_scriptlets_are_known_by_the_lists_names(string name, string canonical)
+    {
+        Assert.Equal(canonical, ScriptletFilters.Canonical(name));
+        Assert.False(ScriptletFilters.NeedsTrust(canonical));
+    }
+
+    [Fact]
+    public void Ordinary_scriptlets_run_anywhere_from_any_list()
+    {
+        var set = FilterSet.FromLists(["""
+            example.com##+js(json-edit, ..admiralScriptCode)
+            example.com##+js(m3u-prune, ads.example, .m3u8)
+            example.com##+js(set-attr, img.lazy, src, [data-src])
+            """]);
+        Assert.Equal(0, set.Stats.Unsupported);
+        Assert.Equal(3, CallsFor(set, "example.com").Count);
     }
 
     [Fact]

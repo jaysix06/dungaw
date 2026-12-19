@@ -440,12 +440,24 @@
   //          a path alone takes out what it finds.
   // Null when the query can't be read.
   const jsonQuery = query => {
-    const q = String(query || '').trim();
+    // "v2:" in front names the version of the syntax; this reads the one there is.
+    const q = String(query || '').trim().replace(/^v\d+:/, '');
     if (!q) return null;
     let i = q[0] === '$' ? 1 : 0;
     const steps = [];
     const readKey = () => {
       const start = i;
+      // A key given as /regex/flags, which may hold dots and brackets of its own.
+      if (q[i] === '/') {
+        let j = i + 1;
+        while (j < q.length && q[j] !== '/') j += q[j] === '\\' ? 2 : 1;
+        if (j < q.length) {
+          j++;
+          while (j < q.length && /[a-z]/.test(q[j])) j++;
+          i = j;
+          return q.slice(start, i);
+        }
+      }
       while (i < q.length && q[i] !== '.' && q[i] !== '[' && q[i] !== '=' && !(q[i] === '+' && q[i + 1] === '=')
         && !(q[i] === '!' && q[i + 1] === '=')) i++;
       return q.slice(start, i);
@@ -512,7 +524,12 @@
         if (q[i] === '[') continue;
         const key = readKey();
         if (!key) return null;
-        steps.push({ kind: 'key', key });
+        const re = /^\/(.+)\/([a-z]*)$/s.exec(key);
+        if (re) {
+          let keyRe;
+          try { keyRe = new RegExp(re[1], re[2]); } catch (e) { return null; }
+          steps.push({ kind: 'keyRe', re: keyRe });
+        } else steps.push({ kind: 'key', key });
       } else if (q[i] === '[') {
         const end = closing(i);
         if (end < 0) return null;
@@ -561,6 +578,7 @@
           if (!isObj(v)) continue;
           switch (step.kind) {
             case 'key': if (own(v, step.key)) next.push({ parent: v, key: step.key, value: v[step.key] }); break;
+            case 'keyRe': for (const [k, x] of children(v)) if (step.re.test(String(k))) next.push({ parent: v, key: k, value: x }); break;
             case 'index':
               if (Array.isArray(v)) {
                 const k = step.index < 0 ? v.length + step.index : step.index;
@@ -594,6 +612,8 @@
     };
 
     return {
+      // Whether it only takes things out: all the ordinary (untrusted) edits may do.
+      removes: op === 'remove',
       // Whether the query finds anything in root.
       matches: root => { try { return find(root).length > 0; } catch (e) { return false; } },
       // Makes the edit in root; how many places it changed.
@@ -691,6 +711,105 @@
 
   // The values set-*-storage-item and set-cookie can store.
   const harmless = /^(?:|undefined|null|true|false|yes|y|no|n|on|off|ok|accept|accepted|reject|rejected|allow|allowed|deny|denied|disallow|approve|approved|necessary|required|essential|nonessential|hide|hidden|show|dismiss|dismissed|checked|unchecked|enable|enabled|disable|disabled|-?\d{1,13})$/i;
+
+  // A query for the ordinary edits, which may only take things out; null otherwise.
+  const removalQuery = query => {
+    const q = jsonQuery(query);
+    return q && q.removes ? q : null;
+  };
+
+  // The requests an address pattern picks (all of them when it's empty).
+  const urlTests = pattern => pattern ? [['url', toPattern(pattern)]] : [];
+
+  // An XML answer (a DASH manifest, a VAST ad list) with what selector finds
+  // taken out: a CSS selector, or xpath(...), which can find attributes too.
+  // Only when the document has what needed finds, if given. As it came otherwise.
+  const pruneXml = (selector, needed) => {
+    if (!selector || !win.DOMParser || !win.XMLSerializer) return null;
+    const find = (xml, sel) => {
+      const x = /^xpath\((.+)\)$/s.exec(sel);
+      if (!x) { try { return Array.from(xml.querySelectorAll(sel)); } catch (e) { return []; } }
+      const out = [];
+      try {
+        const r = xml.evaluate(x[1], xml, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
+        for (let k = 0; k < r.snapshotLength; k++) out.push(r.snapshotItem(k));
+      } catch (e) { }
+      return out;
+    };
+    return text => {
+      if (typeof text !== 'string' || !/^\s*</.test(text)) return text;
+      let xml;
+      try { xml = new DOMParser().parseFromString(text, 'text/xml'); } catch (e) { return text; }
+      if (!xml || xml.querySelector('parsererror')) return text;
+      if (needed && find(xml, needed).length === 0) return text;
+      const found = find(xml, selector);
+      if (!found.length) return text;
+      for (const n of found) {
+        try {
+          if (n.nodeType === 2) n.ownerElement.removeAttributeNode(n);
+          else if (n.parentNode) n.parentNode.removeChild(n);
+        } catch (e) { }
+      }
+      try { return new XMLSerializer().serializeToString(xml); } catch (e) { return text; }
+    };
+  };
+
+  // An M3U8 playlist with the ad segments pattern finds taken out. A pattern
+  // with the m or s flag works on the whole text; any other, line by line: a
+  // segment's address with the #EXTINF before it, or a tag line (with the
+  // address after it, for #EXTINF).
+  const pruneM3u = pattern => {
+    if (!pattern) return null;
+    const m = /^\/(.+)\/([dgimsuvy]*)$/s.exec(String(pattern));
+    let whole = null, line;
+    if (m && /[ms]/.test(m[2])) {
+      try { whole = new RegExp(m[1], m[2].includes('g') ? m[2] : m[2] + 'g'); } catch (e) { return null; }
+    } else line = toPattern(pattern);
+    return text => {
+      if (typeof text !== 'string' || !text.trimStart().startsWith('#EXTM3U')) return text;
+      if (whole) return text.replace(whole, '');
+      const lines = text.split(/\r?\n/);
+      const drop = new Set();
+      for (let k = 0; k < lines.length; k++) {
+        const l = lines[k];
+        if (!l || !line(l)) continue;
+        drop.add(k);
+        if (l.startsWith('#')) {
+          if (l.startsWith('#EXTINF') && k + 1 < lines.length && !lines[k + 1].startsWith('#')) drop.add(k + 1);
+        } else if (k > 0 && lines[k - 1].startsWith('#EXTINF')) drop.add(k - 1);
+      }
+      return drop.size ? lines.filter((_, k) => !drop.has(k)).join('\n') : text;
+    };
+  };
+
+  // A note at the top of the page, closed by a click: for a clipboard write
+  // that was stopped. Text only; nothing in it runs.
+  const notice = message => {
+    const show = () => {
+      if (!doc.body) return;
+      const box = doc.createElement('div');
+      box.setAttribute('role', 'alert');
+      box.style.cssText = 'all:initial;position:fixed;z-index:2147483647;top:16px;left:50%;transform:translateX(-50%);'
+        + 'max-width:min(560px,90vw);padding:12px 16px;border-radius:10px;background:#1f1f1f;color:#fff;'
+        + 'font:14px/1.4 system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.35);cursor:pointer;white-space:pre-wrap;word-break:break-word';
+      box.textContent = message;
+      listen(box, 'click', () => box.remove());
+      doc.body.appendChild(box);
+      later(() => box.remove(), 15000);
+    };
+    if (doc.body) show(); else listen(doc, 'DOMContentLoaded', show, { once: true });
+  };
+
+  // BlockAdBlock's script, by what's in it, whatever it's called.
+  const babSignatures = [
+    ['blockadblock'],
+    ['babasbm'],
+    [/getItem\('babn'\)/],
+    ['getElementById', 'String.fromCharCode', 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789', 'charAt',
+      'DOMContentLoaded', 'AdBlock', 'addEventListener', 'doScroll', 'fromCharCode', '<<2|r>>4', 'sessionStorage',
+      'clientWidth', 'localStorage', 'Math', 'random'],
+  ];
+  const looksLikeBab = text => babSignatures.some(sig => sig.every(t => typeof t === 'string' ? text.includes(t) : t.test(text)));
 
   // ------------------------------------------------------------ the scriptlets
 
@@ -1158,6 +1277,325 @@
       };
       for (const name of ['FuckAdBlock', 'BlockAdBlock', 'SniffAdBlock']) fixed(name, Fab);
       for (const name of ['fuckAdBlock', 'blockAdBlock', 'sniffAdBlock']) fixed(name, instance);
+    },
+
+    // BlockAdBlock, however it's renamed: its code never gets to run, through
+    // eval or a timer.
+    'nobab'() {
+      wrap(win, 'eval', (target, self, args) => typeof args[0] === 'string' && looksLikeBab(args[0]) ? undefined : apply(target, self, args));
+      wrap(win, 'setTimeout', (target, self, args) => {
+        const code = sourceOf(args[0]);
+        if (code && looksLikeBab(code)) return 0;
+        return apply(target, self, args);
+      });
+    },
+
+    // What JSON.parse (and a Response's json()) hands the page, with what the
+    // query finds taken out. Options after: matches /re/ (only JSON text it matches).
+    'json-edit'(query, ...rest) {
+      const q = removalQuery(query);
+      if (!q) return;
+      const textOk = varargs(rest).matches ? toPattern(varargs(rest).matches) : null;
+      const edit = o => { if (o !== null && typeof o === 'object') q.apply(o); return o; };
+      wrap(JSON, 'parse', (target, self, args) => {
+        const result = apply(target, self, args);
+        if (textOk && !textOk(String(args[0]))) return result;
+        return edit(result);
+      });
+      if (win.Response && !textOk) wrap(Response.prototype, 'json', (target, self, args) => apply(target, self, args).then(edit));
+    },
+
+    // The same for each line of a JSON-lines answer to the requests propsToMatch picks.
+    'jsonl-edit-xhr-response'(query, ...rest) {
+      const q = removalQuery(query);
+      if (!q) return;
+      editXhrResponses(requestTests(varargs(rest).propsToMatch || ''), text => {
+        let changed = false;
+        const lines = text.split('\n').map(line => {
+          if (!line.trim()) return line;
+          let o;
+          try { o = fromJson(line); } catch (e) { return line; }
+          if (!q.apply(o)) return line;
+          changed = true;
+          return toJson(o);
+        });
+        return changed ? lines.join('\n') : text;
+      });
+    },
+
+    // What a page sends as a fetch's JSON body, with what the query finds taken out.
+    'json-edit-fetch-request'(query, ...rest) {
+      const q = removalQuery(query);
+      if (!q || typeof win.fetch !== 'function') return;
+      const tests = requestTests(varargs(rest).propsToMatch || '');
+      wrap(win, 'fetch', (target, self, args) => {
+        try {
+          const init = args[1];
+          if (init && typeof init.body === 'string' && passes(tests, fetchDetails(args))) {
+            const o = fromJson(init.body);
+            if (q.apply(o)) {
+              args = Array.from(args);
+              args[1] = Object.assign({}, init, { body: toJson(o) });
+            }
+          }
+        } catch (e) { }
+        return apply(target, self, args);
+      });
+    },
+
+    // When the page sets window's chain, what the query finds is taken out of it first.
+    'edit-object-on-setter'(chain, query) {
+      const q = removalQuery(query);
+      if (!chain || !q) return;
+      const edit = v => { if (v !== null && typeof v === 'object') try { q.apply(v); } catch (e) { } };
+      reach(win, chain, (owner, prop) => {
+        try { edit(owner[prop]); } catch (e) { }
+        trapLeaf(owner, prop, null, edit);
+      });
+    },
+
+    // XML answers (DASH manifests, VAST) to the requests urlPattern picks, pruned.
+    'xml-prune'(selector, needed, urlPattern) {
+      const edit = pruneXml(selector, needed);
+      if (!edit) return;
+      editFetchResponses(urlTests(urlPattern), edit);
+      editXhrResponses(urlTests(urlPattern), edit);
+    },
+    'mpegdash-prune'(selector, urlPattern) {
+      const edit = pruneXml(selector, '');
+      if (!edit) return;
+      editFetchResponses(urlTests(urlPattern), edit);
+      editXhrResponses(urlTests(urlPattern), edit);
+    },
+
+    // M3U8 playlists the requests urlPattern picks get, without their ad segments.
+    'm3u-prune'(pattern, urlPattern) {
+      const edit = pruneM3u(pattern);
+      if (!edit) return;
+      editFetchResponses(urlTests(urlPattern), edit);
+      editXhrResponses(urlTests(urlPattern), edit);
+    },
+
+    // PopAds: its names taken, so its script finds nothing to work with.
+    'popads-dummy'() {
+      for (const name of ['PopAds', 'popns'])
+        try { delete win[name]; defineProperty(win, name, { value: {}, writable: false, configurable: false }); } catch (e) { }
+    },
+    // PopAds' script stopped the moment it sets them up.
+    'popads.net'() {
+      for (const name of ['PopAds', 'popns']) trapLeaf(win, name, null, abort);
+    },
+
+    // A <meta http-equiv="refresh"> leaves the page where it is: stopped at
+    // the moment it would go (the delay given, or the page's own).
+    'refresh-defuser'(delay) {
+      const defuse = () => {
+        const meta = doc.querySelector('meta[http-equiv="refresh" i][content]');
+        if (!meta) return;
+        const seconds = Math.max(parseFloat(delay === undefined || delay === '' ? meta.getAttribute('content') : delay) || 0, 0);
+        later(() => { try { win.stop(); } catch (e) { } }, seconds * 1000);
+      };
+      if (doc.readyState !== 'loading') defuse(); else listen(doc, 'DOMContentLoaded', defuse, { once: true });
+    },
+
+    // innerHTML isn't set on what selector finds ("*": anything) when the HTML matches needle.
+    'prevent-innerHTML'(selector, needle) {
+      const d = getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
+      if (!d || !d.set) return;
+      const ok = toNegatable(needle);
+      const any = !selector || selector === '*';
+      try {
+        defineProperty(Element.prototype, 'innerHTML', {
+          configurable: true, enumerable: d.enumerable, get: d.get,
+          set(v) {
+            let hit = false;
+            try { hit = (any || this.matches(selector)) && ok(String(v)); } catch (e) { }
+            if (!hit) apply(d.set, this, [v]);
+          },
+        });
+      } catch (e) { }
+    },
+
+    // requestAnimationFrame callbacks whose code matches needle never run.
+    'norafif'(needle) {
+      if (needle === undefined || needle === '' || typeof win.requestAnimationFrame !== 'function') return;
+      const ok = toNegatable(needle);
+      wrap(win, 'requestAnimationFrame', (target, self, args) => {
+        if (ok(sourceOf(args[0]))) args[0] = function () { };
+        return apply(target, self, args);
+      });
+    },
+
+    // set-cookie, and the page loaded again once it's set, for sites that only
+    // look at their cookies as they load.
+    'set-cookie-reload'(name, value, path) {
+      const has = () => { try { return doc.cookie.split(';').some(c => c.trim().split('=')[0] === name); } catch (e) { return false; } };
+      if (!name || has()) return;
+      lib['set-cookie'](name, value, path);
+      if (has()) try { location.reload(); } catch (e) { }
+    },
+
+    // An attribute set on what selector finds: to a number, true or false,
+    // nothing, or another of its own attributes ("[data-src]"). Never an event handler.
+    'set-attr'(selector, attr, value) {
+      if (!selector || !attr || /^on/i.test(attr) || !/^[\w-]+$/.test(attr)) return;
+      value = value === undefined ? '' : String(value);
+      const copy = /^\[([\w-]+)\]$/.exec(value);
+      if (!copy && !/^(?:-?\d+|true|false|)$/.test(value)) return;
+      whenReady(() => {
+        let found;
+        try { found = doc.querySelectorAll(selector); } catch (e) { return; }
+        for (const el of found) {
+          let v = value;
+          if (copy) {
+            if (!el.hasAttribute(copy[1])) continue;
+            v = el.getAttribute(copy[1]);
+            if (/^\s*javascript:/i.test(v)) continue;
+          }
+          if (el.getAttribute(attr) !== v) try { el.setAttribute(attr, v); } catch (e) { }
+        }
+      }, 'stay', copy ? [copy[1]] : undefined);
+    },
+
+    // What selector finds reports these values to the page's own look at its
+    // style (getComputedStyle) and size (getBoundingClientRect): property,
+    // value, property, value...
+    'spoof-css'(selector, ...pairs) {
+      if (!selector) return;
+      const spoofed = {};
+      const camel = s => s.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+      for (let k = 0; k + 1 < pairs.length; k += 2) {
+        if (pairs[k] === 'debug') continue;
+        spoofed[pairs[k]] = pairs[k + 1];
+        spoofed[camel(pairs[k])] = pairs[k + 1];
+      }
+      if (!Object.keys(spoofed).length) return;
+      const hit = el => { try { return el instanceof Element && el.matches(selector); } catch (e) { return false; } };
+      wrap(win, 'getComputedStyle', (target, self, args) => {
+        const style = apply(target, self, args);
+        if (!hit(args[0]) || args[1]) return style;
+        return new Proxy(style, {
+          get(t, prop) {
+            if (prop === 'getPropertyValue') return name => own(spoofed, name) ? spoofed[name] : t.getPropertyValue(name);
+            if (typeof prop === 'string' && own(spoofed, prop)) return spoofed[prop];
+            const v = Reflect.get(t, prop, t);
+            return typeof v === 'function' ? v.bind(t) : v;
+          },
+        });
+      });
+      const sizes = ['top', 'left', 'right', 'bottom', 'width', 'height', 'x', 'y'].filter(p => own(spoofed, p));
+      if (sizes.length) wrap(Element.prototype, 'getBoundingClientRect', (target, self, args) => {
+        const rect = apply(target, self, args);
+        if (!hit(self)) return rect;
+        const r = { x: rect.x, y: rect.y, top: rect.top, left: rect.left, right: rect.right, bottom: rect.bottom, width: rect.width, height: rect.height };
+        for (const p of sizes) { const n = parseFloat(spoofed[p]); if (!isNaN(n)) r[p] = n; }
+        return new Proxy(rect, { get: (t, p) => own(r, p) ? r[p] : (typeof t[p] === 'function' ? t[p].bind(t) : t[p]) });
+      });
+    },
+
+    // Links that would open somewhere else (with a target) don't open at all.
+    'disable-newtab-links'() {
+      listen(doc, 'click', e => {
+        for (let n = e.target; n; n = n.parentNode) {
+          if (n.localName === 'a' && n.hasAttribute('target')) { e.stopPropagation(); e.preventDefault(); return; }
+        }
+      }, true);
+    },
+
+    'alert-buster'() {
+      wrap(win, 'alert', () => undefined);
+    },
+
+    // Text matching needle (and not excludeMatches) never reaches the clipboard:
+    // the commands "ClickFix" pages copy to talk people into running them.
+    // Options after: domAlert "message" (${text} for what was stopped),
+    // excludeMatches /re/.
+    'prevent-clipboard-write'(needle, ...rest) {
+      if (!needle) return;
+      const options = varargs(rest);
+      const ok = toPattern(needle);
+      const except = options.excludeMatches ? toPattern(options.excludeMatches) : null;
+      const stops = text => {
+        text = String(text === undefined || text === null ? '' : text);
+        if (!ok(text) || (except && except(text))) return false;
+        if (options.domAlert) notice(String(options.domAlert).split('${text}').join(text.slice(0, 300)));
+        return true;
+      };
+      const clip = win.navigator && navigator.clipboard;
+      if (clip) {
+        const proto = getPrototypeOf(clip);
+        wrap(proto, 'writeText', (target, self, args) => stops(args[0]) ? Promise.resolve() : apply(target, self, args));
+        wrap(proto, 'write', (target, self, args) => {
+          const items = args[0];
+          if (!Array.isArray(items) || !win.ClipboardItem) return apply(target, self, args);
+          return Promise.all(items.map(item => item.types.includes('text/plain')
+            ? item.getType('text/plain').then(b => b.text()) : Promise.resolve('')))
+            .then(texts => texts.some(stops) ? undefined : apply(target, self, args));
+        });
+      }
+      if (win.DataTransfer) wrap(DataTransfer.prototype, 'setData', (target, self, args) =>
+        /^text(\/plain)?$/i.test(String(args[0])) && stops(args[1]) ? undefined : apply(target, self, args));
+      wrap(doc, 'execCommand', (target, self, args) => {
+        if (String(args[0]).toLowerCase() === 'copy') {
+          let text = '';
+          try {
+            const a = doc.activeElement;
+            text = a && typeof a.value === 'string' && typeof a.selectionStart === 'number'
+              ? a.value.slice(a.selectionStart, a.selectionEnd) : String(doc.getSelection() || '');
+          } catch (e) { }
+          if (stops(text)) return false;
+        }
+        return apply(target, self, args);
+      });
+    },
+
+    // A canvas of the kind given ("2d", "webgl") can't be had: for fingerprinting.
+    'prevent-canvas'(contextType) {
+      if (!win.HTMLCanvasElement) return;
+      const ok = toNegatable(contextType);
+      wrap(HTMLCanvasElement.prototype, 'getContext', (target, self, args) => ok(String(args[0])) ? null : apply(target, self, args));
+    },
+
+    // Fingerprint2 that finds nothing.
+    'fingerprint2'() {
+      const hash = Array.from({ length: 32 }, () => (Math.random() * 16 | 0).toString(16)).join('');
+      const Fp = function () { };
+      Fp.get = function (options, done) {
+        if (typeof options === 'function') done = options;
+        if (typeof done === 'function') later(() => done([]), 1);
+      };
+      Fp.getPromise = () => Promise.resolve([]);
+      Fp.getV18 = (options, done) => { if (typeof options === 'function') done = options; if (typeof done === 'function') later(() => done(hash, []), 1); };
+      Fp.x64hash128 = () => hash;
+      Fp.prototype = { get(done) { if (typeof done === 'function') later(() => done(hash, []), 1); } };
+      try { defineProperty(win, 'Fingerprint2', { configurable: true, get() { return Fp; }, set() { } }); } catch (e) { }
+    },
+
+    // The page can't take itself to an address matching needle.
+    'prevent-navigation'(needle) {
+      const nav = win.navigation;
+      if (!needle || !nav || typeof nav.addEventListener !== 'function') return;
+      const ok = toNegatable(needle);
+      listen(nav, 'navigate', e => {
+        try { if (e.cancelable && ok(e.destination.url)) e.preventDefault(); } catch (x) { }
+      });
+    },
+
+    // A window at an address matching needle (one a page opened) closes.
+    'window-close-if'(needle) {
+      const ok = needle ? toPattern(needle) : () => true;
+      if (ok(location.href)) try { win.close(); } catch (e) { }
+    },
+
+    // A <dialog> selector finds doesn't open.
+    'prevent-dialog'(selector) {
+      if (!win.HTMLDialogElement) return;
+      const hit = el => { try { return !selector || el.matches(selector); } catch (e) { return false; } };
+      for (const name of ['show', 'showModal'])
+        wrap(HTMLDialogElement.prototype, name, (target, self, args) => hit(self) ? undefined : apply(target, self, args));
+      whenReady(() => {
+        for (const d of doc.querySelectorAll('dialog[open]')) if (hit(d)) try { d.close(); } catch (e) { }
+      }, 'stay', ['open']);
     },
   };
 

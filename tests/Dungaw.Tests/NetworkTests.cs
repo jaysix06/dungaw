@@ -422,7 +422,7 @@ public class NetworkTests
             ||ads.example^$redirect=no-such-stand-in.js
             ||pop.example^$header=via:/1\.1\s+google/
             ||x.example^$replace=/ads/x/
-            example.com##+js(nobab)
+            example.com##+js(multiup)
             example.com##^script:has-text(ads)
             example.com#?#div:matches-prop(adsEnabled)
             example.com##.box:style(display: none)
