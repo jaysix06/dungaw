@@ -8,7 +8,7 @@
     "date": "2026-12-20",
     "added": [
       "A banner at the top of the page when a newer Dungaw is found as you open it: how far the download has got, then Restart to update, What's new and Later. Later puts it away until you next open Dungaw.",
-      "The welcome can bring in your bookmarks from Chrome, Edge, Brave, Vivaldi or Opera (each profile), or from the file any browser exports, and shows the bookmarks bar if you like."
+      "The welcome can bring in your bookmarks from Chrome, Edge, Brave, Vivaldi, Helium or Opera (each profile), or from the file any browser exports, and shows the bookmarks bar if you like."
     ],
     "changed": [
       "The welcome is new: a pane of glass with light falling through a window behind it, which opens onto your tabs at the end. It shows once more after this update, with the choices you've made already picked; Skip changes nothing.",

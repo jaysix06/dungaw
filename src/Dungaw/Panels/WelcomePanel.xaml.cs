@@ -551,17 +551,19 @@ public sealed partial class WelcomePanel : UserControl
         var exe = name.Split(" — ")[0] switch
         {
             "Chrome" => "chrome.exe", "Edge" => "msedge.exe", "Brave" => "brave.exe", "Vivaldi" => "vivaldi.exe",
-            "Opera" or "Opera GX" => "opera.exe", _ => null,
+            "Opera" or "Opera GX" => "opera.exe",
+            // Helium's program goes by Chrome's name, so the folder tells them apart.
+            "Helium" => "chrome.exe", _ => null,
         };
         if (exe is null) return null;
+        var folder = name.StartsWith("Helium", StringComparison.Ordinal) ? @"\imput\Helium\" : @"\Google\Chrome";
         foreach (var root in new[] { Microsoft.Win32.Registry.CurrentUser, Microsoft.Win32.Registry.LocalMachine })
         {
             try
             {
                 using var key = root.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\" + exe);
                 if (key?.GetValue(null) is string path && File.Exists(path.Trim('"'))
-                    // Others built on Chromium (Helium) go by chrome.exe too.
-                    && (exe != "chrome.exe" || path.Contains(@"\Google\Chrome", StringComparison.OrdinalIgnoreCase)))
+                    && (exe != "chrome.exe" || path.Contains(folder, StringComparison.OrdinalIgnoreCase)))
                     return path.Trim('"');
             }
             catch (Exception e) when (e is System.Security.SecurityException or IOException or UnauthorizedAccessException) { }

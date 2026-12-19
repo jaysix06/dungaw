@@ -123,10 +123,13 @@ public class BookmarkImportTests
             File.WriteAllText(Path.Combine(chrome, "Local State"),
                 """{"profile":{"info_cache":{"Default":{"name":"Personal"},"Profile 1":{"name":"Work"}}}}""");
             Profile(Path.Combine(local, @"Microsoft\Edge\User Data\Default"));
+            var helium = Path.Combine(local, @"imput\Helium\User Data");
+            Profile(Path.Combine(helium, "Default"));
+            Profile(Path.Combine(helium, "Guest Profile")); // Chromium's own: left out
             Profile(Path.Combine(roaming, @"Opera Software\Opera Stable"));
 
             var found = BookmarkImport.FindSources(local, roaming);
-            Assert.Equal(["Chrome — Personal", "Chrome — Work", "Edge", "Opera"], found.Select(s => s.Name));
+            Assert.Equal(["Chrome — Personal", "Chrome — Work", "Edge", "Helium", "Opera"], found.Select(s => s.Name));
             Assert.All(found, s => Assert.True(File.Exists(s.Path)));
             Assert.Empty(BookmarkImport.FindSources(Path.Combine(root, "nothing"), Path.Combine(root, "nothing")));
         }

@@ -12,7 +12,7 @@ public sealed record ImportedBookmark(string Url, string Title, string Folder, D
 public sealed record BookmarkSource(string Name, string Path);
 
 /// Bookmarks from another browser: Chromium's own Bookmarks file (Chrome, Edge,
-/// Brave, Vivaldi, Opera, each profile) or the HTML file every browser exports
+/// Brave, Vivaldi, Helium, Opera, each profile) or the HTML file every browser exports
 /// (Firefox's included). Files are only read, never changed.
 ///
 /// Dungaw's folders are one level deep, so a bookmark keeps the name of the
@@ -169,6 +169,7 @@ public static partial class BookmarkImport
         ("Edge", false, @"Microsoft\Edge\User Data", true),
         ("Brave", false, @"BraveSoftware\Brave-Browser\User Data", true),
         ("Vivaldi", false, @"Vivaldi\User Data", true),
+        ("Helium", false, @"imput\Helium\User Data", true),
         ("Opera", true, @"Opera Software\Opera Stable", false),
         ("Opera GX", true, @"Opera Software\Opera GX Stable", false),
     ];
@@ -190,6 +191,8 @@ public static partial class BookmarkImport
                 }
                 var names = ProfileNames(Path.Combine(dir, "Local State"));
                 var profiles = Directory.GetDirectories(dir)
+                    // Chromium's own two, which nobody keeps bookmarks in.
+                    .Where(p => Path.GetFileName(p) is not ("Guest Profile" or "System Profile"))
                     .Where(p => File.Exists(Path.Combine(p, "Bookmarks")))
                     .OrderBy(p => Path.GetFileName(p) == "Default" ? 0 : 1)
                     .ThenBy(p => Path.GetFileName(p), StringComparer.OrdinalIgnoreCase)

@@ -273,7 +273,7 @@
                     <!-- Bookmarks bar -->
                     <StackPanel x:Name="BookmarksSection" Style="{StaticResource Section}" Visibility="Collapsed">
                         <local:SettingCard Glyph="&#xE8B5;" Header="Import bookmarks" Keywords="import chrome edge firefox brave vivaldi opera html favorites move switch"
-                                           Description="From another browser on this computer (Chrome, Edge, Brave, Vivaldi, Opera), or from the file any browser exports, Firefox's included. Pages you have already are skipped.">
+                                           Description="From another browser on this computer (Chrome, Edge, Brave, Vivaldi, Helium, Opera), or from the file any browser exports, Firefox's included. Pages you have already are skipped.">
                             <Button x:Name="ImportBookmarksButton" Content="Import…" Click="OnImportBookmarksClick" />
                         </local:SettingCard>
                         <TextBlock Text="Bookmarks bar" Style="{StaticResource SettingGroupHeader}" />
