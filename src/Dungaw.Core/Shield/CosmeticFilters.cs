@@ -30,11 +30,51 @@ public sealed class CosmeticFilters
     /// sheet altogether ($generichide, $elemhide).
     public sealed record PagePlan(string SpecificCss, IReadOnlyList<string> RemoveFromShared, bool NoShared);
 
-    string? _sharedCss;
-
     /// Every generic selector, including those with ~domain exclusions (taken
     /// back out per page). Added to every page once, at document creation.
-    public string SharedCss => _sharedCss ??= Css(_generic.Concat(_genericExcept.Select(g => g.Selector)));
+    ///
+    /// Nearly all are a plain .class or #id, which every engine understands: those
+    /// share rules, GroupSize to a rule, so the sheet is half the text and takes
+    /// half the time to read, in every page and every frame. PruneScript knows them.
+    /// Made each time it's asked for: the app keeps the script it goes into.
+    public string SharedCss()
+    {
+        var plain = new List<string>();
+        var rest = new List<string>();
+        foreach (var s in _generic.Concat(_genericExcept.Select(g => g.Selector)))
+            (IsPlain(s) ? plain : rest).Add(s);
+        return Css(plain.Chunk(GroupSize).Select(group => string.Join(',', group)).Concat(rest));
+    }
+
+    const int GroupSize = 200;
+
+    /// Only a .class or an #id, in plain letters: always valid, so it can't take others down with it.
+    public static bool IsPlain(string selector)
+    {
+        if (selector.Length < 2 || selector[0] is not ('.' or '#')) return false;
+        int first = selector[1] == '-' ? 2 : 1;
+        if (first >= selector.Length || !(char.IsAsciiLetter(selector[first]) || selector[first] == '_')) return false;
+        foreach (var c in selector.AsSpan(first))
+            if (!(char.IsAsciiLetterOrDigit(c) || c is '-' or '_')) return false;
+        return true;
+    }
+
+    /// Takes selectors (list) back out of the shared sheet, as an expression: a rule
+    /// of its own is deleted, one of a group is left out of it.
+    public const string PruneScript = """
+        ((sheet, list) => {
+          if (!list || !list.length) return;
+          const drop = new Set(list), group = /^[.#][\w-]+(, [.#][\w-]+)+$/;
+          for (let i = sheet.cssRules.length - 1; i >= 0; i--) {
+            const rule = sheet.cssRules[i], text = rule.selectorText;
+            if (drop.has(text)) { sheet.deleteRule(i); continue; }
+            if (!group.test(text)) continue;
+            const all = text.split(', '), kept = all.filter(s => !drop.has(s));
+            if (!kept.length) sheet.deleteRule(i);
+            else if (kept.length < all.length) rule.selectorText = kept.join(', ');
+          }
+        })
+        """;
 
     public PagePlan PlanFor(string host, PageExemption exemption = PageExemption.None)
     {
@@ -143,6 +183,10 @@ public sealed class CosmeticFilters
                     list.Add((r.Selector, r.ExcludeDomains));
                 }
             }
+            // Kept for as long as Dungaw runs, and most sites have a single rule: no room left over.
+            foreach (var list in specific.Values) list.TrimExcess();
+            specific.TrimExcess();
+            generic.TrimExcess();
             return new CosmeticFilters(generic, genericExcept, specific, exceptions);
         }
     }

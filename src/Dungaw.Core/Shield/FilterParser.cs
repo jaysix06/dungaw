@@ -30,9 +30,12 @@ public static class FilterParser
     public readonly record struct Line(LineKind Kind, NetworkRule? Network = null,
         CosmeticRule? Cosmetic = null, string? BadfilterTarget = null, ScriptletRule? Scriptlet = null);
 
-    /// Parses a whole list, honouring !#if blocks, into builder.
-    public static void ParseList(string text, FilterSetBuilder builder)
+    /// Parses a whole list, honouring !#if blocks: its lines that mean something, in order.
+    /// Lists share nothing while they're read, so each can be read on a thread of its own.
+    public static List<Line> ParseList(string text)
     {
+        var lines = new List<Line>();
+        var names = new HashSet<string>(StringComparer.Ordinal);
         var conditions = new Stack<bool>();
         bool active = true;
         foreach (var rawLine in text.AsSpan().EnumerateLines())
@@ -62,11 +65,15 @@ public static class FilterParser
             }
             if (!active) continue;
 
-            builder.Add(ParseLine(line.ToString()));
+            if (line[0] is '!' or '[') continue;
+            var parsed = ParseLine(line.ToString(), names);
+            if (parsed.Kind != LineKind.Ignored || parsed.BadfilterTarget is not null) lines.Add(parsed);
         }
+        return lines;
     }
 
-    public static Line ParseLine(string line)
+    /// names: the site names read so far, so one named by hundreds of rules is kept once.
+    public static Line ParseLine(string line, HashSet<string>? names = null)
     {
         line = line.Trim();
         if (line.Length == 0 || line[0] == '!' || line[0] == '[') return new(LineKind.Ignored);
@@ -88,9 +95,9 @@ public static class FilterParser
         if (cosmetic.Index >= 0)
         {
             if (!cosmetic.Supported) return new(LineKind.Unsupported);
-            return ParseCosmetic(line, cosmetic.Index, cosmetic.Length, cosmetic.Exception);
+            return ParseCosmetic(line, cosmetic.Index, cosmetic.Length, cosmetic.Exception, names);
         }
-        return ParseNetwork(line);
+        return ParseNetwork(line, names);
     }
 
     // ---------------------------------------------------------------- hosts files
@@ -107,6 +114,9 @@ public static class FilterParser
 
     static Line? HostsLine(string line)
     {
+        // Nearly no line is one, and the app, compiled ahead of time, runs a regex
+        // interpreted: not for every line of every list.
+        if (line[0] is not ('0' or '1' or ':')) return null;
         var m = HostsPattern.Match(line);
         if (!m.Success) return null;
         var host = m.Groups[1].Value.ToLowerInvariant();
@@ -150,21 +160,22 @@ public static class FilterParser
         return new(-1, 0, false, false);
     }
 
-    static Line ParseCosmetic(string line, int markerIndex, int markerLength, bool exception)
+    static Line ParseCosmetic(string line, int markerIndex, int markerLength, bool exception, HashSet<string>? names)
     {
         var selector = line[(markerIndex + markerLength)..].Trim();
         if (selector.Length == 0) return new(LineKind.Ignored);
         if (selector.StartsWith("+js(", StringComparison.Ordinal))
-            return ParseScriptlet(line, markerIndex, selector, exception);
+            return ParseScriptlet(line, markerIndex, selector, exception, names);
         if (selector[0] == '^') return new(LineKind.Unsupported);
         if (selector.Contains('{') || selector.Contains('}')) return new(LineKind.Unsupported);
-        foreach (var marker in ProceduralMarkers)
-            if (selector.Contains(marker, StringComparison.Ordinal)) return new(LineKind.Unsupported);
+        if (selector.Contains(':')) // as every marker starts
+            foreach (var marker in ProceduralMarkers)
+                if (selector.Contains(marker, StringComparison.Ordinal)) return new(LineKind.Unsupported);
 
         string[]? include = null, exclude = null;
         if (markerIndex > 0)
         {
-            if (!ParseDomainList(line[..markerIndex], ',', out include, out exclude))
+            if (!ParseDomainList(line.AsSpan(0, markerIndex), ',', names, out include, out exclude))
                 return new(LineKind.Unsupported);
         }
         return new(LineKind.Cosmetic, Cosmetic: new CosmeticRule(selector, include, exclude, exception));
@@ -173,7 +184,7 @@ public static class FilterParser
     /// example.com##+js(name, args...). Each needs a site: uBlock doesn't run a
     /// scriptlet everywhere, and neither does Dungaw. An exception for a
     /// scriptlet the library hasn't got has nothing to turn off.
-    static Line ParseScriptlet(string line, int markerIndex, string selector, bool exception)
+    static Line ParseScriptlet(string line, int markerIndex, string selector, bool exception, HashSet<string>? names)
     {
         if (!ScriptletFilters.TryParse(selector, out var name, out var args))
             return new(LineKind.Unsupported);
@@ -187,7 +198,7 @@ public static class FilterParser
         else if (!exception) return new(LineKind.Unsupported);
 
         string[]? include = null, exclude = null;
-        if (markerIndex > 0 && !ParseDomainList(line[..markerIndex], ',', out include, out exclude))
+        if (markerIndex > 0 && !ParseDomainList(line.AsSpan(0, markerIndex), ',', names, out include, out exclude))
             return new(LineKind.Unsupported);
         if (include is null && !exception) return new(LineKind.Unsupported);
         return new(LineKind.Scriptlet, Scriptlet: new ScriptletRule(canonical, args, include, exclude, exception));
@@ -195,7 +206,7 @@ public static class FilterParser
 
     // ---------------------------------------------------------------- network
 
-    static Line ParseNetwork(string line)
+    static Line ParseNetwork(string line, HashSet<string>? names)
     {
         bool exception = line.StartsWith("@@", StringComparison.Ordinal);
         var rest = exception ? line[2..] : line;
@@ -219,10 +230,11 @@ public static class FilterParser
         string? removeParam = null;
         string[]? include = null, exclude = null;
         var exemption = PageExemption.None;
-        var keptOptions = new List<string>();
+        List<string>? keptOptions = null;
 
         if (options is not null)
         {
+            keptOptions = [];
             foreach (var raw in options.Split(','))
             {
                 var option = raw.Trim();
@@ -256,7 +268,7 @@ public static class FilterParser
                         // Only with $removeparam: blocking a whole page isn't supported.
                         documentType = true; break;
                     case "domain" or "from":
-                        if (value is null || !ParseDomainList(value, '|', out include, out exclude))
+                        if (value is null || !ParseDomainList(value, '|', names, out include, out exclude))
                             return new(LineKind.Unsupported);
                         break;
                     case "all":
@@ -294,7 +306,7 @@ public static class FilterParser
 
         var urlPattern = UrlPattern.Parse(pattern);
         var text = (exception ? "@@" : "") + pattern
-            + (keptOptions.Count > 0 ? "$" + string.Join(',', keptOptions) : "");
+            + (keptOptions is { Count: > 0 } ? "$" + string.Join(',', keptOptions) : "");
 
         var rule = new NetworkRule
         {
@@ -378,21 +390,30 @@ public static class FilterParser
     };
 
     /// "a.com|~b.com" (network) or "a.com,~b.com" (cosmetic). Regex domains are not supported.
-    static bool ParseDomainList(string list, char separator, out string[]? include, out string[]? exclude)
+    static bool ParseDomainList(ReadOnlySpan<char> list, char separator, HashSet<string>? names,
+        out string[]? include, out string[]? exclude)
     {
         List<string>? inc = null, exc = null;
-        foreach (var raw in list.Split(separator))
+        foreach (var part in list.Split(separator))
         {
-            var d = raw.Trim().ToLowerInvariant();
-            if (d.Length == 0) continue;
+            var d = list[part].Trim();
+            if (d.IsEmpty) continue;
             bool negated = d[0] == '~';
             if (negated) d = d[1..];
-            if (d.Length == 0 || d[0] == '/') { include = exclude = null; return false; }
-            if (negated) (exc ??= new List<string>()).Add(d);
-            else (inc ??= new List<string>()).Add(d);
+            if (d.IsEmpty || d[0] == '/') { include = exclude = null; return false; }
+            (negated ? exc ??= [] : inc ??= []).Add(Name(d, names));
         }
         include = inc?.ToArray();
         exclude = exc?.ToArray();
         return true;
+    }
+
+    /// A site's name in lower case: the one already in names, if it's there.
+    static string Name(ReadOnlySpan<char> name, HashSet<string>? names)
+    {
+        if (names is not null && names.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(name, out var known)) return known;
+        var lower = name.ToString().ToLowerInvariant();
+        names?.Add(lower);
+        return lower;
     }
 }

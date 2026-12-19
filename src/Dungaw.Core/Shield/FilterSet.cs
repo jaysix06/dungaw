@@ -22,10 +22,15 @@ public sealed class FilterSet
         Stats = stats;
     }
 
+    /// The lists are read side by side (most of the work), then filed in the order given.
     public static FilterSet FromLists(IEnumerable<string> listTexts)
     {
+        var texts = listTexts.ToArray();
+        var lists = new List<FilterParser.Line>[texts.Length];
+        Parallel.For(0, texts.Length, i => lists[i] = FilterParser.ParseList(texts[i]));
         var builder = new FilterSetBuilder();
-        foreach (var text in listTexts) FilterParser.ParseList(text, builder);
+        foreach (var list in lists)
+            foreach (var line in list) builder.Add(line);
         return builder.Build();
     }
 

@@ -13,12 +13,16 @@ public sealed partial class MainWindow
 
     void SetUpDownloadAsk()
     {
-        // Windows App SDK's picker: the older WinRT one doesn't open in an elevated app.
-        DownloadAskView.PickFolder = async () => (await new FolderPicker(AppWindow.Id).PickSingleFolderAsync())?.Path;
-        DownloadAskView.Inspect = (ask, cancel) => _pages.Downloads.InspectAsync(ask, cancel);
-        DownloadAskView.FlyTarget = DownloadCardPoint;
         _pages.DownloadRequested += ask => Run(DownloadUsingDungaw(ask));
         _pages.AskWhere = async ask => (await AskWhereToSave(ask))?.Path;
+    }
+
+    void SetUpDownloadAskCard(DownloadAskPanel card)
+    {
+        // Windows App SDK's picker: the older WinRT one doesn't open in an elevated app.
+        card.PickFolder = async () => (await new FolderPicker(AppWindow.Id).PickSingleFolderAsync())?.Path;
+        card.Inspect = (ask, cancel) => _pages.Downloads.InspectAsync(ask, cancel);
+        card.FlyTarget = DownloadCardPoint;
     }
 
     async Task DownloadUsingDungaw(DownloadAsk ask)

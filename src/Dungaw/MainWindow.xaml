@@ -888,21 +888,7 @@
         <!-- Things that come and go over everything: Ctrl+K, history, settings. -->
         <Grid x:Name="Scrim" Grid.ColumnSpan="2" Grid.RowSpan="2" Background="{ThemeResource ScrimBrush}"
               Visibility="Collapsed" Tapped="OnScrimTapped" />
-        <local:Switcher x:Name="SwitcherPanel" Grid.ColumnSpan="2" Grid.RowSpan="2" Visibility="Collapsed" />
-        <local:HistoryPanel x:Name="HistoryView" Grid.ColumnSpan="2" Grid.RowSpan="2" Visibility="Collapsed" />
-        <local:SettingsPanel x:Name="SettingsView" Grid.ColumnSpan="2" Grid.RowSpan="2" Visibility="Collapsed" />
-        <local:HiddenPanel x:Name="HiddenView" Grid.ColumnSpan="2" Grid.RowSpan="2" Visibility="Collapsed" />
-        <local:BookmarksPanel x:Name="BookmarksView" Grid.ColumnSpan="2" Grid.RowSpan="2" Visibility="Collapsed" />
-        <local:DownloadsPanel x:Name="DownloadsView" Grid.ColumnSpan="2" Grid.RowSpan="2" Visibility="Collapsed" />
-        <!-- Download using Dungaw: the file and where it goes, before it starts. -->
-        <local:DownloadAskPanel x:Name="DownloadAskView" Grid.ColumnSpan="2" Grid.RowSpan="2" Visibility="Collapsed"
-                                Canvas.ZIndex="25" />
-        <!-- The welcome, over everything, on the first launch (and from Settings › About). -->
-        <local:WelcomePanel x:Name="WelcomeView" Grid.ColumnSpan="2" Grid.RowSpan="2" Visibility="Collapsed"
-                            Canvas.ZIndex="30" />
-        <!-- What's new, on the first launch after an update (and from Settings › About). -->
-        <local:WhatsNewPanel x:Name="WhatsNewView" Grid.ColumnSpan="2" Grid.RowSpan="2" Visibility="Collapsed"
-                             Canvas.ZIndex="30" />
+        <!-- The panels themselves are made as they're first opened (MainWindowPanels.cs). -->
     </Grid>
     </UserControl>
 </Window>

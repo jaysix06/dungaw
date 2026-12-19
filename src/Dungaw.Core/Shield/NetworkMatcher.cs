@@ -152,7 +152,13 @@ public sealed class NetworkMatcher
             else _blocks.Add(rule);
         }
 
-        public NetworkMatcher Build() => new(_blockedHosts, _blocks, _exceptions, _pageExceptions);
+        public NetworkMatcher Build()
+        {
+            _blockedHosts.TrimExcess();
+            _blocks.TrimExcess();
+            _exceptions.TrimExcess();
+            return new(_blockedHosts, _blocks, _exceptions, _pageExceptions);
+        }
     }
 }
 
@@ -188,6 +194,16 @@ internal sealed class RuleIndex
         }
         for (int bit = 0; bit < TypeBits; bit++)
             if (((int)rule.Types & (1 << bit)) != 0) (_fallbackByType[bit] ??= []).Add(rule);
+    }
+
+    /// Room left over given back, once every rule is in: the index lives as long as Dungaw runs.
+    public void TrimExcess()
+    {
+        foreach (var map in (Dictionary<string, List<NetworkRule>>[])[_byHost, _byToken, _fallbackBySite])
+        {
+            foreach (var rules in map.Values) rules.TrimExcess();
+            map.TrimExcess();
+        }
     }
 
     /// The untokenized rules that could apply to request.

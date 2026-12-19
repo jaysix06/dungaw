@@ -215,12 +215,16 @@ public sealed class ScriptletFilters
                     }
                     continue;
                 }
+                // Filed by its sites: no need for it to keep them too.
+                var filed = rule with { IncludeDomains = null };
                 foreach (var d in rule.IncludeDomains!)
                 {
                     if (!specific.TryGetValue(d, out var list)) specific[d] = list = [];
-                    list.Add(rule);
+                    list.Add(filed);
                 }
             }
+            foreach (var list in specific.Values) list.TrimExcess();
+            specific.TrimExcess();
             return new ScriptletFilters(specific, exceptions, generic);
         }
     }

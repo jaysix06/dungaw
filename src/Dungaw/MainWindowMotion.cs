@@ -104,9 +104,6 @@ public sealed partial class MainWindow
 
     // ------------------------------------------------------------ panels over the window
 
-    IEnumerable<FrameworkElement> Panels =>
-        [SwitcherPanel, HistoryView, SettingsView, HiddenView, BookmarksView, DownloadsView];
-
     /// The dim behind a panel: fades in, or back in if it was on its way out.
     void ShowScrim()
     {
@@ -140,7 +137,7 @@ public sealed partial class MainWindow
     /// Every panel goes (it sinks back as it fades), and the scrim unless another is coming.
     void ClosePanels(bool keepScrim)
     {
-        foreach (var panel in Panels)
+        foreach (var (panel, _, _) in _panelWindows)
             if (Motion.IsShown(panel)) _ = Motion.Close(panel, LeavePanelWindow);
         if (!keepScrim) _ = Motion.Close(Scrim, e => Motion.FadeOut(e, Motion.Fade));
     }

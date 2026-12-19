@@ -82,8 +82,7 @@ public class CosmeticTests
             example.com#@#.sponsor
             example.com##.cookie-wall
             """);
-        Assert.Contains(".sponsor{", filters.SharedCss);
-        Assert.Contains(".banner-ad{", filters.SharedCss);
+        Assert.Equal(".sponsor,.banner-ad{display:none!important}\n", filters.SharedCss());
 
         var plan = filters.PlanFor("www.example.com");
         Assert.Contains(".cookie-wall{", plan.SpecificCss);
@@ -99,5 +98,46 @@ public class CosmeticTests
     {
         var css = Filters("example.com##div:has(> .ad)").CssFor("example.com");
         Assert.Contains("div:has(> .ad){display:none!important}", css);
+    }
+
+    /// A selector the engine may not understand has a rule of its own, so it can't
+    /// take the plain ones down with it.
+    [Fact]
+    public void Plain_selectors_share_rules_in_the_shared_sheet()
+    {
+        var css = Filters("""
+            ##.ad
+            ##div:has(> .x)
+            ##.ad .inner
+            ###banner
+            ##.w-1\/2
+            ##.1st
+            """).SharedCss();
+        var rules = css.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(r => r[..r.IndexOf('{')]);
+        Assert.Equal([".ad,#banner", "div:has(> .x)", ".ad .inner", @".w-1\/2", ".1st"], rules);
+    }
+
+    [Theory]
+    [InlineData(".ad", true)]
+    [InlineData("#ad_top-1", true)]
+    [InlineData(".-ad", true)]
+    [InlineData("._x", true)]
+    [InlineData(".", false)]
+    [InlineData(".-", false)]
+    [InlineData(".1ad", false)]
+    [InlineData(".-1", false)]
+    [InlineData("#1ad", false)]
+    [InlineData(".a.b", false)]
+    [InlineData(".a:hover", false)]
+    [InlineData("ad", false)]
+    [InlineData(".é", false)]
+    public void Plain_selectors(string selector, bool plain) => Assert.Equal(plain, CosmeticFilters.IsPlain(selector));
+
+    [Fact]
+    public void Lists_read_side_by_side_keep_their_order()
+    {
+        var lists = Enumerable.Range(0, 40).Select(i => $"##.a{i}\n##.b{i}").ToList();
+        var expected = string.Join(',', Enumerable.Range(0, 40).SelectMany(i => new[] { $".a{i}", $".b{i}" }));
+        Assert.Equal(expected + "{display:none!important}\n", FilterSet.FromLists(lists).Cosmetic.SharedCss());
     }
 }

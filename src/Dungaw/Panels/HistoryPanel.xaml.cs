@@ -46,12 +46,15 @@ public sealed partial class HistoryPanel : UserControl
 
     readonly ObservableCollection<HistoryDay> _days = [];
     int _matching;
+    /// Up to 400 rows are made again for each search: once typing pauses, not at every letter.
+    readonly Look.Debounce _search;
 
     public HistoryPanel()
     {
         InitializeComponent();
         Look.GlassLook.Dress(ClearFlyout);
         Selection.BoldSelected(Results);
+        _search = new Look.Debounce(DispatcherQueue, 120, Refresh);
         Days.Source = _days;
         Results.ItemsSource = Days.View;
     }
@@ -64,7 +67,7 @@ public sealed partial class HistoryPanel : UserControl
         DispatcherQueue.TryEnqueue(() => Query.Focus(FocusState.Programmatic));
     }
 
-    void OnQueryChanged(object sender, TextChangedEventArgs e) => Refresh();
+    void OnQueryChanged(object sender, TextChangedEventArgs e) => _search.Poke();
 
     void Refresh()
     {

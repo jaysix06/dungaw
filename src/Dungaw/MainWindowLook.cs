@@ -178,7 +178,9 @@ public sealed partial class MainWindow
             };
             Activated += (_, e) =>
             {
-                if (e.WindowActivationState != WindowActivationState.Deactivated) moved.Poke();
+                // In the background there's nothing to look at, so nothing to wake up for.
+                if (e.WindowActivationState == WindowActivationState.Deactivated) _groundTimer.Stop();
+                else if (LookNow.IsGlass) { _groundTimer.Start(); moved.Poke(); }
             };
         }
         _groundTimer.Start();

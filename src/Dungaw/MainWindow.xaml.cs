@@ -1014,7 +1014,31 @@ public sealed partial class MainWindow : Window
             e => Motion.FadeUp(e, 80, 6, 320));
     }
 
-    void OnShownTabChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => UpdateChrome();
+    /// Only what shows the part that changed. The count alone goes up with every request
+    /// the blocker stops, a hundred times over on some pages, and a page can change its
+    /// title as often as it likes: neither is a reason to look at everything again.
+    void OnShownTabChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(Tab.BlockedCount): UpdateShield(); break;
+            case nameof(Tab.Title): PageTitleText.Text = _tabs.Selected?.Title ?? ""; break;
+            case nameof(Tab.CanGoBack) or nameof(Tab.CanGoForward): UpdateNavButtons(); break;
+            case nameof(Tab.Zoom): UpdateZoomChip(); break;
+            // Its row's own, or worked out from one that has been said already.
+            case nameof(Tab.DisplayTitle) or nameof(Tab.Host) or nameof(Tab.Letter) or nameof(Tab.Icon)
+                or nameof(Tab.HasIcon) or nameof(Tab.ShowLetter) or nameof(Tab.IsHovered) or nameof(Tab.ShowClose)
+                or nameof(Tab.DimOpacity) or nameof(Tab.ShowSpeaker) or nameof(Tab.SpeakerGlyph) or nameof(Tab.SpeakerTip)
+                or nameof(Tab.IsSilenced): break;
+            default: UpdateChrome(); break;
+        }
+    }
+
+    void UpdateNavButtons()
+    {
+        BackButton.IsEnabled = _tabs.Selected?.CanGoBack == true;
+        ForwardButton.IsEnabled = _tabs.Selected?.CanGoForward == true;
+    }
 
     /// True while UpdateChrome runs for another tab coming to the front.
     bool _tabSwitched;
@@ -1024,8 +1048,7 @@ public sealed partial class MainWindow : Window
     {
         var tab = _tabs.Selected;
         PageTitleText.Text = tab?.Title ?? "";
-        BackButton.IsEnabled = tab?.CanGoBack == true;
-        ForwardButton.IsEnabled = tab?.CanGoForward == true;
+        UpdateNavButtons();
         Motion.Toggle(LoadingBar, tab?.IsLoading == true && LookNow.LoadingLine,
             e => Motion.FadeIn(e, 200, 0, 0, 0.7f), e => Motion.FadeIn(e, 260, 0, 0.7f, 0));
         ShowBookmarksBar();
@@ -1875,7 +1898,7 @@ public sealed partial class MainWindow : Window
     void Run(string id)
     {
         // The welcome has the keyboard to itself.
-        if (WelcomeView.Visibility == Visibility.Visible || WhatsNewView.Visibility == Visibility.Visible) return;
+        if (WelcomeUp) return;
         if (_space.IsLocked && !WorksWhileLocked(id)) return;
         var tab = _tabs.Selected;
         switch (id)
@@ -2155,23 +2178,10 @@ public sealed partial class MainWindow : Window
 
     void SetUpPanels()
     {
-        SwitcherPanel.Chosen += tab => { CloseOverlays(); _tabs.Select(tab); };
-        SwitcherPanel.Dismissed += CloseOverlays;
-
-        HistoryView.History = _state.History;
-        HistoryView.OpenRequested += OpenFromPanel;
-        HistoryView.OpenInBackgroundRequested += OpenInBackground;
-        HistoryView.Dismissed += CloseOverlays;
-
-        BookmarksView.OpenRequested += OpenFromPanel;
-        BookmarksView.Dismissed += CloseOverlays;
         _state.Bookmarks.Changed += UpdateStar;
         _state.Bookmarks.Changed += FillBookmarksBar;
         SetUpNowPlaying();
 
-        DownloadsView.Dismissed += CloseOverlays;
-        // A download that can't resume starts again; the page in front stays put.
-        DownloadsView.RestartRequested += url => { if (CurrentCore() is { } core) core.Navigate(url); };
         _pages.Downloads.Load();
         _pages.DownloadOnlyTab += tab =>
         {
@@ -2187,52 +2197,6 @@ public sealed partial class MainWindow : Window
         {
             if (!DownloadCardSeen)
                 ShowNotice($"Downloaded {item.FileName}." + (KeyHints.Of("downloads") is { Length: > 0 } key ? $" {key} shows downloads." : ""));
-        };
-
-        HiddenView.Dismissed += CloseOverlays;
-        HiddenView.HideMoreRequested += () => Run(TogglePicker());
-        HiddenView.Unhidden += () => { if (WebTab() is { } t) _pages.ApplyHidden(t); };
-
-        SettingsView.Initialize(_state, _shield, _pages, _updater);
-        SettingsView.RestartToUpdateRequested += RestartToUpdate;
-        SettingsView.RestartRequested += Restart;
-        SettingsView.Dismissed += CloseOverlays;
-        SettingsView.AppearanceChanged += ApplyAppearance;
-        SettingsView.GlassChanged += ApplyBackdrop;
-        SettingsView.WallChanged += UpdateWall;
-        SettingsView.WindowHandle = () => WinRT.Interop.WindowNative.GetWindowHandle(this);
-        SettingsView.PageSize = () => new Windows.Foundation.Size(PageFrame.ActualWidth, PageFrame.ActualHeight);
-        SettingsView.ShortcutsChanged += () => { SetUpShortcuts(); Run(_pages.RefreshShortcutsAsync()); };
-        SettingsView.WelcomeRequested += OpenWelcome;
-        SettingsView.WhatsNewRequested += () =>
-        {
-            CloseOverlays();
-            WhatsNewView.Open(ReleaseNotes.UpTo(WhatsNewPanel.Bundled, AppInfo.Version), null, afterUpdate: false);
-        };
-
-        WelcomeView.Initialize(_state, _shield);
-        WelcomeView.AppearanceChanged += ApplyAppearance;
-        WelcomeView.GlassChanged += ApplyBackdrop;
-        WelcomeView.WallChanged += UpdateWall;
-        WelcomeView.AddBitwarden = AddBitwardenAsync;
-        WelcomeView.HasBitwarden = HasBitwardenAsync;
-        WhatsNewView.AllReleasesRequested += () =>
-        {
-            if (!_space.IsLocked) _tabs.Add(new Tab(Updates.Updater.ReleasesUrl + "/releases"));
-        };
-        WhatsNewView.Finished += () =>
-        {
-            MarkVersionSeen();
-            if (_tabs.Selected is { Url.Length: 0 }) FocusAddress();
-            else if (_tabs.Selected is { } tab) _pages.Focus(tab);
-        };
-
-        WelcomeView.Finished += () =>
-        {
-            MarkVersionSeen();
-            UpdateWall();
-            if (_tabs.Selected is { Url.Length: 0 }) FocusAddress();
-            else if (_tabs.Selected is { } tab) _pages.Focus(tab);
         };
     }
 
@@ -2257,7 +2221,7 @@ public sealed partial class MainWindow : Window
         if (notes.Count == 0) { MarkVersionSeen(); return; }
         // A moment for the window and its tabs to settle first.
         await Motion.Wait(700, 200);
-        if (WelcomeView.Visibility == Visibility.Visible) return;
+        if (WelcomeUp) return;
         CloseOverlays();
         WhatsNewView.Open(notes, from, afterUpdate: true);
     }

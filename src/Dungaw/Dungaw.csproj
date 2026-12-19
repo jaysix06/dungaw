@@ -93,6 +93,13 @@
     <RemoveDir Directories="$(SatoshiDownload)" />
   </Target>
 
+  <!-- Nor Dungaw.Core's symbols, which come along with its reference. -->
+  <Target Name="NoSymbolsInPublish" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb'" />
+    </ItemGroup>
+  </Target>
+
   <ItemGroup>
     <ProjectReference Include="..\Dungaw.Core\Dungaw.Core.csproj" />
   </ItemGroup>

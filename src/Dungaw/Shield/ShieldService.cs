@@ -193,7 +193,19 @@ public sealed class ShieldService
     /// script, registered as each page starts loading, can be.
     public string SharedScript()
     {
-        var css = JsText.Of(_set.Cosmetic.SharedCss);
+        // The same for every page until the rules change: made once, not per tab.
+        var set = _set;
+        if (_shared is { } made && made.For == set) return made.Script;
+        var script = MakeSharedScript(set);
+        _shared = (set, script);
+        return script;
+    }
+
+    (FilterSet For, string Script)? _shared;
+
+    static string MakeSharedScript(FilterSet set)
+    {
+        var css = JsText.Of(set.Cosmetic.SharedCss());
         return $$"""
             (() => {
               // Once a page: a pop-up's view can be given it twice.
@@ -274,12 +286,7 @@ public sealed class ShieldService
         return $$"""
             (() => {
               const p = {{json}};
-              window.__dungawPrune = window.__dungawPrune || ((sheet, list) => {
-                if (!list || !list.length) return;
-                const drop = new Set(list);
-                for (let i = sheet.cssRules.length - 1; i >= 0; i--)
-                  if (drop.has(sheet.cssRules[i].selectorText)) sheet.deleteRule(i);
-              });
+              window.__dungawPrune = window.__dungawPrune || {{CosmeticFilters.PruneScript}};
               document.__dungawPlan = p;
               document.__dungawSite = p.host;
               const g = document.__dungawShared;

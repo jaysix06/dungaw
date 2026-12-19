@@ -5,6 +5,7 @@ namespace Dungaw;
 
 /// The app's files (settings, history, open tabs, bookmarks, sites, hidden elements), loaded at
 /// launch and written a moment after they change, so a burst of changes is one write.
+/// History, which every page changes and which is written whole, waits longer.
 ///
 /// What's written is taken on the UI thread (where everything changes), but the
 /// larger files (history: up to 20,000 visits, several megabytes) are turned
@@ -36,6 +37,7 @@ public sealed class AppState
 
     readonly DispatcherQueue _queue;
     readonly Look.Debounce _save;
+    readonly DispatcherQueueTimer _saveHistory;
     Files _dirty;
     /// The writes in flight, one after another, so an older copy never lands after a newer one.
     Task _writing = Task.CompletedTask;
@@ -51,14 +53,19 @@ public sealed class AppState
         History = History.FromVisits(JsonStore.Load(HistoryPath, StoreJson.Default.ListVisit));
         Session = JsonStore.Load(SessionPath, StoreJson.Default.SessionState);
         Hidden = new HiddenElements(JsonStore.Load(HiddenPath, StoreJson.Default.DictionaryStringListHiddenEntry));
-        History.Changed += () => MarkDirty(Files.History);
+        _visits = History.Visits.Count;
+        History.Changed += HistoryChanged;
         Hidden.Changed += () => MarkDirty(Files.Hidden);
         Bookmarks = new Bookmarks(JsonStore.Load(BookmarksPath, StoreJson.Default.ListBookmark));
         Bookmarks.Changed += () => MarkDirty(Files.Bookmarks);
         Sites = new Sites(JsonStore.Load(SitesPath, StoreJson.Default.DictionaryStringSitePrefs));
         Sites.Changed += () => MarkDirty(Files.Sites);
 
-        _save = new Look.Debounce(queue, 1500, SaveInBackground);
+        _save = new Look.Debounce(queue, 1500, () => SaveInBackground(~Files.History));
+        _saveHistory = queue.CreateTimer();
+        _saveHistory.Interval = TimeSpan.FromSeconds(20);
+        _saveHistory.IsRepeating = false;
+        _saveHistory.Tick += (_, _) => SaveInBackground(Files.History);
     }
 
     public void SettingsChanged() => MarkDirty(Files.Settings);
@@ -70,10 +77,24 @@ public sealed class AppState
         _save.Poke();
     }
 
-    /// A moment after the last change: what changed, written on another thread.
-    void SaveInBackground()
+    /// How many pages history had at its last change.
+    int _visits;
+
+    /// A page added is written within 20 seconds of the first one since the last write
+    /// (not put off by each new page, as _save is). Pages taken out are gone from the disk at once.
+    void HistoryChanged()
     {
-        var writes = TakeWrites();
+        _dirty |= Files.History;
+        int before = _visits;
+        _visits = History.Visits.Count;
+        if (_visits < before) SaveInBackground(Files.History);
+        else if (!_saveHistory.IsRunning) _saveHistory.Start();
+    }
+
+    /// What changed among files, written on another thread.
+    void SaveInBackground(Files files)
+    {
+        var writes = TakeWrites(files);
         if (writes.Count == 0) return;
         _writing = _writing.ContinueWith(_ =>
         {
@@ -87,7 +108,8 @@ public sealed class AppState
     public void Flush()
     {
         _save.Cancel();
-        var writes = TakeWrites();
+        _saveHistory.Stop();
+        var writes = TakeWrites(~Files.None);
         _writing.Wait();
         _dirty |= WriteAll(writes);
     }
@@ -95,11 +117,11 @@ public sealed class AppState
     /// What changed, as copies the writing thread can turn into JSON while this
     /// one carries on. The small files are made into JSON here and now, since
     /// their objects are the live ones; history and the session are fresh copies.
-    List<Write> TakeWrites()
+    List<Write> TakeWrites(Files files)
     {
         var writes = new List<Write>();
-        var dirty = _dirty;
-        _dirty = Files.None;
+        var dirty = _dirty & files;
+        _dirty &= ~files;
         if ((dirty & Files.Settings) != 0)
             writes.Add(Now(Files.Settings, SettingsPath, JsonStore.Serialize(Settings, StoreJson.Default.Settings)));
         if ((dirty & Files.History) != 0)

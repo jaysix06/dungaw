@@ -21,11 +21,11 @@ public sealed partial class MainWindow
 {
     sealed record PanelWindow(FrameworkElement Panel, Popup Window, Canvas Box);
 
+    /// The panels made so far (MainWindowPanels).
     readonly List<PanelWindow> _panelWindows = [];
 
     void SetUpPanelWindows()
     {
-        foreach (var panel in Panels) _panelWindows.Add(WindowFor(panel));
         Root.SizeChanged += (_, _) => { foreach (var w in _panelWindows) Fit(w); };
         // Its window doesn't follow Dungaw's by itself. Moved in one go (snapped,
         // or by the app), it is put back over Dungaw's. Dragged, Dungaw's moves
@@ -93,8 +93,6 @@ public sealed partial class MainWindow
 
     PanelWindow WindowFor(FrameworkElement panel)
     {
-        int at = Root.Children.IndexOf(panel);
-        Root.Children.RemoveAt(at);
         var box = new Canvas();
         box.Children.Add(panel);
         var window = new Popup
@@ -106,9 +104,8 @@ public sealed partial class MainWindow
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Top,
         };
-        Grid.SetColumnSpan(window, Grid.GetColumnSpan(panel));
-        Grid.SetRowSpan(window, Grid.GetRowSpan(panel));
-        Root.Children.Insert(at, window);
+        OverWindow(window);
+        Root.Children.Add(window);
         var w = new PanelWindow(panel, window, box);
         panel.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => Show(w));
         // A panel puts the keyboard in itself as it opens, before its window has
