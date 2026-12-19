@@ -1644,7 +1644,6 @@ public sealed partial class MainWindow : Window
             ? Palette.Brush("IconBrush")
             : Palette.Brush("WarningTextBrush");
         ConnectionText.Text = secure ? "Secure connection (HTTPS)" : "Not secure: what you send here can be read on the way";
-        BackgroundChoice.ItemsSource ??= SiteBackgrounds.Names;
         var background = BackgroundOf(tab);
         BackgroundChoice.SelectedIndex = (int)background;
         BackgroundChoice.Header = tab.IsPrivate ? "This tab in the background" : "In the background";

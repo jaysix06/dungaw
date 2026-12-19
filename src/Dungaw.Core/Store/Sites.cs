@@ -11,9 +11,6 @@ public enum SiteBackground { Automatic, AlwaysAwake, LetSleep }
 
 public static class SiteBackgrounds
 {
-    /// The choices as the site card names them, in SiteBackground's order.
-    public static readonly IReadOnlyList<string> Names = ["Automatic", "Always awake", "Let it sleep"];
-
     /// Whether a tab of host may be frozen when out of sight.
     public static bool MayFreeze(SiteBackground choice, string host) => choice switch
     {
