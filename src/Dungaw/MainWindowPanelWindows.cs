@@ -27,12 +27,68 @@ public sealed partial class MainWindow
     {
         foreach (var panel in Panels) _panelWindows.Add(WindowFor(panel));
         Root.SizeChanged += (_, _) => { foreach (var w in _panelWindows) Fit(w); };
-        // Its window doesn't follow Dungaw's by itself: put back over it once
-        // Dungaw's has moved.
+        // Its window doesn't follow Dungaw's by itself. Moved in one go (snapped,
+        // or by the app), it is put back over Dungaw's. Dragged, Dungaw's moves
+        // many times a second, and a window opened again each time flickers: it
+        // goes at the first move and comes back once, when the drag ends. (Not as
+        // the drag begins: a press on the strip that moves nothing hides nothing.)
         AppWindow.Changed += (_, e) =>
         {
-            if (e.DidPositionChange) foreach (var w in _panelWindows) Reopen(w);
+            if (!e.DidPositionChange) return;
+            if (_dragging) HidePanelWindows();
+            else foreach (var w in _panelWindows) Reopen(w);
         };
+        _watchDrag = WatchDrag;
+        SetWindowSubclass(WinRT.Interop.WindowNative.GetWindowHandle(this), _watchDrag, 1, 0);
+    }
+
+    const uint WmEnterSizeMove = 0x0231, WmExitSizeMove = 0x0232;
+
+    delegate nint SubclassProc(nint hwnd, uint message, nint wParam, nint lParam, nuint id, nuint data);
+
+    [System.Runtime.InteropServices.DllImport("comctl32.dll")]
+    static extern bool SetWindowSubclass(nint hwnd, SubclassProc proc, nuint id, nuint data);
+
+    [System.Runtime.InteropServices.DllImport("comctl32.dll")]
+    static extern nint DefSubclassProc(nint hwnd, uint message, nint wParam, nint lParam);
+
+    /// Kept for as long as the window: Windows calls it, which the collector can't see.
+    SubclassProc? _watchDrag;
+
+    /// Dungaw's window is being dragged, or resized, by hand.
+    bool _dragging;
+
+    /// Windows' own word for a drag's beginning and end. (InputNonClientPointerSource's
+    /// events tell of the strip only, not of the edges the window is resized by.)
+    nint WatchDrag(nint hwnd, uint message, nint wParam, nint lParam, nuint id, nuint data)
+    {
+        if (message == WmEnterSizeMove) _dragging = true;
+        else if (message == WmExitSizeMove)
+        {
+            _dragging = false;
+            // Once Windows is done with the move, not from inside its message.
+            DispatcherQueue.TryEnqueue(() => { if (!_dragging) ReturnPanelWindows(); });
+        }
+        return DefSubclassProc(hwnd, message, wParam, lParam);
+    }
+
+    /// The panels' windows are away until the drag ends.
+    bool _panelWindowsAway;
+
+    void HidePanelWindows()
+    {
+        if (_panelWindowsAway) return;
+        _panelWindowsAway = true;
+        foreach (var w in _panelWindows) w.Window.IsOpen = false;
+    }
+
+    /// Back where they belong, those whose panel still shows (one may have been
+    /// closed, or opened, with the keyboard meanwhile).
+    void ReturnPanelWindows()
+    {
+        if (!_panelWindowsAway) return;
+        _panelWindowsAway = false;
+        foreach (var w in _panelWindows) Show(w);
     }
 
     PanelWindow WindowFor(FrameworkElement panel)
@@ -70,6 +126,7 @@ public sealed partial class MainWindow
     {
         bool shown = w.Panel.Visibility == Visibility.Visible;
         if (!shown) { w.Window.IsOpen = false; return; }
+        if (_panelWindowsAway) return; // ReturnPanelWindows opens it.
         w.Box.RequestedTheme = Root.RequestedTheme;
         Fit(w);
         Dress(w);
