@@ -146,7 +146,11 @@ powershell -File tools/release.ps1 -Version 1.2.0 -Publish  # bump, build and pu
 
 `-Publish` uses your `gh` login. It downloads the previous release first so the new one includes a small delta update, then uploads everything in `artifacts/releases` as a published release tagged `v1.2.0`. Installed copies pick it up the next time they're opened, or within a day if they stay open.
 
-Before releasing, add the new version's notes to `src/Dungaw/ReleaseNotes.json`: what was added, changed and optimized. The first time an updated copy opens, it shows them on a "What's new" card, once (Settings › About shows them again). The release script also uses them as the GitHub release's notes, and warns if the version has none. To see the card on any launch, set `DUNGAW_WHATS_NEW` to the version to pretend you updated from, for example `1.1.0`.
+The script also builds `Dungaw-Setup.exe`, a small per-user [NSIS](https://nsis.sourceforge.io) installer (`tools/installer.nsi`) that runs Velopack's Setup quietly and then offers to open Dungaw; Velopack still installs and updates. It needs `makensis` on `PATH` or in `%LOCALAPPDATA%\tauri\NSIS`. With a code-signing certificate, `-SignTemplate 'signtool sign … {{file}}'` signs both installers and the app (it's handed to `vpk --signTemplate`).
+
+`filters/youtube.json` is what the blocker looks for on YouTube. Installed copies fetch it from `main` every 8 hours, so a change there reaches everyone without a release; a copy that fails its checks (`YouTubeRules`) is ignored. `tools/update-suffixes.ps1` refreshes the built-in Public Suffix List.
+
+Before releasing, add the new version's notes to `src/Dungaw/ReleaseNotes.json`: what was added, changed and optimized. The first time an updated copy opens, it shows them on a "What's new" card, once (Settings › About and updates shows them again). The release script also uses them as the GitHub release's notes, and warns if the version has none. To see the card on any launch, set `DUNGAW_WHATS_NEW` to the version to pretend you updated from, for example `1.1.0`.
 
 To try an update before publishing it, build two versions into `artifacts/releases`, then start the installed app with `DUNGAW_UPDATE_SOURCE` set to that folder.
 

@@ -6,15 +6,24 @@
 #   powershell -File tools/release.ps1 -Version 0.2.0 -Publish
 #
 # Output in artifacts/releases:
-#   DungawBrowser-win-Setup.exe     the installer to share (per user, no admin prompt)
+#   DungawBrowser-win-Setup.exe     Velopack's installer (per user, no admin prompt)
+#   Dungaw-Setup.exe                the same, in a small NSIS installer (tools/installer.nsi)
 #   DungawBrowser-win-Portable.zip  runs without installing (doesn't update itself)
 #   *.nupkg, releases.win.json      what the updater downloads; upload them all
+#
+# Dungaw-Setup.exe needs NSIS's makensis, on PATH or in %LOCALAPPDATA%\tauri\NSIS.
+#
+# With a code-signing certificate, -SignTemplate signs what's built: it is handed
+# to vpk (--signTemplate) and used on Dungaw-Setup.exe too, with {{file}} standing
+# for the file, as vpk has it. For example:
+#   -SignTemplate 'signtool sign /fd sha256 /tr http://timestamp.digicert.com /td sha256 /a {{file}}'
 #
 # Publishing uses your GitHub login from the gh CLI (gh auth login).
 param(
     [string]$Version,
     [switch]$Publish,
-    [string]$Notes
+    [string]$Notes,
+    [string]$SignTemplate
 )
 $ErrorActionPreference = 'Stop'
 
@@ -94,17 +103,38 @@ try {
         '--mainExe', 'Dungaw.exe', '--packTitle', 'Dungaw', '--packAuthors', $group.Authors,
         '--icon', (Join-Path $root 'src\Dungaw\Assets\Dungaw.ico'), '-o', $releasesDir)
     if ($Notes) { $pack += @('--releaseNotes', (Resolve-Path $Notes).Path) }
+    if ($SignTemplate) { $pack += @('--signTemplate', $SignTemplate) }
     dotnet @pack
     if ($LASTEXITCODE) { throw 'vpk pack failed.' }
+
+    # Velopack's Setup, in a small NSIS installer: Velopack still installs and updates.
+    $makensis = (Get-Command makensis -ErrorAction SilentlyContinue).Source
+    if (-not $makensis) {
+        $tauri = Join-Path $env:LOCALAPPDATA 'tauri\NSIS\makensis.exe'
+        if (Test-Path $tauri) { $makensis = $tauri }
+    }
+    if (-not $makensis) { throw "NSIS's makensis isn't on PATH or in %LOCALAPPDATA%\tauri\NSIS: install NSIS (https://nsis.sourceforge.io) to build Dungaw-Setup.exe." }
+    $nsisSetup = Join-Path $releasesDir 'Dungaw-Setup.exe'
+    & $makensis /V2 "/DVERSION=$Version" "/DPUBLISHER=$($group.Authors)" `
+        "/DVELOPACK_SETUP=$(Join-Path $releasesDir "$packId-win-Setup.exe")" `
+        "/DICON=$(Join-Path $root 'src\Dungaw\Assets\Dungaw.ico')" "/DOUTFILE=$nsisSetup" `
+        (Join-Path $root 'tools\installer.nsi')
+    if ($LASTEXITCODE) { throw 'makensis failed.' }
+    if ($SignTemplate) {
+        cmd /c ($SignTemplate.Replace('{{file}}', "`"$nsisSetup`""))
+        if ($LASTEXITCODE) { throw 'Signing Dungaw-Setup.exe failed.' }
+    }
 
     if ($Publish) {
         dotnet vpk upload github --repoUrl $repo --token $token -o $releasesDir --publish `
             --releaseName "Dungaw $Version" --tag "v$Version"
         if ($LASTEXITCODE) { throw 'Upload to GitHub failed.' }
+        gh release upload "v$Version" $nsisSetup --repo ($repo -replace '^https://github.com/', '') --clobber
+        if ($LASTEXITCODE) { throw 'Uploading Dungaw-Setup.exe to the release failed.' }
         Write-Host "Published: $repo/releases/tag/v$Version"
     }
 } finally {
     Pop-Location
 }
 
-Write-Host "Installer: $releasesDir\$packId-win-Setup.exe"
+Write-Host "Installers: $releasesDir\$packId-win-Setup.exe and $releasesDir\Dungaw-Setup.exe"
