@@ -4,32 +4,36 @@ namespace Dungaw;
 
 /// Hosts and the "site" they belong to, which decides first- versus third-party.
 ///
-/// This is a heuristic, not the full Public Suffix List: a site is the last two
-/// labels of a host, or three when the last two are a known shared suffix such as
-/// co.uk or github.io. It covers the hosts that matter for blocking; a wrong answer
-/// only means a rule's $third-party option is judged on the wrong side.
+/// A site is one label more than the host's public suffix, by the Public Suffix
+/// List (Data/suffixes.txt, from publicsuffix.org by tools/update-suffixes.ps1):
+/// its ICANN part (co.uk, com.au) and its private part, where every subdomain is
+/// somebody else's site (github.io, blogspot.com). Wildcard rules ("*.ck": every
+/// name under ck is a suffix) and their exceptions ("!www.ck") are read as the
+/// list defines them; a host the list doesn't know has its last label as suffix.
 public static class Domains
 {
-    static readonly HashSet<string> MultiLabelSuffixes = new(StringComparer.Ordinal)
+    /// The list's rules, split by kind: plain ("co.uk"), wildcard ("*.ck", kept as
+    /// "ck") and exception ("!www.ck", kept as "www.ck").
+    static readonly HashSet<string> Suffixes = new(StringComparer.Ordinal);
+    static readonly HashSet<string> WildcardSuffixes = new(StringComparer.Ordinal);
+    static readonly HashSet<string> ExceptionSuffixes = new(StringComparer.Ordinal);
+
+    static Domains()
     {
-        "co.uk", "org.uk", "ac.uk", "gov.uk", "me.uk", "ltd.uk", "plc.uk", "net.uk", "sch.uk",
-        "com.au", "net.au", "org.au", "edu.au", "gov.au", "asn.au", "id.au",
-        "co.nz", "org.nz", "net.nz", "govt.nz", "ac.nz",
-        "co.jp", "ne.jp", "or.jp", "ac.jp", "go.jp", "gr.jp",
-        "com.br", "net.br", "org.br", "gov.br", "edu.br",
-        "com.cn", "net.cn", "org.cn", "gov.cn", "edu.cn",
-        "com.mx", "org.mx", "gob.mx", "com.tr", "org.tr", "gov.tr", "com.tw", "org.tw", "idv.tw",
-        "co.kr", "or.kr", "go.kr", "co.in", "net.in", "org.in", "firm.in", "gen.in", "ind.in", "gov.in",
-        "co.za", "org.za", "gov.za", "com.sg", "edu.sg", "gov.sg", "com.my", "com.hk", "org.hk",
-        "com.ph", "com.ar", "com.co", "com.pe", "com.ve", "com.ua", "co.il", "org.il",
-        "co.id", "or.id", "ac.id", "com.vn", "com.pk", "com.ng", "com.eg", "com.sa", "co.th", "in.th",
-        "com.pl", "net.pl", "org.pl", "co.at", "or.at", "com.es", "org.es", "com.pt", "com.gr",
-        "com.ru", "org.ru", "com.bd", "com.np", "com.lk", "co.ke", "co.tz", "co.ug",
-        // Shared hosting, where every subdomain is somebody else's site.
-        "github.io", "gitlab.io", "blogspot.com", "herokuapp.com", "appspot.com", "netlify.app",
-        "vercel.app", "pages.dev", "workers.dev", "web.app", "firebaseapp.com", "azurewebsites.net",
-        "cloudfront.net", "s3.amazonaws.com", "fly.dev", "onrender.com", "glitch.me", "neocities.org",
-    };
+        using var stream = typeof(Domains).Assembly.GetManifestResourceStream("Dungaw.Data.suffixes.txt")
+            ?? throw new InvalidOperationException("Data/suffixes.txt isn't built in.");
+        using var reader = new StreamReader(stream);
+        while (reader.ReadLine() is { } line)
+        {
+            if (line.Length == 0 || line.StartsWith("//", StringComparison.Ordinal)) continue;
+            if (line[0] == '!') ExceptionSuffixes.Add(line[1..]);
+            else if (line.StartsWith("*.", StringComparison.Ordinal)) WildcardSuffixes.Add(line[2..]);
+            else Suffixes.Add(line);
+        }
+        SuffixLookup = Suffixes.GetAlternateLookup<ReadOnlySpan<char>>();
+        WildcardLookup = WildcardSuffixes.GetAlternateLookup<ReadOnlySpan<char>>();
+        ExceptionLookup = ExceptionSuffixes.GetAlternateLookup<ReadOnlySpan<char>>();
+    }
 
     /// The lower-case host of a URL, "www." and all; "" when it has none.
     public static string HostOf(string url)
@@ -69,21 +73,30 @@ public static class Domains
         return !SiteOf(requestHost).SequenceEqual(SiteOf(pageHost));
     }
 
-    static readonly HashSet<string>.AlternateLookup<ReadOnlySpan<char>> MultiLabelLookup =
-        MultiLabelSuffixes.GetAlternateLookup<ReadOnlySpan<char>>();
+    static readonly HashSet<string>.AlternateLookup<ReadOnlySpan<char>> SuffixLookup, WildcardLookup, ExceptionLookup;
 
     /// part (a view into host) as a string: host itself when it is all of it.
     static string Same(string host, ReadOnlySpan<char> part) => part.Length == host.Length ? host : part.ToString();
 
+    /// The longest rule that matches wins, an exception before anything else, as
+    /// the list defines. Walked from the whole host down, one label at a time:
+    /// views into the host, nothing made.
     static ReadOnlySpan<char> SuffixOf(ReadOnlySpan<char> host)
     {
         if (host.Length == 0 || IsIpAddress(host)) return [];
-        int last = host.LastIndexOf('.');
-        if (last <= 0) return host;
-        int secondLast = host[..last].LastIndexOf('.');
-        var lastTwo = secondLast < 0 ? host : host[(secondLast + 1)..];
-        if (MultiLabelLookup.Contains(lastTwo)) return lastTwo;
-        return host[(last + 1)..];
+        var candidate = host;
+        while (true)
+        {
+            int dot = candidate.IndexOf('.');
+            // "!www.ck": www.ck is not a suffix, but what follows its first label is.
+            if (ExceptionLookup.Contains(candidate)) return dot < 0 ? candidate : candidate[(dot + 1)..];
+            if (SuffixLookup.Contains(candidate)) return candidate;
+            if (dot < 0) return candidate; // The last label: the list's default rule ("*").
+            var parent = candidate[(dot + 1)..];
+            // "*.ck": any one label in front of ck is a suffix.
+            if (WildcardLookup.Contains(parent)) return candidate;
+            candidate = parent;
+        }
     }
 
     static ReadOnlySpan<char> SiteOf(ReadOnlySpan<char> host)

@@ -13,6 +13,8 @@
   <ItemGroup>
     <!-- The scriptlets the blocker runs in pages (ScriptletFilters.Library). -->
     <EmbeddedResource Include="Shield\scriptlets.js" LogicalName="Dungaw.Shield.scriptlets.js" />
+    <!-- The Public Suffix List (MPL-2.0), for Domains.Site; tools/update-suffixes.ps1 refreshes it. -->
+    <EmbeddedResource Include="Data\suffixes.txt" LogicalName="Dungaw.Data.suffixes.txt" />
     <!-- What the blocker looks for on YouTube, as built in; fresher copies come
          from this repository (YouTubeRules, FilterLists.DownloadYouTubeRulesAsync). -->
     <EmbeddedResource Include="..\..\filters\youtube.json" LogicalName="Dungaw.Shield.youtube.json" />
