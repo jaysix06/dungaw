@@ -103,10 +103,132 @@ public class NetworkTests
     }
 
     [Fact]
-    public void Popunder_is_still_skipped()
+    public void Popunder_rules_name_where_the_page_itself_is_sent()
     {
-        var set = Lists("||ads.example^$popunder");
-        Assert.Equal(1, set.Stats.Unsupported);
+        var set = Lists("||ads.example^$popunder\n||ads2.example^$popup");
+        Assert.Equal(0, set.Stats.Unsupported);
+        const string page = "https://movies.example/watch";
+        Assert.True(Blocked(set, "https://ads.example/go", page, ResourceType.Popunder));
+        Assert.False(Blocked(set, "https://ads2.example/go", page, ResourceType.Popunder));
+        Assert.False(Blocked(set, "https://ads.example/go", page, ResourceType.Popup));
+        Assert.False(Blocked(set, "https://ads.example/x.js", page, ResourceType.Script));
+    }
+
+    static bool BlockedBy(FilterSet set, string url, string page, string method, ResourceType type = ResourceType.XmlHttpRequest) =>
+        set.Network.Match(Request.Create(url, page, type, method)).Blocked;
+
+    [Fact]
+    public void To_denyallow_method_and_strict_party_narrow_a_rule()
+    {
+        var set = Lists("""
+            *$script,to=ads.example|~safe.ads.example,domain=news.example
+            ||cdn.example^$denyallow=fonts.cdn.example|img.cdn.example,domain=blog.example
+            ||api.example/log$method=post|put
+            ||api.example/read$method=~get
+            ||static.example^$strict3p,domain=static.example|www.static.example
+            ||self.example/track$strict1p
+            """);
+        Assert.Equal(0, set.Stats.Unsupported);
+        const string news = "https://news.example/", blog = "https://blog.example/";
+        Assert.True(Blocked(set, "https://ads.example/a.js", news));
+        Assert.True(Blocked(set, "https://x.ads.example/a.js", news));
+        Assert.False(Blocked(set, "https://safe.ads.example/a.js", news));
+        Assert.False(Blocked(set, "https://other.example/a.js", news));
+        Assert.False(Blocked(set, "https://ads.example/a.js", blog));
+
+        Assert.True(Blocked(set, "https://cdn.example/x.js", blog));
+        Assert.False(Blocked(set, "https://fonts.cdn.example/f.css", blog));
+
+        Assert.True(BlockedBy(set, "https://api.example/log", news, "POST"));
+        Assert.True(BlockedBy(set, "https://api.example/log", news, "put"));
+        Assert.False(BlockedBy(set, "https://api.example/log", news, "GET"));
+        Assert.False(BlockedBy(set, "https://api.example/read", news, "GET"));
+        Assert.True(BlockedBy(set, "https://api.example/read", news, "DELETE"));
+
+        // Same site, other host: strict3p sees it as third-party; the same host isn't.
+        Assert.True(Blocked(set, "https://static.example/a.js", "https://www.static.example/"));
+        Assert.False(Blocked(set, "https://static.example/a.js", "https://static.example/"));
+        Assert.True(Blocked(set, "https://self.example/track", "https://self.example/"));
+        Assert.False(Blocked(set, "https://self.example/track", "https://www.self.example/"));
+    }
+
+    [Fact]
+    public void Redirect_rules_hand_over_a_stand_in_for_what_is_blocked()
+    {
+        var set = Lists("""
+            ||imasdk.example/ima3.js$script,redirect=google-ima.js
+            ||pagead.example^$script,redirect-rule=noopjs:100
+            ||pagead.example^$script,domain=video.example
+            ||pixel.example/p.gif$image,redirect=1x1.gif
+            ||unknown.example^$redirect=no-such-stand-in.js
+            @@||imasdk.example^$redirect
+            """);
+        Assert.Equal(1, set.Stats.Unsupported); // the unknown stand-in
+        const string page = "https://video.example/watch";
+        string? StandInFor(string url, ResourceType type)
+        {
+            var request = Request.Create(url, page, type);
+            return set.Network.RedirectFor(request, set.Network.Match(request));
+        }
+        Assert.Equal("google-ima.js", StandInFor("https://imasdk.example/ima3.js", ResourceType.Script));
+        Assert.Equal("noopjs", StandInFor("https://pagead.example/show_ads.js", ResourceType.Script));
+        Assert.Equal("1x1.gif", StandInFor("https://pixel.example/p.gif", ResourceType.Image));
+        // Blocked by another rule first (EasyList's own for the host): the stand-in all the same.
+        var both = Lists("||imasdk.example^\n||imasdk.example/ima3.js$script,redirect=google-ima.js");
+        var req = Request.Create("https://imasdk.example/ima3.js", page, ResourceType.Script);
+        Assert.Equal("google-ima.js", both.Network.RedirectFor(req, both.Network.Match(req)));
+        // A redirect-rule alone blocks nothing.
+        Assert.False(Blocked(set, "https://pagead.example/show_ads.js", "https://other.example/"));
+        Assert.All(new[] { "google-ima.js", "noopjs", "1x1.gif", "noopmp3-0.1s", "noop-1s.mp4", "nooptext", "noopframe", "32x32.png",
+                           "googletagservices_gpt.js", "googletagmanager_gtm.js", "googlesyndication_adsbygoogle.js", "fingerprint2.js" },
+            name => Assert.NotNull(StandIns.For(name)));
+        Assert.Equal("image/gif", StandIns.For("1x1.gif")!.ContentType);
+        Assert.StartsWith("text/javascript", StandIns.For("google-ima.js")!.ContentType);
+        Assert.True(StandIns.For("noop-1s.mp4")!.Body.Length > 500);
+    }
+
+    [Fact]
+    public void Csp_rules_give_pages_a_policy()
+    {
+        var set = Lists("""
+            ||stream.example^$csp=script-src 'self' 'unsafe-inline'
+            ||stream.example^$csp=worker-src 'none'
+            @@||stream.example/embed^$csp=worker-src 'none'
+            @@||clean.stream.example^$csp
+            """);
+        Assert.Equal(0, set.Stats.Unsupported);
+        Assert.Equal(0, set.Stats.NetworkRules);
+        Assert.Equal("script-src 'self' 'unsafe-inline'; worker-src 'none'", set.Csp.For("https://stream.example/watch"));
+        Assert.Equal("script-src 'self' 'unsafe-inline'", set.Csp.For("https://stream.example/embed/1"));
+        Assert.Null(set.Csp.For("https://clean.stream.example/"));
+        Assert.Null(set.Csp.For("https://other.example/"));
+        Assert.False(PageBlocked(set, "https://stream.example/watch"));
+    }
+
+    [Fact]
+    public void Urlskip_and_uritransform_from_ublocks_lists_skip_tracking_redirects()
+    {
+        const string rules = """
+            ||track.example/click?*url=$doc,urlskip=?url
+            ||go.example/r/$doc,urlskip=?u -base64
+            ||out.example^$doc,urlskip=/\/to\/(.+)$/ -uricomponent +https
+            /dp/*/ref=$doc,uritransform=/\/ref=[^\/?#]+//,domain=shop.example
+            """;
+        var trusted = FilterSet.FromLists([(rules, true)]);
+        Assert.Equal(0, trusted.Stats.Unsupported);
+        Assert.Equal("https://shop.example/item?id=1",
+            trusted.Links.Skip("https://track.example/click?campaign=9&url=https%3A%2F%2Fshop.example%2Fitem%3Fid%3D1"));
+        Assert.Equal("https://news.example/story",
+            trusted.Links.Skip("https://go.example/r/?u=" + Convert.ToBase64String("https://news.example/story"u8.ToArray())));
+        Assert.Equal("https://blog.example/post", trusted.Links.Skip("https://out.example/to/blog.example%2Fpost"));
+        Assert.Equal("https://shop.example/dp/B0001", trusted.Links.Skip("https://shop.example/dp/B0001/ref=sr_1_1"));
+        Assert.Null(trusted.Links.Skip("https://shop.example/dp/B0001"));
+        // Not a web address: never.
+        Assert.Null(trusted.Links.Skip("https://track.example/click?url=javascript:alert(1)"));
+        // Nor do these rules block the tracker's page.
+        Assert.False(PageBlocked(trusted, "https://track.example/click?url=x"));
+        // From any other list: skipped.
+        Assert.Equal(4, FilterSet.FromLists([(rules, false)]).Stats.Unsupported);
     }
 
     [Fact]
@@ -297,9 +419,9 @@ public class NetworkTests
     public void Unsupported_rules_are_skipped_and_counted()
     {
         var set = Lists("""
-            ||ads.example^$redirect=noop.js
-            ||pop.example^$popunder
-            ||x.example^$xhr,removeparam=utm_source
+            ||ads.example^$redirect=no-such-stand-in.js
+            ||pop.example^$header=via:/1\.1\s+google/
+            ||x.example^$replace=/ads/x/
             example.com##+js(nobab)
             example.com##^script:has-text(ads)
             example.com#?#div:has-text(Sponsored)

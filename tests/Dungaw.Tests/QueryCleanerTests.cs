@@ -56,7 +56,7 @@ public class QueryCleanerTests
     }
 
     [Fact]
-    public void Rules_for_requests_other_than_pages_are_skipped()
+    public void Rules_naming_kinds_of_request_clean_those_requests()
     {
         var set = FilterSet.FromLists(["""
             ||api.example^$xhr,removeparam=ad_config_id
@@ -64,9 +64,17 @@ public class QueryCleanerTests
             ||x.example^$removeparam=t,to=twitter.com
             $removeparam=gclid
             """]);
-        Assert.Equal(3, set.Stats.Unsupported);
-        Assert.Equal(1, set.Stats.CleaningRules);
+        Assert.Equal(1, set.Stats.Unsupported); // ~keep: keep only one
+        Assert.Equal(3, set.Stats.CleaningRules);
         Assert.Equal(0, set.Stats.NetworkRules);
+        const string page = "https://news.example/";
+        // An XHR to the API: cleaned; the same address as a page, or as a script: left alone.
+        Assert.Equal("https://api.example/v1?x=1", set.Query.Clean("https://api.example/v1?x=1&ad_config_id=7", page, ResourceType.XmlHttpRequest));
+        Assert.Null(set.Query.Clean("https://api.example/v1?x=1&ad_config_id=7", page, ResourceType.Script));
+        Assert.Null(set.Query.Clean("https://api.example/v1?x=1&ad_config_id=7"));
+        // A rule with no type still cleans only the page's own address.
+        Assert.Equal("https://shop.example/", set.Query.Clean("https://shop.example/?gclid=abc"));
+        Assert.Null(set.Query.Clean("https://shop.example/a.js?gclid=abc", page, ResourceType.Script));
     }
 
     [Fact]

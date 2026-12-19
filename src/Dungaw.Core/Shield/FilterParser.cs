@@ -90,6 +90,10 @@ public static class FilterParser
             && ScriptletFilters.NeedsTrust(rule.Name)
             && !(trusted && ScriptletFilters.NamesTrustedSites(rule.IncludeDomains)))
             return new(LineKind.Unsupported);
+        // Sending you to another address than the one you opened: uBlock's own lists only.
+        if (!trusted && parsed is { Kind: LineKind.Network, Network: { } network }
+            && (network.UrlSkip is not null || network.UriTransform is not null))
+            return new(LineKind.Unsupported);
         return parsed;
     }
 
@@ -246,16 +250,18 @@ public static class FilterParser
         var types = ResourceType.None;
         var excludedTypes = ResourceType.None;
         var party = Party.Any;
-        bool important = false, badfilter = false, documentType = false;
-        string? removeParam = null;
-        string[]? include = null, exclude = null;
+        var strictParty = Party.Any;
+        bool important = false, badfilter = false, documentType = false, redirectOnly = false;
+        string? removeParam = null, redirect = null, csp = null, urlSkip = null, uriTransform = null;
+        string[]? include = null, exclude = null, toInclude = null, toExclude = null, denyAllow = null;
+        List<string>? methods = null, notMethods = null;
         var exemption = PageExemption.None;
         List<string>? keptOptions = null;
 
         if (options is not null)
         {
             keptOptions = [];
-            foreach (var raw in options.Split(','))
+            foreach (var raw in SplitOptions(options))
             {
                 var option = raw.Trim();
                 if (option.Length == 0) continue;
@@ -302,6 +308,43 @@ public static class FilterParser
                         exemption |= PageExemption.GenericHide; break;
                     case "specifichide" or "shide" when exception:
                         exemption |= PageExemption.SpecificHide; break;
+                    case "to":
+                        if (value is null || negated || !ParseDomainList(value, '|', names, out toInclude, out toExclude))
+                            return new(LineKind.Unsupported);
+                        break;
+                    case "denyallow":
+                        if (value is null || negated || !ParseDomainList(value, '|', names, out denyAllow, out var notDenied) || notDenied is not null)
+                            return new(LineKind.Unsupported);
+                        break;
+                    case "method":
+                        if (value is null || negated) return new(LineKind.Unsupported);
+                        foreach (var m in value.Split('|'))
+                        {
+                            bool not = m.StartsWith('~');
+                            var method = (not ? m[1..] : m).Trim().ToUpperInvariant();
+                            if (method is not ("CONNECT" or "DELETE" or "GET" or "HEAD" or "OPTIONS" or "PATCH" or "POST" or "PUT"))
+                                return new(LineKind.Unsupported);
+                            (not ? notMethods ??= [] : methods ??= []).Add(method);
+                        }
+                        break;
+                    case "strict1p" or "strict3p":
+                        if (negated) return new(LineKind.Unsupported);
+                        strictParty = name == "strict1p" ? Party.First : Party.Third; break;
+                    case "redirect" or "redirect-rule":
+                        // An exception for a redirect, or redirect=none, only changes which
+                        // stand-in is given: the request stays blocked as it was.
+                        if (exception || value is null || StandIns.Normalize(value) == "none") return new(LineKind.Ignored);
+                        if (!StandIns.IsKnown(value)) return new(LineKind.Unsupported);
+                        redirect = StandIns.Normalize(value);
+                        redirectOnly = name == "redirect-rule";
+                        break;
+                    case "csp":
+                        if (negated || (!exception && string.IsNullOrWhiteSpace(value))) return new(LineKind.Unsupported);
+                        csp = value ?? ""; break;
+                    case "urlskip" or "uritransform":
+                        if (negated || exception || string.IsNullOrWhiteSpace(value)) return new(LineKind.Unsupported);
+                        if (name == "urlskip") urlSkip = value; else uriTransform = value;
+                        break;
                     default:
                         var type = TypeNamed(name);
                         if (type == ResourceType.None) return new(LineKind.Unsupported);
@@ -313,11 +356,23 @@ public static class FilterParser
 
         if (removeParam is not null)
         {
-            // Only the page's own address is cleaned: rules for other requests are skipped.
-            if (excludedTypes != ResourceType.None || (types != ResourceType.None && !documentType)
-                || exemption != PageExemption.None)
-                return new(LineKind.Unsupported);
+            // With no type, the page's own address; with types, the requests of those
+            // kinds a page makes (QueryCleaner), and the page's too with $doc.
+            if (excludedTypes != ResourceType.None || exemption != PageExemption.None) return new(LineKind.Unsupported);
+            types = types == ResourceType.None ? ResourceType.Document
+                : (types & ResourceType.AllSubresources) | (documentType ? ResourceType.Document : 0);
+            if (types == ResourceType.None) return new(LineKind.Unsupported);
+        }
+        else if (urlSkip is not null || uriTransform is not null)
+        {
+            // Only a page's own address is skipped or rewritten, as it's opened.
+            if (!documentType && types != ResourceType.None) return new(LineKind.Unsupported);
             types = ResourceType.Document;
+        }
+        else if (csp is not null)
+        {
+            // A policy for pages (and the frames in them).
+            types = ResourceType.Document | ResourceType.Subdocument;
         }
         else if (documentType) types |= ResourceType.Document;
 
@@ -342,21 +397,51 @@ public static class FilterParser
             Exemption = exemption,
             HostKey = PureHost(urlPattern),
             RemoveParam = removeParam,
+            ToInclude = toInclude,
+            ToExclude = toExclude,
+            DenyAllow = denyAllow,
+            Methods = methods?.ToArray(),
+            NotMethods = notMethods?.ToArray(),
+            StrictParty = strictParty,
+            Redirect = redirect,
+            RedirectOnly = redirectOnly,
+            Csp = csp,
+            UrlSkip = urlSkip,
+            UriTransform = uriTransform,
         };
         return badfilter
             ? new(LineKind.Ignored, BadfilterTarget: text)
             : new(LineKind.Network, rule);
     }
 
+    /// A filter's options, split at the commas between them: "\," is a comma
+    /// inside a value (a $csp policy, a $uritransform regex).
+    static List<string> SplitOptions(string options)
+    {
+        var parts = new List<string>();
+        var current = new System.Text.StringBuilder();
+        for (int i = 0; i < options.Length; i++)
+        {
+            char c = options[i];
+            if (c == '\\' && i + 1 < options.Length && options[i + 1] == ',') { current.Append(','); i++; continue; }
+            if (c == ',') { parts.Add(current.ToString()); current.Clear(); continue; }
+            current.Append(c);
+        }
+        parts.Add(current.ToString());
+        return parts;
+    }
+
     /// Where a filter's options start (its "$"); -1 when it has none. A filter that
-    /// starts with "/" may be a regex, with a "$" of its own, or have options that
-    /// end in one (replace=/a/b/, header=etag:/x$/): there it's the first "$"
-    /// with an option's name after it. Taken as one long regex instead, such a
-    /// filter was tried against every request, matched the wrong ones or timed out.
+    /// starts with "/" may be a regex, with a "$" of its own, and any filter may
+    /// have options that hold one (urlskip=/x(.+)$/, header=etag:/x$/): with more
+    /// than one "$", it's the first with an option's name after it. Taken as one
+    /// long regex instead, such a filter was tried against every request, matched
+    /// the wrong ones or timed out.
     static int OptionsStart(string filter)
     {
         int last = filter.LastIndexOf('$');
-        if (last < 0 || filter[0] != '/') return last;
+        if (last < 0) return -1;
+        if (filter[0] != '/' && filter.IndexOf('$') == last) return last;
         for (int at = filter.IndexOf('$'); at >= 0; at = filter.IndexOf('$', at + 1))
         {
             int start = at + 1;
@@ -366,6 +451,7 @@ public static class FilterParser
             if ((end == filter.Length || filter[end] is ',' or '=')
                 && OptionNames.Contains(filter[start..end].ToLowerInvariant())) return at;
         }
+        if (filter[0] != '/') return last;
         return filter.LastIndexOf('/') > last ? -1 : last;
     }
 
@@ -408,6 +494,7 @@ public static class FilterParser
         "object" or "object-subrequest" => ResourceType.Object,
         "other" => ResourceType.Other,
         "popup" => ResourceType.Popup,
+        "popunder" => ResourceType.Popunder,
         _ => ResourceType.None,
     };
 

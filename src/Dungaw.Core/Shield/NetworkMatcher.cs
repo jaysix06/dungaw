@@ -62,6 +62,20 @@ public sealed class NetworkMatcher
 
     [ThreadStatic] static List<Range>? t_tokens;
 
+    /// $redirect and $redirect-rule rules, by the stand-in they name for a blocked request.
+    RuleIndex _redirectRules = new();
+
+    /// The stand-in a blocked request gets instead ($redirect on the rule that
+    /// blocked it, or a $redirect-rule that matches it); null to just block it.
+    public string? RedirectFor(Request request, MatchResult result)
+    {
+        if (!result.Blocked) return null;
+        if (result.Rule?.Redirect is { } own) return own;
+        if (_redirectRules.Count == 0) return null;
+        var tokens = Tokenize(request.Url, t_tokens ??= []);
+        return _redirectRules.FirstMatch(request, tokens, importantOnly: false)?.Redirect;
+    }
+
     /// The rules the plain ||host^ blocks have been made back into, once each, as they matched.
     readonly System.Collections.Concurrent.ConcurrentDictionary<string, NetworkRule> _hostRules = new(StringComparer.Ordinal);
 
@@ -142,11 +156,16 @@ public sealed class NetworkMatcher
         readonly HashSet<string> _blockedHosts = new(StringComparer.Ordinal);
         readonly RuleIndex _blocks = new();
         readonly RuleIndex _exceptions = new();
+        readonly RuleIndex _redirects = new();
         readonly List<NetworkRule> _pageExceptions = [];
 
         public void Add(NetworkRule rule)
         {
+            // $redirect is a block and a $redirect-rule in one: it names the stand-in
+            // whichever rule ends up blocking the request.
+            if (rule.Redirect is not null && !rule.IsException) _redirects.Add(rule);
             if (rule.IsPlainHostBlock) _blockedHosts.Add(rule.HostKey!);
+            else if (rule.RedirectOnly) { }
             else if (rule.Exemption != PageExemption.None) _pageExceptions.Add(rule);
             else if (rule.IsException) _exceptions.Add(rule);
             else _blocks.Add(rule);
@@ -157,7 +176,8 @@ public sealed class NetworkMatcher
             _blockedHosts.TrimExcess();
             _blocks.TrimExcess();
             _exceptions.TrimExcess();
-            return new(_blockedHosts, _blocks, _exceptions, _pageExceptions);
+            _redirects.TrimExcess();
+            return new(_blockedHosts, _blocks, _exceptions, _pageExceptions) { _redirectRules = _redirects };
         }
     }
 }
@@ -175,7 +195,7 @@ internal sealed class RuleIndex
     /// have several hundred such rules, and nearly all are limited one way or the other.
     readonly Dictionary<string, List<NetworkRule>> _fallbackBySite = new(StringComparer.Ordinal);
     readonly List<NetworkRule>[] _fallbackByType = new List<NetworkRule>[TypeBits];
-    const int TypeBits = 13;
+    const int TypeBits = 14;
 
     public int Count { get; private set; }
     public int FallbackCount => _fallback.Count;
@@ -185,11 +205,23 @@ internal sealed class RuleIndex
         Count++;
         if (rule.HostKey is { } host) { Append(_byHost, host, rule); return; }
         if (rule.Pattern.BestToken() is { } token) { Append(_byToken, token, rule); return; }
-        _fallback.Add(rule);
-        if (rule is { IncludeDomains: { Length: > 0 } sites, ExcludeDomains: null }
-            && !sites.Any(s => s.EndsWith(".*", StringComparison.Ordinal)))
+        // "*$to=ads.example": no token, but only requests to those hosts can match,
+        // so it's filed by them, as a ||host^ rule is.
+        if (rule.ToInclude is { Length: > 0 } to && !to.Any(s => s.EndsWith(".*", StringComparison.Ordinal)))
         {
-            foreach (var site in sites.Distinct(StringComparer.Ordinal)) Append(_fallbackBySite, site, rule);
+            foreach (var site in to.Distinct(StringComparer.Ordinal)) Append(_byHost, site, rule);
+            return;
+        }
+        _fallback.Add(rule);
+        // By each site it names, an "example.*" entity by that name (looked up by
+        // the page's own entity, EntityOf).
+        if (rule is { IncludeDomains: { Length: > 0 } sites, ExcludeDomains: null })
+        {
+            foreach (var site in sites.Distinct(StringComparer.Ordinal))
+            {
+                Append(_fallbackBySite, site, rule);
+                if (site.EndsWith(".*", StringComparison.Ordinal)) _hasEntitySites = true;
+            }
             return;
         }
         for (int bit = 0; bit < TypeBits; bit++)
@@ -204,6 +236,21 @@ internal sealed class RuleIndex
             foreach (var rules in map.Values) rules.TrimExcess();
             map.TrimExcess();
         }
+    }
+
+    bool _hasEntitySites;
+
+    /// The page host's "example.*" entity, kept for the last page asked about: a
+    /// page's requests all come with the same one.
+    [ThreadStatic] static (string Host, string? Entity) t_entity;
+
+    static string? EntityOf(string pageHost)
+    {
+        var last = t_entity;
+        if (ReferenceEquals(last.Host, pageHost) || last.Host == pageHost) return last.Entity;
+        var entity = Domains.EntityOf(pageHost);
+        t_entity = (pageHost, entity);
+        return entity;
     }
 
     /// The untokenized rules that could apply to request.
@@ -221,6 +268,9 @@ internal sealed class RuleIndex
                     return r;
             }
             while (!ip && NetworkMatcher.NextParent(ref page));
+            if (_hasEntitySites && !ip && EntityOf(request.PageHost) is { } entity
+                && _fallbackBySite.TryGetValue(entity, out var byEntity) && First(byEntity, request, importantOnly) is { } e)
+                return e;
         }
         int type = (int)request.Type;
         // One kind, as every request from a page is; anything else meets them all.

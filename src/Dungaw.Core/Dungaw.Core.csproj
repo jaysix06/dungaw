@@ -13,6 +13,8 @@
   <ItemGroup>
     <!-- The scriptlets the blocker runs in pages (ScriptletFilters.Library). -->
     <EmbeddedResource Include="Shield\scriptlets.js" LogicalName="Dungaw.Shield.scriptlets.js" />
+    <!-- The two media stand-ins for $redirect (StandIns), made for Dungaw with ffmpeg: silence. -->
+    <EmbeddedResource Include="Shield\StandIns\*.mp3;Shield\StandIns\*.mp4" LogicalName="Dungaw.Shield.StandIns.%(Filename)%(Extension)" />
     <!-- The Public Suffix List (MPL-2.0), for Domains.Site; tools/update-suffixes.ps1 refreshes it. -->
     <EmbeddedResource Include="Data\suffixes.txt" LogicalName="Dungaw.Data.suffixes.txt" />
     <!-- What the blocker looks for on YouTube, as built in; fresher copies come

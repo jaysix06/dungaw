@@ -14,15 +14,19 @@ public sealed class FilterSet
     public CosmeticFilters Cosmetic { get; }
     public ScriptletFilters Scriptlets { get; }
     public QueryCleaner Query { get; }
+    public CspPolicies Csp { get; }
+    public LinkSkipper Links { get; }
     public FilterStats Stats { get; }
 
     internal FilterSet(NetworkMatcher network, CosmeticFilters cosmetic, ScriptletFilters scriptlets,
-        QueryCleaner query, FilterStats stats)
+        QueryCleaner query, CspPolicies csp, LinkSkipper links, FilterStats stats)
     {
         Network = network;
         Cosmetic = cosmetic;
         Scriptlets = scriptlets;
         Query = query;
+        Csp = csp;
+        Links = links;
         Stats = stats;
     }
 
@@ -88,6 +92,8 @@ public sealed class FilterSetBuilder
     {
         var network = new NetworkMatcher.Builder();
         var query = new QueryCleaner.Builder();
+        var csp = new CspPolicies.Builder();
+        var links = new LinkSkipper.Builder();
         int badfiltered = 0, kept = 0, cleaning = 0, unsupported = _unsupported;
         foreach (var rule in _network)
         {
@@ -98,10 +104,13 @@ public sealed class FilterSetBuilder
                 else if (!rule.IsException) cleaning++;
                 continue;
             }
+            // Done to a page, not blocking: kept with what does it.
+            if (rule.Csp is not null) { csp.Add(rule); if (!rule.IsException) cleaning++; continue; }
+            if (rule.UrlSkip is not null || rule.UriTransform is not null) { links.Add(rule); cleaning++; continue; }
             network.Add(rule);
             kept++;
         }
-        return new FilterSet(network.Build(), _cosmetic.Build(), _scriptlets.Build(), query.Build(),
+        return new FilterSet(network.Build(), _cosmetic.Build(), _scriptlets.Build(), query.Build(), csp.Build(), links.Build(),
             new FilterStats(kept, _cosmeticCount, unsupported, badfiltered, _scriptletCount, cleaning));
     }
 }

@@ -1449,6 +1449,28 @@ public sealed class Pages
                     return;
                 }
             }
+            // A page that has just opened a pop-up, sent on to an ad ($popunder): it stays put.
+            if (tab.PopunderSince is { } since && DateTime.UtcNow - since < PopupWatch)
+            {
+                if (_shield.BlocksPopunder(e.Uri, tab.PageUrl))
+                {
+                    App.Debug($"pop-under blocked: {Domains.HostOf(e.Uri)} from {Domains.HostOf(tab.PageUrl)}");
+                    e.Cancel = true;
+                    tab.BlockedCount++;
+                    return;
+                }
+            }
+            else tab.PopunderSince = null;
+            // A tracking redirect the lists know ($urlskip, $uritransform): straight to
+            // where it goes, so the tracker is never asked.
+            if (e.NavigationKind == CoreWebView2NavigationKind.NewDocument && !e.RequestHeaders.Contains("Content-Type")
+                && _shield.SkipLink(e.Uri) is { } skipTo)
+            {
+                App.Debug($"link skipped: {Domains.HostOf(e.Uri)} -> {Domains.HostOf(skipTo)}");
+                e.Cancel = true;
+                _host.DispatcherQueue.TryEnqueue(() => core.Navigate(skipTo));
+                return;
+            }
             // A page the lists keep from opening ($doc, $all, the malware list's
             // sites): not asked for, and why shown in its place, with a way on.
             if (tab.AllowedPage is { } allowed && allowed == e.Uri) tab.AllowedPage = null;
@@ -1596,6 +1618,9 @@ public sealed class Pages
             bool allowed = e.IsUserInitiated
                 || (!tab.IsPrivate && _state.Sites.AllowPopups(Domains.HostOf(core.Source)));
             if (!allowed || OpenPopupTab is null) { e.Handled = true; return; }
+            // The page that opened it is watched for a moment: sent on to an ad as the
+            // pop-up shows the content ($popunder), it stays where it was.
+            tab.PopunderSince = DateTime.UtcNow;
             var deferral = e.GetDeferral(); _answering++;
             // A pop-up window with a size or place of its own (a call, a sign-in
             // window) opens as a window of its own, as in other browsers; a link

@@ -21,6 +21,9 @@ public enum ResourceType
     /// A new tab or window a page opens ($popup): only rules that name it apply,
     /// as in uBlock; a rule with no type option leaves pop-ups alone.
     Popup = 1 << 12,
+    /// The page a pop-up came from, sent on to an ad as the pop-up opens
+    /// ($popunder): only rules that name it apply.
+    Popunder = 1 << 13,
 
     /// What a rule with no type option applies to: everything but the page itself.
     AllSubresources = Subdocument | Stylesheet | Script | Image | Font | Media
@@ -37,6 +40,8 @@ public sealed class Request
     public int HostEnd { get; }
     public string PageHost { get; }
     public ResourceType Type { get; }
+    /// "GET", "POST" and so on, in capitals ($method).
+    public string Method { get; private init; } = "GET";
     public bool ThirdParty { get; }
     /// The host is an IP address, which has no parent domains to look rules up by.
     internal bool HostIsIp { get; }
@@ -54,11 +59,14 @@ public sealed class Request
     }
 
     /// pageUrl is the address of the tab's page; null or empty for the page itself.
-    public static Request Create(string url, string? pageUrl, ResourceType type)
+    public static Request Create(string url, string? pageUrl, ResourceType type, string method = "GET")
     {
         var lower = url.ToLowerInvariant();
         var (start, end) = HostRange(lower);
-        return new Request(lower, start, end, PageHostOf(pageUrl), type);
+        return new Request(lower, start, end, PageHostOf(pageUrl), type)
+        {
+            Method = method.Length == 0 || method == "GET" ? "GET" : method.ToUpperInvariant(),
+        };
     }
 
     /// The page's host in lower case. Only the host is lowered (HostRange finds it

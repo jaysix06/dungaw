@@ -6,8 +6,9 @@ namespace Dungaw.Shield;
 /// page's address before it is loaded, so the site never sees them and they
 /// stay out of history and the address bar.
 ///
-/// Only the address of a page itself is cleaned, not the requests it makes:
-/// those rules are skipped by the parser. A parameter is named exactly, or
+/// A rule with no type cleans a page's own address; one naming types ($xhr,
+/// $script...) cleans the requests of those kinds a page makes (the app sends
+/// the request on to the clean address). A parameter is named exactly, or
 /// matched as "name=value" by a /regex/; an empty $removeparam takes them all.
 /// @@ exceptions keep a parameter (or, empty, every one) on the pages they match.
 public sealed class QueryCleaner
@@ -25,7 +26,10 @@ public sealed class QueryCleaner
 
     /// The address without the parameters the rules take out, or null when
     /// none of them is there.
-    public string? Clean(string url)
+    public string? Clean(string url) => Clean(url, url, ResourceType.Document);
+
+    /// The same for a request of a kind a page makes.
+    public string? Clean(string url, string pageUrl, ResourceType type)
     {
         if (_rules.Count == 0 || !Domains.IsWeb(url)) return null;
         int q = url.IndexOf('?');
@@ -34,7 +38,7 @@ public sealed class QueryCleaner
         int end = hash < 0 ? url.Length : hash;
         if (end == q + 1) return null;
 
-        var request = Request.Create(url, url, ResourceType.Document);
+        var request = Request.Create(url, pageUrl, type);
         List<(NetworkRule Rule, Regex? Pattern)>? applicable = null;
         foreach (var entry in _rules)
             if (entry.Rule.AppliesTo(request)) (applicable ??= []).Add(entry);

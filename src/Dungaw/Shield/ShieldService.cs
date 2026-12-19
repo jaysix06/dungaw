@@ -170,11 +170,49 @@ public sealed class ShieldService
         // out of the player's data instead: YouTubeScript).
         if (uri.Contains("static.doubleclick.net/instream/ad_status.js", StringComparison.Ordinal)
             && _youTube.IsYouTube(Domains.HostOf(page))) return;
-        var result = _set.Network.Match(Request.Create(uri, page, TypeOf(context)));
-        if (!result.Blocked) return;
-        e.Response = environment.CreateWebResourceResponse(null, 403, "Blocked", "");
-        tab.BlockedCount++;
+        var type = TypeOf(context);
+        var request = Request.Create(uri, page, type, e.Request.Method);
+        var set = _set;
+        var result = set.Network.Match(request);
+        if (result.Blocked)
+        {
+            // $redirect: a harmless stand-in of the same kind, so a page waiting on
+            // what was blocked carries on; otherwise just refused.
+            e.Response = set.Network.RedirectFor(request, result) is { } name && StandIns.For(name) is { } standIn
+                ? environment.CreateWebResourceResponse(new MemoryStream(standIn.Body).AsRandomAccessStream(), 200, "OK",
+                    $"Content-Type: {standIn.ContentType}\r\n{CorsHeaders(e.Request)}Cache-Control: no-store")
+                : environment.CreateWebResourceResponse(null, 403, "Blocked", "");
+            tab.BlockedCount++;
+            return;
+        }
+        // $removeparam on what a page loads: sent on to the address without the
+        // tracking parameters (WebView2 can't change a request's address, but follows a redirect).
+        if (type != ResourceType.Subdocument && set.Query.Clean(uri, page, type) is { } clean)
+            e.Response = environment.CreateWebResourceResponse(null, 307, "Temporary Redirect",
+                $"Location: {clean}\r\n{CorsHeaders(e.Request)}Cache-Control: no-store");
     }
+
+    /// A made-up answer to a request from another site is let through as the real
+    /// one would be: the asking page's origin allowed, with its credentials.
+    static string CorsHeaders(CoreWebView2WebResourceRequest request)
+    {
+        string origin = "";
+        try { if (request.Headers.Contains("Origin")) origin = request.Headers.GetHeader("Origin"); } catch (Exception) { }
+        return origin.Length > 0 && origin != "null"
+            ? $"Access-Control-Allow-Origin: {origin}\r\nAccess-Control-Allow-Credentials: true\r\nVary: Origin\r\n"
+            : "Access-Control-Allow-Origin: *\r\n";
+    }
+
+    /// Whether the page that just opened a pop-up is being sent on, at url, to an
+    /// ad the lists name ($popunder): the pop-up shows the content, this page the ad.
+    public bool BlocksPopunder(string url, string pageUrl)
+    {
+        if (!Domains.IsWeb(url) || !Domains.IsWeb(pageUrl) || IsOffFor(pageUrl)) return false;
+        return _set.Network.Match(Request.Create(url, pageUrl, ResourceType.Popunder)).Blocked;
+    }
+
+    /// Where a page's address really goes ($urlskip, $uritransform), or null.
+    public string? SkipLink(string url) => IsOffFor(url) ? null : _set.Links.Skip(url);
 
     /// Whether a new tab or window the page at openerUrl opens, at url, is one the
     /// lists' $popup rules name (pop-under ads on streaming sites, mostly): it's
@@ -268,7 +306,8 @@ public sealed class ShieldService
 
     /// Whether a page or frame at url would run any scriptlets.
     public bool HasScriptletsFor(string url) =>
-        IsWeb(url) && !IsOffFor(url) && _set.Scriptlets.For(Domains.HostOf(url)).Count > 0;
+        IsWeb(url) && !IsOffFor(url)
+        && (_set.Scriptlets.For(Domains.HostOf(url)).Count > 0 || _set.Csp.For(url) is not null);
 
     /// The scriptlets for a page, and for the frames in it seen so far, by host.
     /// The script goes to every frame and each runs its own host's, before any
@@ -320,6 +359,8 @@ public sealed class ShieldService
             ["off"] = IsOffFor(pageUrl),
             // What you hid here yourself: applied even where the blocker is off.
             ["user"] = IsWeb(pageUrl) ? _state.Hidden.CssFor(host) : "",
+            // $csp: a policy the lists add to this page.
+            ["csp"] = IsOffFor(pageUrl) || !IsWeb(pageUrl) || (exemption & PageExemption.Document) != 0 ? "" : _set.Csp.For(pageUrl) ?? "",
         }.ToJsonString();
         return $$"""
             (() => {
@@ -344,6 +385,26 @@ public sealed class ShieldService
                 u.replaceSync(p.user);
                 Object.defineProperty(window, '__dungawUserSheet', { value: u, configurable: true });
                 document.adoptedStyleSheets = [...document.adoptedStyleSheets, u];
+              }
+              // $csp: the page's own policy, as if the site had sent it, put first in
+              // its head the moment there is one, before any of its scripts runs.
+              if (p.csp && window.top === window && !document.__dungawCsp) {
+                Object.defineProperty(document, '__dungawCsp', { value: true });
+                const put = head => {
+                  const m = document.createElement('meta');
+                  m.httpEquiv = 'Content-Security-Policy';
+                  m.content = p.csp;
+                  head.prepend(m);
+                };
+                if (document.head) put(document.head);
+                else {
+                  const watch = new MutationObserver(() => {
+                    if (!document.head) return;
+                    watch.disconnect();
+                    put(document.head);
+                  });
+                  watch.observe(document, { childList: true, subtree: true });
+                }
               }
             })();
             """;
