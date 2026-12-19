@@ -1449,6 +1449,19 @@ public sealed class Pages
                     return;
                 }
             }
+            // A page the lists keep from opening ($doc, $all, the malware list's
+            // sites): not asked for, and why shown in its place, with a way on.
+            if (tab.AllowedPage is { } allowed && allowed == e.Uri) tab.AllowedPage = null;
+            else if (_shield.BlockingRuleForPage(e.Uri) is { } stopping)
+            {
+                App.Debug($"page blocked: {Domains.HostOf(e.Uri)} by {stopping.Text}");
+                e.Cancel = true;
+                tab.AllowedPage = e.Uri;
+                tab.BlockedCount++;
+                var html = Shield.BlockedPage.Html(e.Uri, stopping.Text);
+                _host.DispatcherQueue.TryEnqueue(() => { try { core.NavigateToString(html); } catch (Exception x) { App.Debug("blocked page: " + x.Message); } });
+                return;
+            }
             // Tracking parameters taken out of the address before the page is
             // asked for. Only for a new page, not a form being sent or a step
             // back through history.

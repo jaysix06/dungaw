@@ -22,7 +22,8 @@ Pages are drawn by **WebView2**, the Microsoft Edge engine that comes with Windo
   - **Ctrl+K** lists your open tabs by name.
 - **Private tabs** (Ctrl+Shift+N). Each one has its own cookies and leaves nothing behind when it closes: no history, no saved session, no way to reopen it.
 - **A blocker that uses uBlock Origin's lists.**
-  - Standard reads EasyList, EasyPrivacy, uBlock filters, uBlock filters – Privacy and Peter Lowe's list. Strict adds uBlock filters – Annoyances and the EasyList Cookie List. You can add others by address.
+  - Standard reads the lists uBlock Origin has on by default: EasyList, EasyPrivacy, uBlock filters, uBlock filters – Privacy, uBlock filters – Badware risks, uBlock filters – Unbreak, Peter Lowe's list and the Online Malicious URL Blocklist. Strict adds uBlock filters – Annoyances and the EasyList Cookie List. You can add others by address.
+  - A page the lists say to keep away from (a scam, a fake download site, a site spreading malware: `$doc` rules, and every site on the malware list) doesn't open. Dungaw shows why in its place, with Go back and Open it anyway. EasyList's ad and tracker rules don't stop whole pages, so a tracking link in an email still opens.
   - Requests are stopped inside the engine's networking, before they are sent.
   - Ad elements are hidden with a stylesheet added before the page draws, so you never see them appear and disappear.
   - Ad tabs and windows the lists name (`$popup`, about 2,900 rules in EasyList and uBlock's lists) never open, even the ones streaming sites open on your first click anywhere on the page. A tab that opens blank and is sent on to an ad is closed as it goes, before anything is asked for. (The trick of sending the page you're on to the ad while the video opens in a new tab, `$popunder`, isn't handled yet.)
@@ -78,7 +79,7 @@ Like uBlock, it respects the lists' own exceptions. EasyList turns off generic h
 | The pages you open, and their icons | The sites themselves |
 | Words you search for | The search engine you chose |
 | Words you type in the address bar, as you type, for suggestions (not addresses, not in private tabs; Settings › Search suggestions turns it off) | The search engine you chose |
-| Filter lists, once a day (uBlock's quick fixes every 8 hours) | easylist.to, ublockorigin.github.io, pgl.yoyo.org and, for Strict, secure.fanboy.co.nz (and any list you add) |
+| Filter lists, once a day (uBlock's quick fixes every 8 hours, the malware list every 12) | easylist.to, ublockorigin.github.io, pgl.yoyo.org, malware-filter.gitlab.io and, for Strict, secure.fanboy.co.nz (and any list you add) |
 | The YouTube rules (names and page parts the blocker looks for), every 8 hours | raw.githubusercontent.com, from this repository's `filters/youtube.json` |
 | A check for a newer version, once a day | GitHub Releases for this repository (installed copies only) |
 | Extensions you add | Downloaded from the Chrome Web Store |

@@ -94,9 +94,10 @@ public sealed class ShieldService
         {
             _set = await Task.Run(() =>
             {
-                var texts = lists.Select(l => (Text: _lists.Cached(l), l.Trusted))
-                    .Where(t => t.Text is not null).Select(t => (t.Text!, t.Trusted)).ToList();
-                if (texts.Count == 0) texts.Add((BuiltinFilters.Text, false));
+                var texts = lists.Select(l => (Text: _lists.Cached(l), List: l))
+                    .Where(t => t.Text is not null)
+                    .Select(t => new ListText(t.Text!, t.List.Trusted, t.List.BlocksPages)).ToList();
+                if (texts.Count == 0) texts.Add(new ListText(BuiltinFilters.Text));
                 return FilterSet.FromLists(texts);
             });
         }
@@ -184,6 +185,17 @@ public sealed class ShieldService
         if (!Domains.IsWeb(url) || !Domains.IsWeb(openerUrl) || IsOffFor(openerUrl)) return false;
         if ((ExemptionsFor(openerUrl) & PageExemption.Document) != 0) return false;
         return _set.Network.Match(Request.Create(url, openerUrl, ResourceType.Popup)).Blocked;
+    }
+
+    /// The rule that keeps a page from opening at all ($doc or $all rules, and the
+    /// malware list's sites), or null. Nothing where the blocker is off for that
+    /// site, or the lists make an exception for the page.
+    public NetworkRule? BlockingRuleForPage(string url)
+    {
+        if (!Domains.IsWeb(url) || IsOffFor(url)) return null;
+        if ((ExemptionsFor(url) & PageExemption.Document) != 0) return null;
+        var result = _set.Network.Match(Request.Create(url, url, ResourceType.Document));
+        return result.Blocked ? result.Rule : null;
     }
 
     /// Web pages, and their sockets.

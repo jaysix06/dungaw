@@ -465,7 +465,11 @@ public sealed class Settings
 
     /// Which of the one-time changes below this file has had.
     public int Revision { get; set; }
-    public const int CurrentRevision = 1;
+    public const int CurrentRevision = 2;
+
+    /// Lists added to the defaults in revision 2, which choices saved before then
+    /// couldn't have turned off.
+    public static readonly IReadOnlyList<string> ListsAddedIn2 = ["ublock-badware", "ublock-unbreak", "urlhaus"];
 
     /// Settings saved by an older version, brought up to date once: a changed
     /// default only reaches people who never chose otherwise if it's applied to
@@ -475,6 +479,11 @@ public sealed class Settings
         if (Revision >= CurrentRevision) return false;
         // 1: downloads go straight to the Downloads folder instead of asking each time.
         if (Revision < 1) Downloads.AskWhere = false;
+        // 2: the lists uBlock has on by default that Dungaw lacked, on for those
+        // who chose their lists (Strict, or by hand) too.
+        if (Revision < 2 && EnabledLists is { } lists)
+            foreach (var id in ListsAddedIn2)
+                if (!lists.Contains(id)) lists.Add(id);
         Revision = CurrentRevision;
         return true;
     }

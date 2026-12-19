@@ -35,7 +35,10 @@ public static class FilterParser
     /// Lists share nothing while they're read, so each can be read on a thread of its own.
     /// trusted: one of uBlock's own lists, whose "trusted" scriptlets may run (on
     /// YouTube's sites only, ScriptletFilters.TrustedSites).
-    public static List<Line> ParseList(string text, bool trusted = false)
+    /// blocksPages: a list of sites to keep away from (malware), whose rules with no
+    /// type option keep the page itself from opening too, not only what pages load
+    /// from it.
+    public static List<Line> ParseList(string text, bool trusted = false, bool blocksPages = false)
     {
         var lines = new List<Line>();
         var names = new HashSet<string>(StringComparer.Ordinal);
@@ -70,6 +73,8 @@ public static class FilterParser
 
             if (line[0] is '!' or '[') continue;
             var parsed = ParseLine(line.ToString(), names, trusted);
+            if (blocksPages && parsed is { Kind: LineKind.Network, Network: { IsException: false, Types: ResourceType.AllSubresources } rule })
+                parsed = parsed with { Network = rule.WithTypes(ResourceType.AllSubresources | ResourceType.Document) };
             if (parsed.Kind != LineKind.Ignored || parsed.BadfilterTarget is not null) lines.Add(parsed);
         }
         return lines;
@@ -280,14 +285,15 @@ public static class FilterParser
                         removeParam = value ?? "";
                         break;
                     case "document" or "doc" when !exception:
-                        // Only with $removeparam: blocking a whole page isn't supported.
+                        // The page itself: not opened at all (Dungaw shows why instead),
+                        // or with $removeparam, its own address cleaned.
                         documentType = true; break;
                     case "domain" or "from":
                         if (value is null || !ParseDomainList(value, '|', names, out include, out exclude))
                             return new(LineKind.Unsupported);
                         break;
                     case "all":
-                        types |= ResourceType.AllSubresources | ResourceType.Popup; break;
+                        types |= ResourceType.AllSubresources | ResourceType.Popup | ResourceType.Document; break;
                     case "document" or "doc" when exception:
                         exemption |= PageExemption.Document; break;
                     case "elemhide" or "ehide" when exception:
@@ -313,7 +319,7 @@ public static class FilterParser
                 return new(LineKind.Unsupported);
             types = ResourceType.Document;
         }
-        else if (documentType) return new(LineKind.Unsupported);
+        else if (documentType) types |= ResourceType.Document;
 
         if (types == ResourceType.None) types = ResourceType.AllSubresources;
         types &= ~excludedTypes;

@@ -70,5 +70,13 @@ public sealed class NetworkRule
         return false;
     }
 
+    /// The same rule for other kinds of request.
+    public NetworkRule WithTypes(ResourceType types) => new()
+    {
+        Text = Text, Pattern = Pattern, IsException = IsException, Important = Important, Types = types,
+        Party = Party, IncludeDomains = IncludeDomains, ExcludeDomains = ExcludeDomains, Exemption = Exemption,
+        HostKey = HostKey, RemoveParam = RemoveParam,
+    };
+
     public override string ToString() => Text;
 }

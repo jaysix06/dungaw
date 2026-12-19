@@ -167,7 +167,9 @@ public class ScriptletTests
     [Fact]
     public void Only_ublocks_own_lists_are_trusted()
     {
-        Assert.Equal(["ublock", "ublock-privacy", "ublock-annoyances"], FilterLists.Known.Where(l => l.Trusted).Select(l => l.Id));
+        Assert.Equal(["ublock", "ublock-privacy", "ublock-badware", "ublock-unbreak", "ublock-annoyances"],
+            FilterLists.Known.Where(l => l.Trusted).Select(l => l.Id));
+        Assert.False(FilterLists.Known.Single(l => l.Id == "urlhaus").Trusted);
         Assert.All(FilterLists.Known.Where(l => l.Trusted), l => Assert.StartsWith("https://ublockorigin.github.io/", l.Url));
         Assert.False(FilterLists.Custom("https://ublockorigin.github.io/uAssets/filters/filters.txt").Trusted);
         Assert.Equal("replace-node-text", ScriptletFilters.Canonical("rpnt"));

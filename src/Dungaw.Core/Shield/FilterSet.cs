@@ -1,5 +1,9 @@
 namespace Dungaw.Shield;
 
+/// One list's text, and what it is: one of uBlock's own (Trusted), or a list of
+/// sites to keep away from, whose plain rules keep their pages from opening (BlocksPages).
+public readonly record struct ListText(string Text, bool Trusted = false, bool BlocksPages = false);
+
 public sealed record FilterStats(int NetworkRules, int CosmeticRules, int Unsupported, int Badfiltered,
     int ScriptletRules = 0, int CleaningRules = 0);
 
@@ -24,14 +28,18 @@ public sealed class FilterSet
 
     /// The lists are read side by side (most of the work), then filed in the order given.
     public static FilterSet FromLists(IEnumerable<string> listTexts) =>
-        FromLists(listTexts.Select(text => (text, false)));
+        FromLists(listTexts.Select(text => new ListText(text)));
 
     /// The same, with which lists are uBlock's own (FilterListInfo.Trusted).
-    public static FilterSet FromLists(IEnumerable<(string Text, bool Trusted)> listTexts)
+    public static FilterSet FromLists(IEnumerable<(string Text, bool Trusted)> listTexts) =>
+        FromLists(listTexts.Select(t => new ListText(t.Text, t.Trusted)));
+
+    /// The same, with what each list is (FilterListInfo.Trusted and BlocksPages).
+    public static FilterSet FromLists(IEnumerable<ListText> listTexts)
     {
         var texts = listTexts.ToArray();
         var lists = new List<FilterParser.Line>[texts.Length];
-        Parallel.For(0, texts.Length, i => lists[i] = FilterParser.ParseList(texts[i].Text, texts[i].Trusted));
+        Parallel.For(0, texts.Length, i => lists[i] = FilterParser.ParseList(texts[i].Text, texts[i].Trusted, texts[i].BlocksPages));
         var builder = new FilterSetBuilder();
         foreach (var list in lists)
             foreach (var line in list) builder.Add(line);

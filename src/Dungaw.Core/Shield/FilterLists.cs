@@ -15,6 +15,10 @@ public sealed record FilterListInfo(string Id, string Name, string Url, bool OnB
     /// scriptlets may run, on YouTube's sites only (ScriptletFilters). Never a
     /// list added by address.
     public bool Trusted { get; init; }
+
+    /// A list of sites to keep away from (malware): its rules keep their pages
+    /// from opening, not only what other pages load from them.
+    public bool BlocksPages { get; init; }
 }
 
 /// The filter lists the blocker can use, and the copies of them kept on disk.
@@ -42,6 +46,16 @@ public sealed class FilterLists
         new("ublock-privacy", "uBlock filters – Privacy", "https://ublockorigin.github.io/uAssets/filters/privacy.txt", true) { Trusted = true },
         new("peter-lowe", "Peter Lowe's ad and tracking server list",
             "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&showintro=0&mimetype=plaintext", true),
+        // Scam, fake-download and malware pages: often where an ad tab leads.
+        new("ublock-badware", "uBlock filters – Badware risks", "https://ublockorigin.github.io/uAssets/filters/badware.txt", true) { Trusted = true },
+        // Exceptions that mend what the other lists break by mistake.
+        new("ublock-unbreak", "uBlock filters – Unbreak", "https://ublockorigin.github.io/uAssets/filters/unbreak.txt", true) { Trusted = true },
+        // Addresses spreading malware now (malware-filter's URLhaus list, as uBlock has it), refreshed twice a day.
+        new("urlhaus", "Online Malicious URL Blocklist", "https://malware-filter.gitlab.io/urlhaus-filter/urlhaus-filter-agh-online.txt", true)
+        {
+            RefreshAfter = TimeSpan.FromHours(12),
+            BlocksPages = true,
+        },
         new("ublock-annoyances", "uBlock filters – Annoyances", "https://ublockorigin.github.io/uAssets/filters/annoyances.txt", false) { Trusted = true },
         new("easylist-cookie", "EasyList Cookie List", "https://secure.fanboy.co.nz/fanboy-cookiemonster.txt", false),
     ];

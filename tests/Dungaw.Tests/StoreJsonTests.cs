@@ -55,6 +55,27 @@ public class StoreJsonTests
     }
 
     [Fact]
+    public void Lists_uBlock_has_on_by_default_are_turned_on_once_for_chosen_lists_too()
+    {
+        // Strict, chosen before the three lists existed.
+        var strict = JsonSerializer.Deserialize("""{"revision":1,"enabledLists":["easylist","ublock","ublock-annoyances"]}""",
+            StoreJson.Default.Settings)!;
+        Assert.True(strict.Upgrade());
+        Assert.Equal(["easylist", "ublock", "ublock-annoyances", "ublock-badware", "ublock-unbreak", "urlhaus"], strict.EnabledLists);
+
+        // Turned off afterwards, it stays off.
+        strict.EnabledLists!.Remove("urlhaus");
+        Assert.False(strict.Upgrade());
+        Assert.DoesNotContain("urlhaus", strict.EnabledLists);
+
+        // Standard (each list's default): nothing saved to change, and all three are on by default.
+        var standard = new Settings();
+        Assert.True(standard.Upgrade());
+        Assert.Null(standard.EnabledLists);
+        Assert.All(Settings.ListsAddedIn2, id => Assert.True(Dungaw.Shield.FilterLists.Known.Single(l => l.Id == id).OnByDefault));
+    }
+
+    [Fact]
     public void Session_is_written_as_before()
     {
         var space = new SavedSpace { Name = "Work", Profile = "work", SelectedIndex = 1 };

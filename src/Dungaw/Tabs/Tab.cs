@@ -219,6 +219,8 @@ public sealed partial class Tab : Observable
     /// blank tab first and sends it on after).
     internal string? PopupFrom { get; set; }
     internal DateTime PopupOpened { get; set; }
+    /// A page the blocker stopped, shown in its place: "Open it anyway" goes there once.
+    internal string? AllowedPage { get; set; }
     internal string? PendingTopUri { get; set; }
     internal PageExemption Exemption { get; set; }
     internal string? PageScriptId { get; set; }

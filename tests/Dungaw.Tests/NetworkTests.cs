@@ -53,6 +53,55 @@ public class NetworkTests
         Assert.True(Blocked(set, "https://plain.example/x.js", page, ResourceType.Script));
     }
 
+    static bool PageBlocked(FilterSet set, string url) =>
+        set.Network.Match(Request.Create(url, url, ResourceType.Document)).Blocked;
+
+    [Fact]
+    public void Doc_and_all_rules_keep_a_page_from_opening()
+    {
+        // As uBlock's Badware risks list has them.
+        var set = Lists("""
+            ||fake-7zip.example^$doc
+            ||scam.example^$all
+            ||ads.example^
+            """);
+        Assert.Equal(0, set.Stats.Unsupported);
+        Assert.True(PageBlocked(set, "https://fake-7zip.example/download"));
+        Assert.True(PageBlocked(set, "https://www.scam.example/"));
+        // A plain rule from an ordinary list leaves the page itself alone (a tracking
+        // redirect in an email still opens), and $doc leaves what pages load alone.
+        Assert.False(PageBlocked(set, "https://ads.example/"));
+        Assert.True(Blocked(set, "https://ads.example/x.js"));
+        Assert.False(Blocked(set, "https://fake-7zip.example/x.js"));
+    }
+
+    [Fact]
+    public void The_malware_lists_plain_rules_keep_its_sites_from_opening()
+    {
+        const string urlhaus = "||malware.example^\n||1.2.3.4^\n@@||malware.example/safe^";
+        var set = FilterSet.FromLists([new ListText(urlhaus, BlocksPages: true)]);
+        Assert.True(PageBlocked(set, "https://malware.example/payload.exe"));
+        Assert.True(PageBlocked(set, "http://1.2.3.4/x"));
+        Assert.True(Blocked(set, "https://malware.example/x.js"));
+        Assert.False(PageBlocked(set, "https://example.com/"));
+        // The same rules in an ordinary list: what pages load, not the pages.
+        Assert.False(PageBlocked(Lists(urlhaus), "https://malware.example/payload.exe"));
+        Assert.True(FilterLists.Known.Single(l => l.Id == "urlhaus").BlocksPages);
+        Assert.False(FilterLists.Known.Single(l => l.Id == "easylist").BlocksPages);
+    }
+
+    [Fact]
+    public void The_page_shown_in_a_blocked_pages_place_escapes_what_it_shows()
+    {
+        var html = BlockedPage.Html("https://evil.example/\"><script>alert(1)</script>", "||evil.example^$doc,domain=<b>");
+        Assert.DoesNotContain("<script>alert", html);
+        Assert.DoesNotContain("<b>", html);
+        Assert.Contains("evil.example", html);
+        Assert.Contains("Open it anyway", html);
+        // Only a web address is offered as the way on.
+        Assert.DoesNotContain("Open it anyway", BlockedPage.Html("javascript:alert(1)", "x"));
+    }
+
     [Fact]
     public void Popunder_is_still_skipped()
     {

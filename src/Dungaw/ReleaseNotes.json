@@ -6,6 +6,8 @@
   {
     "version": "1.1.23",
     "added": [
+      "Three lists uBlock Origin has on by default, now on in Dungaw too: uBlock filters – Badware risks, the Online Malicious URL Blocklist, and uBlock filters – Unbreak, which mends sites the other lists break.",
+      "A scam, fake-download or malware site those lists name doesn't open: Dungaw says why in its place, with Go back and Open it anyway.",
       "Import bookmarks from Chrome, Edge, Brave, Vivaldi or Opera (each profile), or from the file any browser exports, Firefox's included: in the Bookmarks panel or Settings › Bookmarks. Pages you already have are skipped.",
       "Ctrl+S saves the page, Ctrl+Shift+C (or F12) opens the developer tools to inspect it, and Copy address moves to Ctrl+Alt+C. Ctrl+Q now folds the sidebar. Keys you changed yourself stay as you set them.",
       "Right-click Dungaw on the taskbar for New tab and New private tab.",
