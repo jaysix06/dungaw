@@ -1627,8 +1627,11 @@ public sealed partial class MainWindow : Window
             ? Palette.Brush("IconBrush")
             : Palette.Brush("WarningTextBrush");
         ConnectionText.Text = secure ? "Secure connection (HTTPS)" : "Not secure: what you send here can be read on the way";
-        KeepAwakeToggle.IsOn = tab.IsPrivate ? tab.KeepAwake : _state.Sites.KeepAwake(host);
-        KeepAwakeToggle.Header = tab.IsPrivate ? "Keep this tab awake" : "Keep this site awake";
+        BackgroundChoice.ItemsSource ??= SiteBackgrounds.Names;
+        var background = BackgroundOf(tab);
+        BackgroundChoice.SelectedIndex = (int)background;
+        BackgroundChoice.Header = tab.IsPrivate ? "This tab in the background" : "In the background";
+        BackgroundAbout.Text = BackgroundAboutText(background, host);
         PopupsToggle.IsOn = !tab.IsPrivate && _state.Sites.AllowPopups(host);
         PopupsToggle.IsEnabled = !tab.IsPrivate;
         SiteMuteToggle.IsOn = _pages.IsSiteMuted(tab);
@@ -1663,11 +1666,26 @@ public sealed partial class MainWindow : Window
         _fillingCard = false;
     }
 
-    void OnKeepAwakeToggled(object sender, RoutedEventArgs e)
+    /// A tab's choice for the background: its site's, or a private tab's own.
+    SiteBackground BackgroundOf(Tab tab) =>
+        tab.IsPrivate ? tab.PrivateBackground : _state.Sites.Background(Domains.HostOf(tab.Url));
+
+    static string BackgroundAboutText(SiteBackground choice, string host) => choice switch
     {
-        if (_fillingCard || _tabs.Selected is not { } tab) return;
-        if (tab.IsPrivate) tab.KeepAwake = KeepAwakeToggle.IsOn;
-        else _state.Sites.SetKeepAwake(Domains.HostOf(tab.Url), KeepAwakeToggle.IsOn);
+        SiteBackground.AlwaysAwake => "Its tabs never freeze or sleep, at the cost of memory.",
+        SiteBackground.LetSleep => "Its tabs freeze and sleep like any other, even chat and mail.",
+        _ when Domains.IsLiveSite(host) => "Chat or mail: its tabs sleep after a while, but never freeze, so new messages keep coming.",
+        _ => "Its tabs freeze when out of sight and sleep after a while.",
+    };
+
+    void OnBackgroundChosen(object sender, SelectionChangedEventArgs e)
+    {
+        if (_fillingCard || _tabs.Selected is not { } tab || BackgroundChoice.SelectedIndex < 0) return;
+        var choice = (SiteBackground)BackgroundChoice.SelectedIndex;
+        var host = Domains.HostOf(tab.Url);
+        if (tab.IsPrivate) tab.PrivateBackground = choice;
+        else _state.Sites.SetBackground(host, choice);
+        BackgroundAbout.Text = BackgroundAboutText(choice, host);
     }
 
     void OnPopupsToggled(object sender, RoutedEventArgs e)
@@ -1792,7 +1810,7 @@ public sealed partial class MainWindow : Window
     }
 
     /// Tabs not looked at for the set time sleep; when Windows runs short of memory,
-    /// the longest-unused one sleeps now. Kept-awake sites, sound and downloads are spared.
+    /// the longest-unused one sleeps now. Sites chosen to stay awake, sound and downloads are spared.
     void SleepCheck()
     {
         var now = DateTime.UtcNow;
@@ -1800,7 +1818,7 @@ public sealed partial class MainWindow : Window
         bool pressure = MemoryLoad() >= 88;
         var candidates = _pages.AwakeTabs
             .Where(t => t != _tabs.Selected && t != _tabs.Selected?.Partner)
-            .Where(t => !(t.IsPrivate ? t.KeepAwake : _state.Sites.KeepAwake(Domains.HostOf(t.Url))))
+            .Where(t => SiteBackgrounds.MaySleep(BackgroundOf(t)))
             .Where(t => !HasPopupWindow(t))
             .OrderBy(t => t.LastActive)
             .ToList();
@@ -1808,11 +1826,11 @@ public sealed partial class MainWindow : Window
             foreach (var t in candidates.Where(t => now - t.LastActive > TimeSpan.FromMinutes(minutes)))
                 _pages.TrySleep(t);
         // Out of sight for a minute: frozen (the page kept, its memory let go) long before it sleeps.
-        // Never chat and mail: frozen, they lose their live connection, and new
-        // messages stop coming (and may not load when the tab is shown again).
+        // Not chat and mail, unless their site says Let it sleep: frozen, they lose their
+        // live connection, and new messages stop coming (and may not load when shown again).
         if (_state.Settings.FreezeTabs)
             foreach (var t in candidates.Where(t => t.HasView && now - t.LastActive >= TimeSpan.FromMinutes(1)
-                                                    && !Domains.IsLiveSite(Domains.HostOf(t.Url))))
+                                                    && SiteBackgrounds.MayFreeze(BackgroundOf(t), Domains.HostOf(t.Url))))
                 _ = _pages.TryFreezeAsync(t);
         if (pressure)
             foreach (var t in candidates)

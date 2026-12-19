@@ -352,9 +352,11 @@
                                                       Toggled="OnShieldSiteToggled" />
                                         <TextBlock x:Name="ShieldDetailText" TextWrapping="Wrap" FontSize="12"
                                                    Foreground="{ThemeResource MutedTextBrush}" />
-                                        <ToggleSwitch x:Name="KeepAwakeToggle" Header="Keep this site awake"
-                                                      Toggled="OnKeepAwakeToggled"
-                                                      ToolTipService.ToolTip="Its tabs never freeze or sleep, at the cost of memory." />
+                                        <ComboBox x:Name="BackgroundChoice" Header="In the background"
+                                                  HorizontalAlignment="Stretch"
+                                                  SelectionChanged="OnBackgroundChosen" />
+                                        <TextBlock x:Name="BackgroundAbout" TextWrapping="Wrap" FontSize="12"
+                                                   Foreground="{ThemeResource MutedTextBrush}" />
                                         <ToggleSwitch x:Name="PopupsToggle" Header="Let it open pop-ups"
                                                       Toggled="OnPopupsToggled" />
                                         <ToggleSwitch x:Name="SiteMuteToggle" Header="Mute this site"

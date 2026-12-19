@@ -2,22 +2,53 @@ namespace Dungaw.Store;
 
 public enum SiteDecision { Ask, Allow, Block }
 
+/// What a site's tabs do once you leave them (the site card's "In the background").
+/// Automatic: they freeze after a minute and sleep after the set time, except
+/// chat and mail (Domains.IsLiveSite), which only sleep, since freezing drops
+/// their live connection. Always awake: never frozen, never asleep. Let it sleep:
+/// frozen and asleep like any other site, chat and mail included.
+public enum SiteBackground { Automatic, AlwaysAwake, LetSleep }
+
+public static class SiteBackgrounds
+{
+    /// The choices as the site card names them, in SiteBackground's order.
+    public static readonly IReadOnlyList<string> Names = ["Automatic", "Always awake", "Let it sleep"];
+
+    /// Whether a tab of host may be frozen when out of sight.
+    public static bool MayFreeze(SiteBackground choice, string host) => choice switch
+    {
+        SiteBackground.AlwaysAwake => false,
+        SiteBackground.LetSleep => true,
+        _ => !Domains.IsLiveSite(host),
+    };
+
+    /// Whether a tab may sleep (let go of its page) after the set time or when memory runs short.
+    public static bool MaySleep(SiteBackground choice) => choice != SiteBackground.AlwaysAwake;
+}
+
 /// What you've decided for one site.
 public sealed class SitePrefs
 {
     /// Permission kind ("Camera", "Microphone", "Geolocation", "Notifications"...) to Allow or Block.
     public Dictionary<string, SiteDecision> Permissions { get; set; } = [];
-    /// Never put its tabs to sleep.
-    public bool KeepAwake { get; set; }
+    /// What its tabs do in the background.
+    public SiteBackground Background { get; set; }
+    /// Before Background: true kept the site awake. Read from older files, never written.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool KeepAwake
+    {
+        get => false;
+        set { if (value && Background == SiteBackground.Automatic) Background = SiteBackground.AlwaysAwake; }
+    }
     /// Pop-ups it opens without a click are let through.
     public bool AllowPopups { get; set; }
     /// Its tabs make no sound.
     public bool Muted { get; set; }
 
-    public bool IsEmpty => Permissions.Count == 0 && !KeepAwake && !AllowPopups && !Muted;
+    public bool IsEmpty => Permissions.Count == 0 && Background == SiteBackground.Automatic && !AllowPopups && !Muted;
 }
 
-/// Per-site choices (permissions, keep awake, pop-ups, sound), keyed by site so
+/// Per-site choices (permissions, in the background, pop-ups, sound), keyed by site so
 /// www.example.com and news.example.com share them. In sites.json.
 public sealed class Sites
 {
@@ -59,12 +90,12 @@ public sealed class Sites
         Changed?.Invoke();
     }
 
-    public bool KeepAwake(string host) => Get(host)?.KeepAwake == true;
+    public SiteBackground Background(string host) => Get(host)?.Background ?? SiteBackground.Automatic;
 
-    public void SetKeepAwake(string host, bool on)
+    public void SetBackground(string host, SiteBackground choice)
     {
         if (host.Length == 0) return;
-        GetOrAdd(host).KeepAwake = on;
+        GetOrAdd(host).Background = choice;
         Changed?.Invoke();
     }
 

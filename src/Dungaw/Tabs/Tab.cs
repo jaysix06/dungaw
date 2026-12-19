@@ -204,8 +204,8 @@ public sealed partial class Tab : Observable
     /// Kept only while Dungaw runs.
     public string Draft { get; set; } = "";
 
-    /// Keep awake, for a private tab (whose choices last only as long as the tab).
-    public bool KeepAwake { get; set; }
+    /// In the background, for a private tab (whose choices last only as long as the tab).
+    public Store.SiteBackground PrivateBackground { get; set; }
     /// A private tab's permission choices, gone with the tab.
     internal Dictionary<string, Store.SiteDecision> PrivatePermissions { get; } = [];
 

@@ -12,7 +12,8 @@ namespace Dungaw.Store;
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     Converters = [typeof(CamelCaseEnum<Theme>), typeof(CamelCaseEnum<WallKind>),
-                  typeof(CamelCaseEnum<SiteDecision>), typeof(CamelCaseEnum<Wall.Effect>)])]
+                  typeof(CamelCaseEnum<SiteDecision>), typeof(CamelCaseEnum<SiteBackground>),
+                  typeof(CamelCaseEnum<Wall.Effect>)])]
 [JsonSerializable(typeof(Settings))]
 [JsonSerializable(typeof(SessionState))]
 [JsonSerializable(typeof(List<Visit>))]
