@@ -4,6 +4,21 @@
 // any of the three lists may be left out.
 [
   {
+    "version": "1.1.24",
+    "date": "2026-12-19",
+    "added": [
+      "The blocker hides ads the lists pick out by their text or by what's inside them (\"Sponsored\" posts and the like), as the page changes, not only as it loads.",
+      "When a click opens a video in a new tab and sends the page you were on to an ad, that page now stays where it was.",
+      "Where a blocked ad script is one a page can't do without, the page gets a harmless stand-in that says there's nothing to show, so it carries on instead of breaking.",
+      "Tracking redirects the lists know go straight to where they lead, and the tracking parameters they name are taken out of what pages load too, not only out of their own address.",
+      "Two dozen more of the small fixes the lists run in pages: for ad-blocker walls, pop-up scripts, ads in video playlists, and pages that copy a command to your clipboard and ask you to run it, which Dungaw now stops and tells you about."
+    ],
+    "changed": [
+      "The blocker now runs all but about 2,000 of the default lists' 175,000 rules; before, it skipped about 7,900.",
+      "The address bar stays centred after a video leaves full screen."
+    ]
+  },
+  {
     "version": "1.1.23",
     "date": "2026-12-19",
     "added": [

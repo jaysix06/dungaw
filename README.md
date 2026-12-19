@@ -26,11 +26,14 @@ Pages are drawn by **WebView2**, the Microsoft Edge engine that comes with Windo
   - A page the lists say to keep away from (a scam, a fake download site, a site spreading malware: `$doc` rules, and every site on the malware list) doesn't open. Dungaw shows why in its place, with Go back and Open it anyway. EasyList's ad and tracker rules don't stop whole pages, so a tracking link in an email still opens.
   - Requests are stopped inside the engine's networking, before they are sent.
   - Ad elements are hidden with a stylesheet added before the page draws, so you never see them appear and disappear.
-  - Ad tabs and windows the lists name (`$popup`, about 2,900 rules in EasyList and uBlock's lists) never open, even the ones streaming sites open on your first click anywhere on the page. A tab that opens blank and is sent on to an ad is closed as it goes, before anything is asked for. (The trick of sending the page you're on to the ad while the video opens in a new tab, `$popunder`, isn't handled yet.)
+  - Ad tabs and windows the lists name (`$popup`, about 2,900 rules in EasyList and uBlock's lists) never open, even the ones streaming sites open on your first click anywhere on the page. A tab that opens blank and is sent on to an ad is closed as it goes, before anything is asked for. When a click opens the video in a new tab and sends the page you were on to an ad (`$popunder`), that page stays where it was.
+  - Where a script the lists block is one a page can't do without (an ad library, an analytics snippet, a video ad player), the page gets a harmless stand-in that says there's nothing to show (`$redirect`), so it carries on instead of breaking. The stand-ins are Dungaw's own.
+  - Elements the lists pick out by their text, by what's inside them or by their look (`:has-text()`, `:upward()`, `:xpath()`, `:matches-css()`, `:remove()` and the like) are hidden or removed as the page builds itself and whenever it changes.
+  - A policy the lists give a page (`$csp`) is added to it, so the scripts or frames it rules out never load. Tracking redirects the lists know (`$urlskip`) go straight to where they lead.
   - On YouTube, which serves its ads from the same servers as its videos, the ad schedule is taken out of the player's data before the player reads it; an ad that plays anyway is muted and skipped as soon as YouTube allows.
   - Scriptlets: where the lists ask for one (`example.com##+js(...)`), a small script runs in the page before any of its own, to stop an "ad blocker detected" wall, a pop-under or ads announced in the page's own data. Each frame runs the ones for its own site. The names and arguments are uBlock's, so the lists' rules work as written; the scripts are Dungaw's own (`src/Dungaw.Core/Shield/scriptlets.js`), and they send nothing anywhere.
   - uBlock's "trusted" scriptlets, which rewrite what a page sends and receives, or splice code from the list into the page's own script, run only from uBlock's own lists (from ublockorigin.github.io, never a list you add) and only on YouTube's sites (youtube.com, youtube-nocookie.com, youtubekids.com). That's where uBlock's fixes for YouTube's "ad blockers are not allowed" wall need them; anywhere else they're skipped.
-  - Tracking parameters the lists name (`fbclid`, `ocid` on MSN and the like) are taken out of a page's address before it's asked for, so the site never sees them and they stay out of your history.
+  - Tracking parameters the lists name (`fbclid`, `ocid` on MSN and the like) are taken out of a page's address before it's asked for, so the site never sees them and they stay out of your history, and out of what the page itself loads where the lists say so.
   - The blocker is on by default. The shield in the address bar turns it off for one site.
 - **Hide anything, for good** (Ctrl+Shift+H). Point at a cookie banner, a newsletter pop-up or a rail of "related" links and click: it's gone, and still gone on that site next time, before the page draws. ↑/↓ pick a bigger or smaller element. Ctrl+Shift+U lists what's hidden on the site, with Unhide.
 - **Reading mode** (Ctrl+Alt+R) shows the article alone, with text size, font and width you choose. It uses Mozilla's Readability.
@@ -61,12 +64,12 @@ Pages are drawn by **WebView2**, the Microsoft Edge engine that comes with Windo
 
 It skips rules that need more than it has:
 
-- uBlock's "trusted" scriptlets anywhere but YouTube's sites, and the rarer scriptlets Dungaw's library hasn't got (it has 36 of the ones the lists use most)
-- procedural hiding (`:has-text()` and similar)
-- HTML filtering
-- `$redirect` and `$csp`, and `$removeparam` on anything but a page's own address
+- uBlock's "trusted" scriptlets anywhere but YouTube's sites (about 430 rules)
+- `:style()`, `:matches-prop()` and the few other procedural operators that change a page's style or read its scripts' values, and procedural rules that don't name a site
+- HTML filtering (`##^` and `$$`)
+- what WebView2 doesn't let a browser see or change: a response's headers (`$header`), its text before the page gets it (`$replace`), the server's address (`$ipaddress`) and the page's permissions policy (`$permissions`)
 
-Settings shows how many rules were skipped. With the default lists that's about 7,900, out of roughly 160,000.
+Settings shows how many rules were skipped. With the default lists that's about 2,000, out of roughly 175,000.
 
 A scriptlet has to run before the page's own scripts. So a new page from a site that has scriptlets is asked for a moment later, once its scripts are in place; going back or forward, or sending a form, isn't held back that way, and a page that comes straight from the cache can then get there first.
 
