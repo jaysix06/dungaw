@@ -56,6 +56,22 @@ public sealed class Bookmarks
         return b;
     }
 
+    /// Many at once (an import): pages already kept, or twice in the list, are
+    /// skipped, and it's one change, so one save and one redraw. How many were added.
+    public int AddMany(IEnumerable<ImportedBookmark> items)
+    {
+        var kept = new HashSet<string>(_items.Select(b => Normalize(b.Url)), StringComparer.Ordinal);
+        int added = 0;
+        foreach (var item in items)
+        {
+            if (string.IsNullOrWhiteSpace(item.Url) || !kept.Add(Normalize(item.Url))) continue;
+            _items.Add(new Bookmark { Url = item.Url.Trim(), Title = item.Title.Trim(), Folder = item.Folder.Trim(), Added = item.Added });
+            added++;
+        }
+        if (added > 0) Changed?.Invoke();
+        return added;
+    }
+
     /// Ctrl+D: bookmarks the page, or removes it if it was already. True if now bookmarked.
     public bool Toggle(string url, string title, DateTime now)
     {

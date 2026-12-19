@@ -105,7 +105,7 @@
                     <ListViewItem Tag="Bookmarks">
                         <StackPanel Orientation="Horizontal" Spacing="12">
                             <FontIcon Glyph="&#xE728;" FontSize="15" Foreground="{ThemeResource IconBrush}" />
-                            <TextBlock Text="Bookmarks bar" VerticalAlignment="Center" />
+                            <TextBlock Text="Bookmarks" VerticalAlignment="Center" />
                         </StackPanel>
                     </ListViewItem>
                     <ListViewItem Tag="Wall">
@@ -272,6 +272,11 @@
 
                     <!-- Bookmarks bar -->
                     <StackPanel x:Name="BookmarksSection" Style="{StaticResource Section}" Visibility="Collapsed">
+                        <local:SettingCard Glyph="&#xE8B5;" Header="Import bookmarks" Keywords="import chrome edge firefox brave vivaldi opera html favorites move switch"
+                                           Description="From another browser on this computer (Chrome, Edge, Brave, Vivaldi, Opera), or from the file any browser exports, Firefox's included. Pages you have already are skipped.">
+                            <Button x:Name="ImportBookmarksButton" Content="Import…" Click="OnImportBookmarksClick" />
+                        </local:SettingCard>
+                        <TextBlock Text="Bookmarks bar" Style="{StaticResource SettingGroupHeader}" />
                         <local:SettingCard Glyph="&#xE728;" Header="Show the bookmarks bar" Keywords="favorites"
                                            Description="Your bookmarks in a row above the page.">
                             <ToggleSwitch x:Name="BookmarksBarToggle" Toggled="OnLookToggled" />

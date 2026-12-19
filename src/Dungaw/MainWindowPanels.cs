@@ -30,6 +30,7 @@ public sealed partial class MainWindow
     {
         panel.OpenRequested += OpenFromPanel;
         panel.Dismissed += CloseOverlays;
+        panel.ImportRequested += ShowImportMenu;
     });
 
     DownloadsPanel? _downloadsPanel;
@@ -62,6 +63,7 @@ public sealed partial class MainWindow
         panel.PageSize = () => new Windows.Foundation.Size(PageFrame.ActualWidth, PageFrame.ActualHeight);
         panel.ShortcutsChanged += () => { SetUpShortcuts(); Run(_pages.RefreshShortcutsAsync()); };
         panel.WelcomeRequested += OpenWelcome;
+        panel.ImportBookmarksRequested += ShowImportMenu;
         panel.WhatsNewRequested += () =>
         {
             CloseOverlays();

@@ -82,6 +82,10 @@ public sealed partial class SettingsPanel : UserControl
 
     /// About › What's new: the release notes, this version's first.
     public event Action? WhatsNewRequested;
+
+    /// Settings › Bookmarks bar › Import bookmarks: the window lists the browsers found.
+    public event Action<FrameworkElement>? ImportBookmarksRequested;
+    void OnImportBookmarksClick(object sender, RoutedEventArgs e) => ImportBookmarksRequested?.Invoke(ImportBookmarksButton);
     void OnWhatsNewClick(object sender, RoutedEventArgs e) => WhatsNewRequested?.Invoke();
 
     void OnCheckUpdatesClick(object sender, RoutedEventArgs e) => _ = _updater.CheckAsync(evenIfRecent: true);
@@ -317,7 +321,7 @@ public sealed partial class SettingsPanel : UserControl
         new("Tabs", "Tabs and sidebar", "How tabs and the sidebar look and fold away."),
         new("Address", "Address bar", "The address bar and the buttons beside it."),
         new("Page", "Page", "How pages look."),
-        new("Bookmarks", "Bookmarks bar", "A row of bookmarks above the page."),
+        new("Bookmarks", "Bookmarks", "Bring them over from another browser, and a row of them above the page."),
         new("Wall", "Blank tab", "The wall a blank tab shows."),
         new("Downloads", "Downloads", "How files come down, and how fast."),
         new("Connection", "Connection", "Secure DNS, and the way Dungaw reaches the web."),

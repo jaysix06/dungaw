@@ -33,7 +33,13 @@ public sealed partial class BookmarksPanel : UserControl
 
     void OnQueryChanged(object sender, TextChangedEventArgs e) => Refresh();
 
-    void Refresh()
+    /// Import bookmarks…: the window lists the browsers found and offers a file.
+    public event Action<FrameworkElement>? ImportRequested;
+
+    void OnImportClick(object sender, RoutedEventArgs e) => ImportRequested?.Invoke(ImportButton);
+
+    /// Shows the bookmarks as they are now (after an import, say), keeping the search.
+    public void Refresh()
     {
         if (_bookmarks is null) return;
         var found = _bookmarks.Search(Query.Text);
