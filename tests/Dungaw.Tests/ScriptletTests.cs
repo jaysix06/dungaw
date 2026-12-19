@@ -108,6 +108,72 @@ public class ScriptletTests
         Assert.True(set.Scriptlets.IsEmpty);
     }
 
+    // uBlock's own YouTube rules, as its quick fixes have them.
+    const string UblockYouTube = """
+        www.youtube.com##+js(trusted-rpfr, '"adPlacements"', '"no_ads"', player?)
+        www.youtube.com##+js(trusted-replace-xhr-response, /"adPlacements.*?("adSlots"|"adBreakHeartbeatParams")/gms, $1, /\/player(?:\?.+)?$/)
+        www.youtube.com##+js(trusted-edit-inbound-object, JSON.stringify, 0, [?.attestationRequest][?.context.client.userAgent*="channel"].context.client[?.clientName=="WEB"]+={"clientScreen":"CHANNEL"})
+        www.youtube.com##+js(json-prune-fetch-response, adPlacements adSlots playerResponse.adPlacements, , propsToMatch, /\/player(\?|$)/)
+        www.youtube.com##+js(rpnt, script, /(^if \(window\.ytcsi)/, (()=>{window.a=1\,2})();$1, sedCount, 1, condition, /ytcsi/)
+        www.youtube.com##+js(trusted-prevent-dom-bypass, Node.prototype.appendChild, fetch)
+        m.youtube.com##+js(json-edit-fetch-response, ..itemSectionRenderer.contents.*[?.adSlotRenderer], propsToMatch, /get_watch)
+        """;
+
+    [Fact]
+    public void Ublocks_trusted_youtube_rules_run_from_its_own_lists_on_youtube()
+    {
+        var set = FilterSet.FromLists([(UblockYouTube, true)]);
+        var calls = CallsFor(set, "www.youtube.com");
+        Assert.Equal(6, calls.Count);
+        Assert.Contains("trusted-replace-fetch-response|\"adPlacements\"|\"no_ads\"|player?", calls);
+        // The query keeps its commas and quotes, and the code its escaped comma, as uBlock reads them.
+        Assert.Contains("trusted-edit-inbound-object|JSON.stringify|0|[?.attestationRequest][?.context.client.userAgent*=\"channel\"].context.client[?.clientName==\"WEB\"]+={\"clientScreen\":\"CHANNEL\"}", calls);
+        Assert.Contains("replace-node-text|script|/(^if \\(window\\.ytcsi)/|(()=>{window.a=1,2})();$1|sedCount|1|condition|/ytcsi/", calls);
+        Assert.Equal(["json-edit-fetch-response|..itemSectionRenderer.contents.*[?.adSlotRenderer]|propsToMatch|/get_watch"],
+            CallsFor(set, "m.youtube.com"));
+        Assert.Equal(0, set.Stats.Unsupported);
+    }
+
+    [Fact]
+    public void Trusted_scriptlets_from_any_other_list_are_skipped()
+    {
+        // The same rules in EasyList, or a list added by address: none of the trusted ones.
+        var set = FilterSet.FromLists([(UblockYouTube, false)]);
+        Assert.Equal(["json-prune-fetch-response|adPlacements adSlots playerResponse.adPlacements||propsToMatch|/\\/player(\\?|$)/"],
+            CallsFor(set, "www.youtube.com"));
+        Assert.Equal(6, set.Stats.Unsupported);
+        Assert.Empty(CallsFor(set, "m.youtube.com"));
+    }
+
+    [Fact]
+    public void Trusted_scriptlets_run_on_youtubes_sites_only()
+    {
+        var set = FilterSet.FromLists([("""
+            example.com##+js(trusted-rpfr, a, b)
+            example.com##+js(rpnt, script, /x/, alert(1))
+            www.youtube.com,news.example##+js(trusted-prevent-dom-bypass, Node.prototype.appendChild, fetch)
+            youtube-nocookie.com,youtubekids.com##+js(trusted-rpfr, a, b)
+            """, true)]);
+        Assert.Equal(2, set.Stats.Unsupported); // the two for example.com alone
+        Assert.Empty(CallsFor(set, "example.com"));
+        Assert.Empty(CallsFor(set, "news.example"));
+        Assert.Single(CallsFor(set, "www.youtube.com"));
+        Assert.Single(CallsFor(set, "www.youtube-nocookie.com"));
+        Assert.Single(CallsFor(set, "www.youtubekids.com"));
+        Assert.False(ScriptletFilters.IsTrustedSite("notyoutube.com"));
+        Assert.False(ScriptletFilters.IsTrustedSite("youtube.com.evil.example"));
+    }
+
+    [Fact]
+    public void Only_ublocks_own_lists_are_trusted()
+    {
+        Assert.Equal(["ublock", "ublock-privacy", "ublock-annoyances"], FilterLists.Known.Where(l => l.Trusted).Select(l => l.Id));
+        Assert.All(FilterLists.Known.Where(l => l.Trusted), l => Assert.StartsWith("https://ublockorigin.github.io/", l.Url));
+        Assert.False(FilterLists.Custom("https://ublockorigin.github.io/uAssets/filters/filters.txt").Trusted);
+        Assert.Equal("replace-node-text", ScriptletFilters.Canonical("rpnt"));
+        Assert.Equal("trusted-replace-fetch-response", ScriptletFilters.Canonical("trusted-rpfr"));
+    }
+
     [Fact]
     public void The_library_has_every_scriptlet_the_parser_accepts()
     {

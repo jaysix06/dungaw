@@ -32,7 +32,9 @@ public static class FilterParser
 
     /// Parses a whole list, honouring !#if blocks: its lines that mean something, in order.
     /// Lists share nothing while they're read, so each can be read on a thread of its own.
-    public static List<Line> ParseList(string text)
+    /// trusted: one of uBlock's own lists, whose "trusted" scriptlets may run (on
+    /// YouTube's sites only, ScriptletFilters.TrustedSites).
+    public static List<Line> ParseList(string text, bool trusted = false)
     {
         var lines = new List<Line>();
         var names = new HashSet<string>(StringComparer.Ordinal);
@@ -66,14 +68,26 @@ public static class FilterParser
             if (!active) continue;
 
             if (line[0] is '!' or '[') continue;
-            var parsed = ParseLine(line.ToString(), names);
+            var parsed = ParseLine(line.ToString(), names, trusted);
             if (parsed.Kind != LineKind.Ignored || parsed.BadfilterTarget is not null) lines.Add(parsed);
         }
         return lines;
     }
 
     /// names: the site names read so far, so one named by hundreds of rules is kept once.
-    public static Line ParseLine(string line, HashSet<string>? names = null)
+    /// A scriptlet uBlock keeps to trusted lists (ScriptletFilters.NeedsTrust) is
+    /// unsupported unless the list is trusted and the rule names YouTube's sites.
+    public static Line ParseLine(string line, HashSet<string>? names = null, bool trusted = false)
+    {
+        var parsed = ParseLineOf(line, names);
+        if (parsed is { Kind: LineKind.Scriptlet, Scriptlet: { IsException: false } rule }
+            && ScriptletFilters.NeedsTrust(rule.Name)
+            && !(trusted && ScriptletFilters.NamesTrustedSites(rule.IncludeDomains)))
+            return new(LineKind.Unsupported);
+        return parsed;
+    }
+
+    static Line ParseLineOf(string line, HashSet<string>? names)
     {
         line = line.Trim();
         if (line.Length == 0 || line[0] == '!' || line[0] == '[') return new(LineKind.Ignored);

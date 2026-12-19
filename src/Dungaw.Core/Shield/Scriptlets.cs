@@ -21,10 +21,38 @@ public sealed record ScriptletCall(string Name, IReadOnlyList<string> Args);
 ///
 /// The names and arguments are uBlock Origin's, so the lists' rules work as
 /// written; the scripts themselves (scriptlets.js, beside this file) are
-/// Dungaw's own. Only the scriptlets that library has are used; the rest, and
-/// uBlock's "trusted" ones, are counted as unsupported, as before.
+/// Dungaw's own. Only the scriptlets that library has are used; the rest are
+/// counted as unsupported.
+///
+/// uBlock's "trusted" scriptlets (NeedsTrust) can rewrite what a page sends and
+/// receives, and replace-node-text runs code the list gives it. uBlock takes
+/// them only from its own lists; Dungaw does the same (FilterListInfo.Trusted)
+/// and also keeps them to YouTube's sites (TrustedSites), where uBlock's fixes
+/// for YouTube's ad-blocker wall need them. Anywhere else they don't run.
 public sealed class ScriptletFilters
 {
+    /// The only sites trusted scriptlets run on. Fixed here, not data: a list
+    /// can't widen it.
+    public static readonly IReadOnlyList<string> TrustedSites = ["youtube.com", "youtube-nocookie.com", "youtubekids.com"];
+
+    /// Whether host is one of TrustedSites or under one.
+    public static bool IsTrustedSite(string host) => TrustedSites.Any(site => Domains.Matches(host, site));
+
+    /// Whether a rule's sites include one of TrustedSites (and so may keep a trusted scriptlet).
+    public static bool NamesTrustedSites(string[]? includeDomains) =>
+        includeDomains is not null && includeDomains.Any(IsTrustedSite);
+
+    /// The scriptlets (by the library's name) uBlock keeps to its own lists.
+    static readonly HashSet<string> Trusted = new(StringComparer.Ordinal)
+    {
+        "trusted-replace-fetch-response", "trusted-replace-xhr-response", "trusted-edit-inbound-object",
+        "trusted-prevent-dom-bypass", "trusted-prevent-fetch", "replace-node-text",
+        // Dungaw's own caution: these can set values, not only take them out.
+        "json-edit-fetch-response", "json-edit-xhr-response",
+    };
+
+    public static bool NeedsTrust(string canonical) => Trusted.Contains(canonical);
+
     /// Each supported scriptlet by every name the lists use for it.
     static readonly Dictionary<string, string> Names = BuildNames(
         ("abort-current-script", ["acs", "abort-current-inline-script", "acis"]),
@@ -44,6 +72,16 @@ public sealed class ScriptletFilters
         ("noeval-if", ["prevent-eval-if"]),
         ("noeval", ["silent-noeval"]),
         ("json-prune", []),
+        ("json-prune-fetch-response", []),
+        ("json-prune-xhr-response", []),
+        ("json-edit-fetch-response", []),
+        ("json-edit-xhr-response", []),
+        ("trusted-replace-fetch-response", ["trusted-rpfr"]),
+        ("trusted-replace-xhr-response", []),
+        ("trusted-edit-inbound-object", []),
+        ("trusted-prevent-dom-bypass", []),
+        ("trusted-prevent-fetch", []),
+        ("replace-node-text", ["rpnt", "trusted-replace-node-text", "trusted-rpnt"]),
         ("set-local-storage-item", []),
         ("set-session-storage-item", []),
         ("set-cookie", []),
@@ -182,6 +220,8 @@ public sealed class ScriptletFilters
             {
                 if (off.Contains(rule.Key) || !seen.Add(rule.Key)) continue;
                 if (rule.ExcludeDomains is { } exclude && exclude.Any(d => Domains.Matches(host, d))) continue;
+                // A rule for YouTube and other sites too: on the others, not a trusted one.
+                if (NeedsTrust(rule.Name) && !IsTrustedSite(host)) continue;
                 calls.Add(new ScriptletCall(rule.Name, rule.Args));
             }
         }

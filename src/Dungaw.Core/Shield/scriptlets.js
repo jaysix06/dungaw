@@ -2,7 +2,9 @@
 // page before any of its own. The names and arguments are uBlock Origin's, so
 // the lists' rules work as written; this code is Dungaw's own (MIT), written
 // from what each scriptlet is documented to do. Nothing here sends anything
-// anywhere or runs anything it is given.
+// anywhere. Only replace-node-text runs code it is given (spliced into the
+// page's own script), and ScriptletFilters lets it, and the other "trusted"
+// ones, run only from uBlock's own lists and only on YouTube's sites.
 //
 // This file is one expression: a function taking the calls to make, each
 // [name, ...arguments] (ShieldService builds them from ScriptletFilters.For).
@@ -23,6 +25,28 @@
   const listen = (target, type, fn, options) => apply(nativeListen, target, [type, fn, options]);
   const later = (fn, ms) => apply(nativeTimeout, win, [fn, ms]);
   const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  // JSON as it was, for the scriptlets' own use once some of them wrap it.
+  const parseJson = JSON.parse, stringifyJson = JSON.stringify;
+  const fromJson = text => apply(parseJson, JSON, [text]);
+  const toJson = value => apply(stringifyJson, JSON, [value]);
+  const nativeFetch = win.fetch;
+  const xhrProto = win.XMLHttpRequest ? win.XMLHttpRequest.prototype : null;
+  const xhrResponse = xhrProto && getOwnPropertyDescriptor(xhrProto, 'response');
+  const xhrResponseText = xhrProto && getOwnPropertyDescriptor(xhrProto, 'responseText');
+
+  // Text for a script element on a page that only takes it through a Trusted
+  // Types policy (YouTube's do): one policy of Dungaw's, made the first time.
+  let scriptPolicy;
+  const scriptText = text => {
+    if (scriptPolicy === undefined) {
+      scriptPolicy = null;
+      try {
+        if (win.trustedTypes && win.trustedTypes.createPolicy)
+          scriptPolicy = win.trustedTypes.createPolicy('dungaw-scriptlets', { createScript: s => s });
+      } catch (e) { }
+    }
+    return scriptPolicy ? scriptPolicy.createScript(text) : text;
+  };
 
   // A script stopped by abort-* throws this; it is kept out of the console and
   // out of the page's own error handlers.
@@ -236,6 +260,412 @@
     return 'x'.repeat(min + Math.floor(Math.random() * (max - min + 1)));
   };
 
+  // The words after a scriptlet's own arguments, in pairs: "propsToMatch, /player/".
+  const varargs = list => {
+    const o = {};
+    for (let i = 0; i + 1 < list.length; i += 2) o[list[i]] = list[i + 1];
+    return o;
+  };
+
+  // What a fetch is asked for: its address and method, and what its init gives.
+  const fetchDetails = args => {
+    const details = {};
+    const [input, init] = args;
+    if (win.Request && input instanceof win.Request) {
+      for (const k of ['url', 'method', 'mode', 'credentials', 'cache', 'redirect', 'referrer', 'referrerPolicy', 'integrity'])
+        details[k] = input[k];
+    } else {
+      details.url = new URL(String(input), location.href).href;
+      details.method = 'GET';
+    }
+    if (init && typeof init === 'object')
+      for (const k of Object.keys(init)) {
+        const v = init[k];
+        details[k] = typeof v === 'string' ? v : (v === null || v === undefined ? '' : toJson(v));
+      }
+    return details;
+  };
+
+  // /regex/flags, or text to find (every time it's there); null if neither works.
+  const replacer = (pattern, replacement) => {
+    if (pattern === undefined || pattern === '') return null;
+    const m = /^\/(.+)\/([dgimsuvy]*)$/s.exec(String(pattern));
+    let re;
+    try {
+      re = m ? new RegExp(m[1], m[2]) : new RegExp(String(pattern).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g');
+    } catch (e) { return null; }
+    const to = replacement === undefined ? '' : String(replacement);
+    return text => String(text).replace(re, to);
+  };
+
+  // The answers to the fetches tests pick, as edit(text) makes them. An answer
+  // edit leaves as it was is handed on as it came.
+  const editFetchResponses = (tests, edit) => {
+    if (typeof win.fetch !== 'function' || !win.Response) return;
+    wrap(win, 'fetch', (target, self, args) => {
+      const pending = apply(target, self, args);
+      let details;
+      try { details = fetchDetails(args); } catch (e) { return pending; }
+      if (!passes(tests, details)) return pending;
+      return pending.then(response => response.clone().text().then(text => {
+        try {
+          const edited = edit(text);
+          if (typeof edited !== 'string' || edited === text) return response;
+          const headers = new Headers(response.headers);
+          headers.delete('content-length');
+          const fresh = new Response(edited, { status: response.status, statusText: response.statusText, headers });
+          for (const k of ['url', 'type', 'redirected'])
+            try { defineProperty(fresh, k, { value: response[k] }); } catch (e) { }
+          return fresh;
+        } catch (e) { return response; }
+      }, () => response));
+    });
+  };
+
+  // The same for XMLHttpRequest: its response and responseText, once it's done.
+  const editXhrResponses = (tests, edit) => {
+    if (!xhrProto) return;
+    const responseNow = getOwnPropertyDescriptor(xhrProto, 'response');
+    const textNow = getOwnPropertyDescriptor(xhrProto, 'responseText');
+    if (!responseNow || !textNow || !responseNow.get || !textNow.get) return;
+    const watched = new WeakMap();
+    wrap(xhrProto, 'open', (target, self, args) => {
+      watched.delete(self);
+      try {
+        const details = { method: String(args[0] || 'GET').toUpperCase(), url: new URL(String(args[1]), location.href).href };
+        if (passes(tests, details)) watched.set(self, {});
+      } catch (e) { }
+      return apply(target, self, args);
+    });
+    // The edited text, worked out once when the answer is complete; null when unchanged.
+    const editedOf = self => {
+      const w = watched.get(self);
+      if (!w || self.readyState !== 4) return null;
+      if (w.text === undefined) {
+        w.text = null;
+        try {
+          const type = self.responseType;
+          let text = null;
+          if (type === '' || type === 'text') text = apply(textNow.get, self, []);
+          else if (type === 'json') {
+            const r = apply(responseNow.get, self, []);
+            if (r !== null && r !== undefined) text = toJson(r);
+          }
+          if (typeof text === 'string') {
+            const edited = edit(text);
+            if (typeof edited === 'string' && edited !== text) w.text = edited;
+          }
+        } catch (e) { }
+      }
+      return w.text;
+    };
+    try {
+      defineProperty(xhrProto, 'responseText', {
+        configurable: true, enumerable: true,
+        get() { const e = editedOf(this); return e !== null ? e : apply(textNow.get, this, []); },
+      });
+      defineProperty(xhrProto, 'response', {
+        configurable: true, enumerable: true,
+        get() {
+          const e = editedOf(this);
+          if (e === null) return apply(responseNow.get, this, []);
+          if (this.responseType !== 'json') return e;
+          const w = watched.get(this);
+          if (!('parsed' in w)) { try { w.parsed = fromJson(e); } catch (x) { w.parsed = null; } }
+          return w.parsed;
+        },
+      });
+    } catch (e) { }
+  };
+
+  // Takes the paths in prune out of an object holding every path in needed;
+  // how many it took out. "a.b", "[]" or "*" for every element, "[-]" for the
+  // element that holds the rest of the path. Null without anything to prune.
+  const pruner = (prune, needed) => {
+    const toPaths = s => String(s || '').split(/\s+/).filter(Boolean).map(p => p.split('.'));
+    const prunePaths = toPaths(prune), neededPaths = toPaths(needed);
+    if (!prunePaths.length) return null;
+    const wild = s => s === '[]' || s === '*';
+    const pick = s => s === '[-]' || s === '{-}';
+    const keys = o => Array.isArray(o) ? o.map((_, i) => i) : Object.keys(o);
+    const has = (o, segs, i = 0) => {
+      if (i === segs.length) return true;
+      if (o === null || typeof o !== 'object') return false;
+      const s = segs[i];
+      if (wild(s) || pick(s)) return keys(o).some(k => has(o[k], segs, i + 1));
+      return own(o, s) && has(o[s], segs, i + 1);
+    };
+    const remove = (o, segs, i = 0) => {
+      if (o === null || typeof o !== 'object' || i >= segs.length) return 0;
+      const s = segs[i], last = i === segs.length - 1;
+      let n = 0;
+      if (pick(s)) {
+        const rest = segs.slice(i + 1);
+        if (Array.isArray(o)) { for (let k = o.length - 1; k >= 0; k--) if (has(o[k], rest)) { o.splice(k, 1); n++; } }
+        else for (const k of Object.keys(o)) if (has(o[k], rest)) { delete o[k]; n++; }
+        return n;
+      }
+      for (const k of wild(s) ? keys(o) : (own(o, s) ? [s] : [])) {
+        if (last) { delete o[k]; n++; } else n += remove(o[k], segs, i + 1);
+      }
+      return n;
+    };
+    return o => {
+      try {
+        if (o === null || typeof o !== 'object') return 0;
+        if (neededPaths.length && !neededPaths.every(p => has(o, p))) return 0;
+        let n = 0;
+        for (const p of prunePaths) n += remove(o, p);
+        return n;
+      } catch (e) { return 0; }
+    };
+  };
+
+  // A JSON answer's text with pruner's paths taken out, or as it came.
+  const pruneText = (prune, needed) => {
+    const p = pruner(prune, needed);
+    if (!p) return null;
+    return text => {
+      let o;
+      try { o = fromJson(text); } catch (e) { return text; }
+      return p(o) ? toJson(o) : text;
+    };
+  };
+
+  // uBlock's JSONPath, as its edit scriptlets take it:
+  //   path:  [$] then steps: .key  ..key (anywhere below)  .* or [*]  [n]  ["key"]  [?test]
+  //   test:  .a.b, alone (it's there) or with == != *= ^= $= < <= > >= and a JSON value,
+  //          or =/regex/flags. On an array it picks the elements; on an object, the object.
+  //   edit:  path=value, path+=value (merged in), path=repl({"regex":..,"replacement":..});
+  //          a path alone takes out what it finds.
+  // Null when the query can't be read.
+  const jsonQuery = query => {
+    const q = String(query || '').trim();
+    if (!q) return null;
+    let i = q[0] === '$' ? 1 : 0;
+    const steps = [];
+    const readKey = () => {
+      const start = i;
+      while (i < q.length && q[i] !== '.' && q[i] !== '[' && q[i] !== '=' && !(q[i] === '+' && q[i + 1] === '=')
+        && !(q[i] === '!' && q[i + 1] === '=')) i++;
+      return q.slice(start, i);
+    };
+    // The end of a bracket, past quoted text and brackets inside it.
+    const closing = from => {
+      let depth = 0, quote = '';
+      for (let j = from; j < q.length; j++) {
+        const c = q[j];
+        if (quote) { if (c === '\\') j++; else if (c === quote) quote = ''; continue; }
+        if (c === '"' || c === "'") quote = c;
+        else if (c === '[') depth++;
+        else if (c === ']' && --depth === 0) return j;
+      }
+      return -1;
+    };
+    const literal = raw => {
+      raw = raw.trim();
+      try { return fromJson(raw); } catch (e) { return raw.replace(/^(['"])(.*)\1$/s, '$2'); }
+    };
+    const readTest = text => {
+      const m = /^((?:\.[^.=!*^$<>]+)+)\s*(?:(==|!=|\*=|\^=|\$=|<=|>=|<|>|=(?=\/))\s*(.*))?$/s.exec(text);
+      if (!m) return null;
+      const path = m[1].slice(1).split('.');
+      const op = m[2], raw = m[3];
+      let check;
+      if (!op) check = v => v !== undefined;
+      else if (op === '=') {
+        const r = /^\/(.+)\/([dimsuvy]*)$/s.exec(raw.trim());
+        if (!r) return null;
+        let re;
+        try { re = new RegExp(r[1], r[2]); } catch (e) { return null; }
+        check = v => v !== undefined && re.test(String(v));
+      } else {
+        const want = literal(raw);
+        const s = v => typeof v === 'string' ? v : toJson(v);
+        check = {
+          '==': v => v === want || (typeof want === 'object' && toJson(v) === toJson(want)),
+          '!=': v => !(v === want || (typeof want === 'object' && toJson(v) === toJson(want))),
+          '*=': v => v !== undefined && s(v).includes(String(want)),
+          '^=': v => v !== undefined && s(v).startsWith(String(want)),
+          '$=': v => v !== undefined && s(v).endsWith(String(want)),
+          '<': v => v < want, '<=': v => v <= want, '>': v => v > want, '>=': v => v >= want,
+        }[op];
+      }
+      return node => {
+        let v = node;
+        for (const k of path) {
+          if (v === null || typeof v !== 'object' || !own(v, k)) { v = undefined; break; }
+          v = v[k];
+        }
+        try { return check(v); } catch (e) { return false; }
+      };
+    };
+    while (i < q.length) {
+      if (q.startsWith('..', i)) {
+        i += 2;
+        const key = readKey();
+        if (!key) return null;
+        steps.push({ kind: 'below', key });
+      } else if (q[i] === '.') {
+        i++;
+        if (q[i] === '*') { i++; steps.push({ kind: 'all' }); continue; }
+        if (q[i] === '[') continue;
+        const key = readKey();
+        if (!key) return null;
+        steps.push({ kind: 'key', key });
+      } else if (q[i] === '[') {
+        const end = closing(i);
+        if (end < 0) return null;
+        const inner = q.slice(i + 1, end).trim();
+        i = end + 1;
+        if (inner === '*') steps.push({ kind: 'all' });
+        else if (/^-?\d+$/.test(inner)) steps.push({ kind: 'index', index: +inner });
+        else if (inner.startsWith('?')) {
+          const test = readTest(inner.slice(1).trim());
+          if (!test) return null;
+          steps.push({ kind: 'filter', test });
+        } else steps.push({ kind: 'key', key: literal(inner) });
+      } else break;
+    }
+    const rest = q.slice(i).trim();
+    let op = 'remove', raw = '';
+    if (rest.startsWith('+=')) { op = 'merge'; raw = rest.slice(2).trim(); }
+    else if (rest.startsWith('=')) { op = 'set'; raw = rest.slice(1).trim(); }
+    else if (rest) return null;
+    // repl({"regex": ..., "replacement": ..., "flags": ...}), its strings read as
+    // written: a regex's backslashes are the regex's.
+    let repl = null, value;
+    if (op !== 'remove') {
+      const r = /^repl\((.*)\)$/s.exec(raw);
+      if (r) {
+        const parts = {};
+        for (const m of r[1].matchAll(/"(regex|replacement|flags)"\s*:\s*"((?:[^"\\]|\\.)*)"/g)) parts[m[1]] = m[2].replace(/\\"/g, '"');
+        if (parts.regex === undefined) return null;
+        const lit = /^\/(.+)\/([dgimsuvy]*)$/s.exec(parts.regex);
+        try { repl = lit ? new RegExp(lit[1], lit[2]) : new RegExp(parts.regex, parts.flags || ''); } catch (e) { return null; }
+        repl.to = (parts.replacement || '').replace(/\\\\/g, '\\');
+      } else {
+        try { value = fromJson(raw); } catch (e) { return null; }
+      }
+    }
+
+    // Every node the path reaches: { parent, key, value }.
+    const find = root => {
+      let nodes = [{ parent: null, key: null, value: root }];
+      const isObj = v => v !== null && typeof v === 'object';
+      const children = v => Array.isArray(v) ? v.map((x, k) => [k, x]) : Object.entries(v);
+      for (const step of steps) {
+        const next = [];
+        for (const n of nodes) {
+          const v = n.value;
+          if (!isObj(v)) continue;
+          switch (step.kind) {
+            case 'key': if (own(v, step.key)) next.push({ parent: v, key: step.key, value: v[step.key] }); break;
+            case 'index':
+              if (Array.isArray(v)) {
+                const k = step.index < 0 ? v.length + step.index : step.index;
+                if (k >= 0 && k < v.length) next.push({ parent: v, key: k, value: v[k] });
+              }
+              break;
+            case 'all': for (const [k, x] of children(v)) next.push({ parent: v, key: k, value: x }); break;
+            case 'filter':
+              if (Array.isArray(v)) { for (const [k, x] of children(v)) if (step.test(x)) next.push({ parent: v, key: k, value: x }); }
+              else if (step.test(v)) next.push(n);
+              break;
+            case 'below': {
+              const seen = new Set();
+              const walk = o => {
+                if (!isObj(o) || seen.has(o) || seen.size > 100000) return;
+                seen.add(o);
+                for (const [k, x] of children(o)) {
+                  if (k === step.key) next.push({ parent: o, key: k, value: x });
+                  walk(x);
+                }
+              };
+              walk(v);
+              break;
+            }
+          }
+        }
+        nodes = next;
+        if (!nodes.length) break;
+      }
+      return nodes;
+    };
+
+    return {
+      // Whether the query finds anything in root.
+      matches: root => { try { return find(root).length > 0; } catch (e) { return false; } },
+      // Makes the edit in root; how many places it changed.
+      apply: root => {
+        let found;
+        try { found = find(root); } catch (e) { return 0; }
+        let n = 0;
+        if (op === 'remove') {
+          // From each array, the last first, so the earlier positions hold.
+          const fromArrays = found.filter(f => Array.isArray(f.parent)).sort((a, b) => b.key - a.key);
+          for (const f of fromArrays) { f.parent.splice(f.key, 1); n++; }
+          for (const f of found) if (f.parent && !Array.isArray(f.parent)) { delete f.parent[f.key]; n++; }
+          return n;
+        }
+        for (const f of found) {
+          if (repl) {
+            if (f.parent && typeof f.value === 'string') { f.parent[f.key] = f.value.replace(repl, repl.to); n++; }
+          } else if (op === 'set') {
+            if (f.parent) { f.parent[f.key] = fromJson(raw); n++; }
+          } else if (f.value !== null && typeof f.value === 'object' && !Array.isArray(f.value)
+                     && value !== null && typeof value === 'object' && !Array.isArray(value)) {
+            Object.assign(f.value, fromJson(raw)); n++;
+          } else if (Array.isArray(f.value)) { f.value.push(...[].concat(fromJson(raw))); n++; }
+          else if (f.parent && typeof f.value === 'string' && typeof value === 'string') { f.parent[f.key] = f.value + value; n++; }
+        }
+        return n;
+      },
+    };
+  };
+
+  // A JSON answer's text with a query's edit made, or as it came.
+  const editJsonText = query => {
+    const q = jsonQuery(query);
+    if (!q) return null;
+    return text => {
+      let o;
+      try { o = fromJson(text); } catch (e) { return text; }
+      return q.apply(o) ? toJson(o) : text;
+    };
+  };
+
+  // The fetches needle picks answered at once, without asking the server: with
+  // bodyText's empty answers, or (anyBody, for trusted-prevent-fetch only) any text.
+  const stopFetches = (needle, directive, anyBody) => {
+    if (!needle || typeof win.fetch !== 'function') return;
+    const tests = requestTests(needle);
+    wrap(win, 'fetch', (target, self, args) => {
+      let details;
+      try { details = fetchDetails(args); } catch (e) { return apply(target, self, args); }
+      if (!passes(tests, details)) return apply(target, self, args);
+      const special = /^(emptyObj|emptyArr|length:.*)?$/.test(directive || '');
+      const response = new Response(anyBody && !special ? String(directive) : bodyText(directive), { status: 200, statusText: 'OK' });
+      try {
+        defineProperty(response, 'url', { value: details.url });
+        defineProperty(response, 'type', { value: 'basic' });
+      } catch (e) { }
+      return Promise.resolve(response);
+    });
+  };
+
+  // The object a dotted name like "Node.prototype" leads to off window, and the last name.
+  const ownerOf = chain => {
+    const names = String(chain || '').split('.');
+    const name = names.pop();
+    let owner = win;
+    for (const n of names) {
+      try { owner = owner[n]; } catch (e) { return null; }
+      if (owner === null || owner === undefined) return null;
+    }
+    return name ? { owner, name } : null;
+  };
+
   // The values set-constant can give (strings are kept to the harmless).
   const constant = raw => {
     switch (raw) {
@@ -396,7 +826,8 @@
       const empty = node => {
         if (!node || !nameOk(node.nodeName.toLowerCase())) return;
         const text = node.textContent;
-        if (text !== '' && textOk(text)) node.textContent = '';
+        if (text === '' || !textOk(text)) return;
+        try { node.textContent = node.nodeName === 'SCRIPT' ? scriptText('') : ''; } catch (e) { }
       };
       const check = node => {
         empty(node);
@@ -433,35 +864,7 @@
       });
     },
 
-    'no-fetch-if'(needle, directive) {
-      if (!needle || typeof win.fetch !== 'function') return;
-      const tests = requestTests(needle);
-      wrap(win, 'fetch', (target, self, args) => {
-        const details = {};
-        try {
-          const [input, init] = args;
-          if (input instanceof Request) {
-            for (const k of ['url', 'method', 'mode', 'credentials', 'cache', 'redirect', 'referrer', 'referrerPolicy', 'integrity'])
-              details[k] = input[k];
-          } else {
-            details.url = new URL(String(input), location.href).href;
-            details.method = 'GET';
-          }
-          if (init && typeof init === 'object')
-            for (const k of Object.keys(init)) {
-              const v = init[k];
-              details[k] = typeof v === 'string' ? v : (v === null || v === undefined ? '' : JSON.stringify(v));
-            }
-        } catch (e) { return apply(target, self, args); }
-        if (!passes(tests, details)) return apply(target, self, args);
-        const response = new Response(bodyText(directive), { status: 200, statusText: 'OK' });
-        try {
-          defineProperty(response, 'url', { value: details.url });
-          defineProperty(response, 'type', { value: 'basic' });
-        } catch (e) { }
-        return Promise.resolve(response);
-      });
-    },
+    'no-fetch-if'(needle, directive) { stopFetches(needle, directive, false); },
 
     'no-xhr-if'(needle, directive) {
       if (!needle || !win.XMLHttpRequest) return;
@@ -513,43 +916,132 @@
     },
 
     'json-prune'(prune, needed) {
-      if (!prune) return;
-      const toPaths = s => String(s || '').split(/\s+/).filter(Boolean).map(p => p.split('.'));
-      const prunePaths = toPaths(prune), neededPaths = toPaths(needed);
-      const wild = s => s === '[]' || s === '*';
-      const pick = s => s === '[-]' || s === '{-}';
-      const keys = o => Array.isArray(o) ? o.map((_, i) => i) : Object.keys(o);
-      const has = (o, segs, i = 0) => {
-        if (i === segs.length) return true;
-        if (o === null || typeof o !== 'object') return false;
-        const s = segs[i];
-        if (wild(s) || pick(s)) return keys(o).some(k => has(o[k], segs, i + 1));
-        return own(o, s) && has(o[s], segs, i + 1);
-      };
-      const remove = (o, segs, i = 0) => {
-        if (o === null || typeof o !== 'object' || i >= segs.length) return;
-        const s = segs[i], last = i === segs.length - 1;
-        if (pick(s)) {
-          // "[-]": take out the whole element that holds the rest of the path.
-          const rest = segs.slice(i + 1);
-          if (Array.isArray(o)) { for (let k = o.length - 1; k >= 0; k--) if (has(o[k], rest)) o.splice(k, 1); }
-          else for (const k of Object.keys(o)) if (has(o[k], rest)) delete o[k];
-          return;
-        }
-        for (const k of wild(s) ? keys(o) : (own(o, s) ? [s] : [])) {
-          if (last) delete o[k]; else remove(o[k], segs, i + 1);
-        }
-      };
-      const prune1 = o => {
-        try {
-          if (o === null || typeof o !== 'object') return o;
-          if (neededPaths.length && !neededPaths.every(p => has(o, p))) return o;
-          for (const p of prunePaths) remove(o, p);
-        } catch (e) { }
-        return o;
-      };
+      const p = pruner(prune, needed);
+      if (!p) return;
+      const prune1 = o => { p(o); return o; };
       wrap(JSON, 'parse', (target, self, args) => prune1(apply(target, self, args)));
       if (win.Response) wrap(Response.prototype, 'json', (target, self, args) => apply(target, self, args).then(prune1));
+    },
+
+    // The same for answers to fetches and XMLHttpRequests, before the page
+    // reads them (propsToMatch picks which, as no-fetch-if's needle does).
+    'json-prune-fetch-response'(prune, needed, ...rest) {
+      const edit = pruneText(prune, needed);
+      if (edit) editFetchResponses(requestTests(varargs(rest).propsToMatch || ''), edit);
+    },
+    'json-prune-xhr-response'(prune, needed, ...rest) {
+      const edit = pruneText(prune, needed);
+      if (edit) editXhrResponses(requestTests(varargs(rest).propsToMatch || ''), edit);
+    },
+    'json-edit-fetch-response'(query, ...rest) {
+      const edit = editJsonText(query);
+      if (edit) editFetchResponses(requestTests(varargs(rest).propsToMatch || ''), edit);
+    },
+    'json-edit-xhr-response'(query, ...rest) {
+      const edit = editJsonText(query);
+      if (edit) editXhrResponses(requestTests(varargs(rest).propsToMatch || ''), edit);
+    },
+
+    // Trusted: text replaced in the answers to the requests propsToMatch picks.
+    'trusted-replace-fetch-response'(pattern, replacement, propsToMatch) {
+      const edit = replacer(pattern, replacement);
+      if (edit) editFetchResponses(requestTests(propsToMatch || ''), edit);
+    },
+    'trusted-replace-xhr-response'(pattern, replacement, propsToMatch) {
+      const edit = replacer(pattern, replacement);
+      if (edit) editXhrResponses(requestTests(propsToMatch || ''), edit);
+    },
+
+    // Trusted: what a function is handed (argument argPos) edited by a query
+    // before it gets it, on a copy: JSON.stringify, say, writing a request.
+    'trusted-edit-inbound-object'(chain, argPos, query) {
+      const q = jsonQuery(query), at = ownerOf(chain);
+      if (!q || !at) return;
+      const pos = parseInt(argPos, 10) || 0;
+      const clone = win.structuredClone;
+      wrap(at.owner, at.name, (target, self, args) => {
+        const value = args[pos];
+        if (value !== null && typeof value === 'object' && q.matches(value)) {
+          let copy = null;
+          try { copy = clone ? apply(clone, win, [value]) : fromJson(toJson(value)); }
+          catch (e) { try { copy = fromJson(toJson(value)); } catch (x) { } }
+          if (copy !== null) {
+            q.apply(copy);
+            args = Array.from(args);
+            args[pos] = copy;
+          }
+        }
+        return apply(target, self, args);
+      });
+    },
+
+    // Trusted: a frame added through method (Node.prototype.appendChild) gets
+    // this window's prop (its trapped fetch), so the page can't take a clean
+    // one from a frame it makes.
+    'trusted-prevent-dom-bypass'(method, prop) {
+      const at = ownerOf(method);
+      if (!at || !prop) return;
+      const share = frame => {
+        try {
+          const w = frame.contentWindow;
+          if (w && w !== win) defineProperty(w, prop, { configurable: true, writable: true, value: win[prop] });
+        } catch (e) { }
+      };
+      wrap(at.owner, at.name, (target, self, args) => {
+        const result = apply(target, self, args);
+        try {
+          for (const node of args) {
+            if (!node || (node.nodeType !== 1 && node.nodeType !== 11)) continue;
+            if (node.nodeName === 'IFRAME') share(node);
+            else if (node.querySelectorAll) for (const f of node.querySelectorAll('iframe')) share(f);
+          }
+        } catch (e) { }
+        return result;
+      });
+    },
+
+    // Trusted: as no-fetch-if, with any answer text.
+    'trusted-prevent-fetch'(needle, body) { stopFetches(needle, body, true); },
+
+    // Trusted: text replaced in the page's own elements of a kind (its inline
+    // scripts, say) as they arrive, before a script runs. Options after:
+    // sedCount n (stop after n), condition /re/ (only text it matches),
+    // excludes /re/ (never text it matches: one already edited, say).
+    'replace-node-text'(nodeName, pattern, replacement, ...rest) {
+      const edit = replacer(pattern, replacement);
+      if (!nodeName || !edit || !Observer) return;
+      const options = varargs(rest);
+      const most = parseInt(options.sedCount, 10) || 0;
+      const condition = options.condition ? toPattern(options.condition) : null;
+      const excludes = options.excludes ? toPattern(options.excludes) : null;
+      const nameRe = /^\/.+\/[a-z]*$/.test(nodeName) ? toPattern(nodeName) : null;
+      const wanted = nodeName.toLowerCase();
+      const nameOk = n => nameRe ? nameRe(n) : n === wanted;
+      const edited = new WeakSet();
+      let count = 0, observer = null;
+      const change = node => {
+        if (!node || edited.has(node) || !nameOk(node.nodeName.toLowerCase())) return;
+        const text = node.textContent;
+        if (!text || (condition && !condition(text)) || (excludes && excludes(text))) return;
+        const next = edit(text);
+        if (next === text) return;
+        edited.add(node);
+        try { node.textContent = node.nodeName === 'SCRIPT' ? scriptText(next) : next; } catch (e) { return; }
+        if (most > 0 && ++count >= most && observer) observer.disconnect();
+      };
+      const check = node => {
+        change(node);
+        // A script's text arrives as a text node after the script itself.
+        if (node.nodeType === 3) change(node.parentNode);
+      };
+      observer = new Observer(records => {
+        for (const r of records) for (const node of r.addedNodes) check(node);
+      });
+      observer.observe(doc, { childList: true, subtree: true });
+      if (doc.documentElement) {
+        const walker = doc.createTreeWalker(doc.documentElement, NodeFilter.SHOW_ELEMENT);
+        for (let n = walker.currentNode; n; n = walker.nextNode()) change(n);
+      }
     },
 
     'set-local-storage-item': storageSetter('localStorage'),

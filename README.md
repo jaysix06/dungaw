@@ -27,6 +27,7 @@ Pages are drawn by **WebView2**, the Microsoft Edge engine that comes with Windo
   - Ad elements are hidden with a stylesheet added before the page draws, so you never see them appear and disappear.
   - On YouTube, which serves its ads from the same servers as its videos, the ad schedule is taken out of the player's data before the player reads it; an ad that plays anyway is muted and skipped as soon as YouTube allows.
   - Scriptlets: where the lists ask for one (`example.com##+js(...)`), a small script runs in the page before any of its own, to stop an "ad blocker detected" wall, a pop-under or ads announced in the page's own data. Each frame runs the ones for its own site. The names and arguments are uBlock's, so the lists' rules work as written; the scripts are Dungaw's own (`src/Dungaw.Core/Shield/scriptlets.js`), and they send nothing anywhere.
+  - uBlock's "trusted" scriptlets, which rewrite what a page sends and receives, or splice code from the list into the page's own script, run only from uBlock's own lists (from ublockorigin.github.io, never a list you add) and only on YouTube's sites (youtube.com, youtube-nocookie.com, youtubekids.com). That's where uBlock's fixes for YouTube's "ad blockers are not allowed" wall need them; anywhere else they're skipped.
   - Tracking parameters the lists name (`fbclid`, `ocid` on MSN and the like) are taken out of a page's address before it's asked for, so the site never sees them and they stay out of your history.
   - The blocker is on by default. The shield in the address bar turns it off for one site.
 - **Hide anything, for good** (Ctrl+Shift+H). Point at a cookie banner, a newsletter pop-up or a rail of "related" links and click: it's gone, and still gone on that site next time, before the page draws. ↑/↓ pick a bigger or smaller element. Ctrl+Shift+U lists what's hidden on the site, with Unhide.
@@ -58,7 +59,7 @@ Pages are drawn by **WebView2**, the Microsoft Edge engine that comes with Windo
 
 It skips rules that need more than it has:
 
-- uBlock's "trusted" scriptlets, and the rarer scriptlets Dungaw's library hasn't got (it has 26 of the ones the lists use most)
+- uBlock's "trusted" scriptlets anywhere but YouTube's sites, and the rarer scriptlets Dungaw's library hasn't got (it has 36 of the ones the lists use most)
 - procedural hiding (`:has-text()` and similar)
 - HTML filtering
 - `$redirect` and `$csp`, and `$removeparam` on anything but a page's own address

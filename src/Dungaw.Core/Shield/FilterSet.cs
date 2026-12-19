@@ -23,11 +23,15 @@ public sealed class FilterSet
     }
 
     /// The lists are read side by side (most of the work), then filed in the order given.
-    public static FilterSet FromLists(IEnumerable<string> listTexts)
+    public static FilterSet FromLists(IEnumerable<string> listTexts) =>
+        FromLists(listTexts.Select(text => (text, false)));
+
+    /// The same, with which lists are uBlock's own (FilterListInfo.Trusted).
+    public static FilterSet FromLists(IEnumerable<(string Text, bool Trusted)> listTexts)
     {
         var texts = listTexts.ToArray();
         var lists = new List<FilterParser.Line>[texts.Length];
-        Parallel.For(0, texts.Length, i => lists[i] = FilterParser.ParseList(texts[i]));
+        Parallel.For(0, texts.Length, i => lists[i] = FilterParser.ParseList(texts[i].Text, texts[i].Trusted));
         var builder = new FilterSetBuilder();
         foreach (var list in lists)
             foreach (var line in list) builder.Add(line);

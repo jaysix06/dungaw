@@ -10,6 +10,11 @@ public sealed record FilterListInfo(string Id, string Name, string Url, bool OnB
 
     /// How old the copy on disk may get before it's downloaded again.
     public TimeSpan RefreshAfter { get; init; } = TimeSpan.FromDays(1);
+
+    /// uBlock Origin's own lists, from ublockorigin.github.io: their "trusted"
+    /// scriptlets may run, on YouTube's sites only (ScriptletFilters). Never a
+    /// list added by address.
+    public bool Trusted { get; init; }
 }
 
 /// The filter lists the blocker can use, and the copies of them kept on disk.
@@ -32,11 +37,12 @@ public sealed class FilterLists
         {
             AlsoUrl = "https://ublockorigin.github.io/uAssets/filters/quick-fixes.txt",
             RefreshAfter = TimeSpan.FromHours(8),
+            Trusted = true,
         },
-        new("ublock-privacy", "uBlock filters – Privacy", "https://ublockorigin.github.io/uAssets/filters/privacy.txt", true),
+        new("ublock-privacy", "uBlock filters – Privacy", "https://ublockorigin.github.io/uAssets/filters/privacy.txt", true) { Trusted = true },
         new("peter-lowe", "Peter Lowe's ad and tracking server list",
             "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&showintro=0&mimetype=plaintext", true),
-        new("ublock-annoyances", "uBlock filters – Annoyances", "https://ublockorigin.github.io/uAssets/filters/annoyances.txt", false),
+        new("ublock-annoyances", "uBlock filters – Annoyances", "https://ublockorigin.github.io/uAssets/filters/annoyances.txt", false) { Trusted = true },
         new("easylist-cookie", "EasyList Cookie List", "https://secure.fanboy.co.nz/fanboy-cookiemonster.txt", false),
     ];
 

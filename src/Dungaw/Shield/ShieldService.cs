@@ -94,8 +94,9 @@ public sealed class ShieldService
         {
             _set = await Task.Run(() =>
             {
-                var texts = lists.Select(_lists.Cached).OfType<string>().ToList();
-                if (texts.Count == 0) texts.Add(BuiltinFilters.Text);
+                var texts = lists.Select(l => (Text: _lists.Cached(l), l.Trusted))
+                    .Where(t => t.Text is not null).Select(t => (t.Text!, t.Trusted)).ToList();
+                if (texts.Count == 0) texts.Add((BuiltinFilters.Text, false));
                 return FilterSet.FromLists(texts);
             });
         }
