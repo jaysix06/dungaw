@@ -165,6 +165,51 @@ public sealed class FilterLists
     }
 
 
+    // ------------------------------------------------------------ YouTube rules
+
+    /// Where fresher YouTube rules come from: this repository's own file, as on main.
+    public const string YouTubeRulesUrl = "https://raw.githubusercontent.com/jaysix06/dungaw/main/filters/youtube.json";
+    public static readonly TimeSpan YouTubeRulesRefreshAfter = TimeSpan.FromHours(8);
+
+    string YouTubeRulesPath => Path.Combine(_folder, "youtube.json");
+
+    /// The last copy downloaded that passed its checks, or the one built in.
+    public YouTubeRules CurrentYouTubeRules()
+    {
+        try
+        {
+            if (File.Exists(YouTubeRulesPath) && YouTubeRules.Parse(File.ReadAllText(YouTubeRulesPath)) is { } saved)
+                return saved;
+        }
+        catch (IOException) { }
+        return YouTubeRules.Bundled;
+    }
+
+    public bool YouTubeRulesNeedRefresh(DateTime utcNow) =>
+        !File.Exists(YouTubeRulesPath) || utcNow - File.GetLastWriteTimeUtc(YouTubeRulesPath) > YouTubeRulesRefreshAfter;
+
+    /// Downloads the YouTube rules. Saved only if they pass every check, so the
+    /// copy on disk is always the last good one; true when a new copy was saved.
+    /// A copy refused (or a failed download) leaves the old one, and its date,
+    /// so it's tried again at the next refresh.
+    public async Task<bool> DownloadYouTubeRulesAsync(CancellationToken cancel = default)
+    {
+        try
+        {
+            using var response = await _http.GetAsync(YouTubeRulesUrl, HttpCompletionOption.ResponseHeadersRead, cancel).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > YouTubeRules.MostBytes) return false;
+            var text = await response.Content.ReadAsStringAsync(cancel).ConfigureAwait(false);
+            if (YouTubeRules.Parse(text) is not { } rules) return false;
+            bool same = File.Exists(YouTubeRulesPath) && File.ReadAllText(YouTubeRulesPath) == text;
+            await Store.JsonStore.WriteAtomicAsync(YouTubeRulesPath, text, cancel).ConfigureAwait(false);
+            return !same;
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException)
+        {
+            return false;
+        }
+    }
+
     /// Guards against saving an error page in place of a list.
     static bool LooksLikeFilterList(string text)
     {

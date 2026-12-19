@@ -1,0 +1,51 @@
+{
+  "format": 1,
+  "about": "What Dungaw's blocker looks for on YouTube: names and page parts only, never code. Dungaw ships this copy and fetches this file from GitHub every 8 hours; a copy that fails its checks is ignored. See src/Dungaw.Core/Shield/YouTubeRules.cs.",
+  "hosts": [
+    "youtube.com",
+    "www.youtube.com",
+    "m.youtube.com",
+    "music.youtube.com",
+    "youtube-nocookie.com",
+    "www.youtube-nocookie.com"
+  ],
+  "adKeys": [
+    "adPlacements",
+    "adSlots",
+    "playerAds",
+    "adBreakHeartbeatParams"
+  ],
+  "playerMarkers": [
+    "streamingData",
+    "videoDetails",
+    "playabilityStatus"
+  ],
+  "player": "#movie_player, .html5-video-player",
+  "adShowing": [
+    "ad-showing",
+    "ad-interrupting"
+  ],
+  "skipButtons": [
+    ".ytp-skip-ad-button",
+    ".ytp-ad-skip-button",
+    ".ytp-ad-skip-button-modern"
+  ],
+  "hide": [
+    "ytd-ad-slot-renderer",
+    "ytd-in-feed-ad-layout-renderer",
+    "ytd-banner-promo-renderer",
+    "ytd-statement-banner-renderer",
+    "ytd-promoted-sparkles-web-renderer",
+    "ytd-promoted-video-renderer",
+    "ytd-display-ad-renderer",
+    "ytd-companion-slot-renderer",
+    "ytd-player-legacy-desktop-watch-ads-renderer",
+    "#player-ads",
+    "#masthead-ad",
+    ".ytp-ad-overlay-container",
+    ".ytp-featured-product",
+    "ytd-engagement-panel-section-list-renderer[target-id=\"engagement-panel-ads\"]",
+    "ytd-rich-item-renderer:has(ytd-ad-slot-renderer)",
+    "ytm-promoted-sparkles-web-renderer"
+  ]
+}

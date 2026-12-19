@@ -13,6 +13,9 @@
   <ItemGroup>
     <!-- The scriptlets the blocker runs in pages (ScriptletFilters.Library). -->
     <EmbeddedResource Include="Shield\scriptlets.js" LogicalName="Dungaw.Shield.scriptlets.js" />
+    <!-- What the blocker looks for on YouTube, as built in; fresher copies come
+         from this repository (YouTubeRules, FilterLists.DownloadYouTubeRulesAsync). -->
+    <EmbeddedResource Include="..\..\filters\youtube.json" LogicalName="Dungaw.Shield.youtube.json" />
   </ItemGroup>
 
 </Project>

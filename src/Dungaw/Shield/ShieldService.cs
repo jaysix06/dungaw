@@ -19,6 +19,8 @@ public sealed class ShieldService
     readonly FilterLists _lists = new(AppInfo.PathFor("Filters"));
     readonly DispatcherQueueTimer _refreshTimer;
     volatile FilterSet _set = FilterSet.Empty;
+    /// What the YouTube script looks for: the last good copy downloaded, or the built-in one.
+    volatile YouTubeRules _youTube = YouTubeRules.Bundled;
     bool _building;
 
     /// Raised on the UI thread when a new set of rules is in use.
@@ -59,6 +61,7 @@ public sealed class ShieldService
     /// downloads any that are missing or more than a day old.
     public async Task StartAsync()
     {
+        _youTube = await Task.Run(() => _lists.CurrentYouTubeRules());
         await RebuildAsync();
         _refreshTimer.Start();
         _ = RefreshAsync(force: false);
@@ -66,10 +69,20 @@ public sealed class ShieldService
 
     public async Task RefreshAsync(bool force)
     {
+        if (force || _lists.YouTubeRulesNeedRefresh(DateTime.UtcNow)) _ = RefreshYouTubeRulesAsync();
         var due = EnabledLists().Where(l => force || _lists.NeedsRefresh(l, DateTime.UtcNow)).ToList();
         if (due.Count == 0) return;
         var results = await Task.WhenAll(due.Select(l => _lists.DownloadAsync(l)));
         if (results.Any(ok => ok)) await RebuildAsync();
+    }
+
+    /// Fetches the YouTube rules; a new copy that passes its checks is used at
+    /// once, by pages from then on.
+    async Task RefreshYouTubeRulesAsync()
+    {
+        if (!await _lists.DownloadYouTubeRulesAsync()) return;
+        _youTube = await Task.Run(() => _lists.CurrentYouTubeRules());
+        _queue.TryEnqueue(() => Updated?.Invoke());
     }
 
     /// Builds the rules again from the enabled lists, off the UI thread.
@@ -154,7 +167,7 @@ public sealed class ShieldService
         // pages, so its ad-blocker wall has no reason to go up (the ads are taken
         // out of the player's data instead: YouTubeScript).
         if (uri.Contains("static.doubleclick.net/instream/ad_status.js", StringComparison.Ordinal)
-            && YouTubeHosts.Contains(Domains.HostOf(page))) return;
+            && _youTube.IsYouTube(Domains.HostOf(page))) return;
         var result = _set.Network.Match(Request.Create(uri, page, TypeOf(context)));
         if (!result.Blocked) return;
         e.Response = environment.CreateWebResourceResponse(null, 403, "Blocked", "");
@@ -195,15 +208,16 @@ public sealed class ShieldService
     {
         // The same for every page until the rules change: made once, not per tab.
         var set = _set;
-        if (_shared is { } made && made.For == set) return made.Script;
-        var script = MakeSharedScript(set);
-        _shared = (set, script);
+        var youTube = _youTube;
+        if (_shared is { } made && made.For == set && made.YouTube == youTube) return made.Script;
+        var script = MakeSharedScript(set, youTube);
+        _shared = (set, youTube, script);
         return script;
     }
 
-    (FilterSet For, string Script)? _shared;
+    (FilterSet For, YouTubeRules YouTube, string Script)? _shared;
 
-    static string MakeSharedScript(FilterSet set)
+    static string MakeSharedScript(FilterSet set, YouTubeRules youTube)
     {
         var css = JsText.Of(set.Cosmetic.SharedCss());
         return $$"""
@@ -217,7 +231,7 @@ public sealed class ShieldService
               if (p) { if (p.noShared) return; __dungawPrune(s, p.remove); }
               document.adoptedStyleSheets = [...document.adoptedStyleSheets, s];
             })();
-            """ + YouTubeScript;
+            """ + YouTubeScript(youTube);
     }
 
     // ------------------------------------------------------------ addresses
@@ -313,16 +327,12 @@ public sealed class ShieldService
 
     // ------------------------------------------------------------ YouTube
 
-    /// YouTube's own hosts, where its ads are announced in the player's data.
-    static readonly string[] YouTubeHosts =
-        ["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtube-nocookie.com", "www.youtube-nocookie.com"];
-
     /// YouTube's ads, which no network rule stops: YouTube announces them in the
     /// player's own data (the page's ytInitialPlayerResponse, then each player
     /// answer) and plays them from the same servers as the video. So on its
-    /// hosts, in every frame, this takes the ad schedule (adPlacements, adSlots,
-    /// playerAds, adBreakHeartbeatParams) out of anything shaped like a player
-    /// answer, as the page parses it, before the player reads it: on its own, as
+    /// hosts, in every frame, this takes the ad schedule (the rules' adKeys:
+    /// adPlacements, adSlots...) out of anything shaped like a player answer
+    /// (holding one of the rules' playerMarkers), as the page parses it, before the player reads it: on its own, as
     /// another answer's playerResponse, in a list of those (get_watch), or sent
     /// ahead with a link (resolve_url). The blank frames YouTube makes inside its
     /// pages are covered too: their fetch and JSON would hand a player its ads
@@ -338,19 +348,36 @@ public sealed class ShieldService
     ///
     /// Part of the shared script, so it's in every page; where the blocker is
     /// off, the page script says so (its plan's off) and this leaves things be.
-    static readonly string YouTubeScript = $$"""
+    ///
+    /// The names and selectors it looks for are data (YouTubeRules), handed in as
+    /// JSON: they're only ever compared, looked up or used as CSS, never run.
+    static string YouTubeScript(YouTubeRules rules)
+    {
+        static JsonArray Array(string[] items) => new([.. items.Select(s => (JsonNode?)s)]);
+        var data = new JsonObject
+        {
+            ["hosts"] = Array(rules.Hosts),
+            ["adKeys"] = Array(rules.AdKeys),
+            ["markers"] = Array(rules.PlayerMarkers),
+            ["player"] = rules.Player,
+            ["adShowing"] = Array(rules.AdShowing),
+            ["skip"] = Array(rules.SkipButtons),
+            ["hide"] = rules.HideCss(),
+        }.ToJsonString();
+        return $$"""
         (() => {
+          const y = {{data}};
           // A blank frame has no host of its own: it's the page's that made it.
           const hostOf = w => {
             try { while (!w.location.hostname && w.parent !== w) w = w.parent; return w.location.hostname; }
             catch (e) { return ''; }
           };
-          if (!{{JsText.Of(YouTubeHosts)}}.includes(hostOf(window)) || window.__dungawYouTube) return;
+          if (!y.hosts.includes(hostOf(window)) || window.__dungawYouTube) return;
           Object.defineProperty(window, '__dungawYouTube', { value: true });
           const off = () => { const p = document.__dungawPlan; return !!(p && p.off); };
-          const adKeys = ['adPlacements', 'adSlots', 'playerAds', 'adBreakHeartbeatParams'];
-          const isPlayer = o => !!o && typeof o === 'object' && !Array.isArray(o)
-            && ('streamingData' in o || 'videoDetails' in o || 'playabilityStatus' in o);
+          const adKeys = y.adKeys;
+          const isPlayer = o => !!o && typeof o === 'object' && !Array.isArray(o) && y.markers.some(k => k in o);
+          const find = (root, selector) => { try { return root.querySelector(selector); } catch (e) { return null; } };
           const strip = o => {
             try {
               if (!o || typeof o !== 'object' || off()) return o;
@@ -388,7 +415,7 @@ public sealed class ShieldService
           const watched = new WeakSet();
           const check = () => {
             if (off()) return;
-            const player = document.querySelector('#movie_player, .html5-video-player');
+            const player = find(document, y.player);
             if (!player) return;
             if (!watched.has(player)) {
               watched.add(player);
@@ -396,10 +423,12 @@ public sealed class ShieldService
             }
             const video = player.querySelector('video');
             if (!video) return;
-            if (player.classList.contains('ad-showing') || player.classList.contains('ad-interrupting')) {
+            if (y.adShowing.some(c => player.classList.contains(c))) {
               if (!video.muted) { video.muted = true; mutedHere = true; }
-              const skip = player.querySelector('.ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern');
-              if (skip) skip.click();
+              for (const selector of y.skip) {
+                const skip = find(player, selector);
+                if (skip) { skip.click(); break; }
+              }
             } else if (mutedHere) { video.muted = false; mutedHere = false; }
           };
           setInterval(check, 300);
@@ -408,17 +437,11 @@ public sealed class ShieldService
           // where the blocker is off, whichever of the two runs first).
           const sheet = new CSSStyleSheet();
           Object.defineProperty(window, '__dungawYouTubeSheet', { value: sheet });
-          sheet.replaceSync(`
-            ytd-ad-slot-renderer, ytd-in-feed-ad-layout-renderer, ytd-banner-promo-renderer,
-            ytd-statement-banner-renderer, ytd-promoted-sparkles-web-renderer, ytd-promoted-video-renderer,
-            ytd-display-ad-renderer, ytd-companion-slot-renderer, ytd-player-legacy-desktop-watch-ads-renderer,
-            #player-ads, #masthead-ad, .ytp-ad-overlay-container, .ytp-featured-product,
-            ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-ads"],
-            ytd-rich-item-renderer:has(ytd-ad-slot-renderer), ytm-promoted-sparkles-web-renderer
-            { display: none !important; }`);
+          sheet.replaceSync(y.hide);
           if (!off()) document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
         })();
         """;
+    }
 
     /// Replaces what's hidden on an open page (after Unhide), without reloading it.
     public string UserCssScript(string host)
