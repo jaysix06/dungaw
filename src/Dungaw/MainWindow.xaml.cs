@@ -32,6 +32,10 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         AddressBox.RegisterPropertyChangedCallback(AutoSuggestBox.IsSuggestionListOpenProperty, OnSuggestionListOpenChanged);
+        // The field above the page is placed by the window's middle: the window
+        // changing width moves it even when the strip it sits in keeps its own
+        // (back from full screen, the strip is the width it was before).
+        Root.SizeChanged += (_, _) => SizeTitleAddress();
         SetUpAddressGlow();
         SetUpAddressMenu();
         Look.GlassLook.Dress(ShieldFlyout);

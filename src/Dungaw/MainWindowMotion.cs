@@ -304,6 +304,9 @@ public sealed partial class MainWindow
             if (turn != _fullScreenTurn) return;
         }
         ApplyFullScreen(on);
+        // Placed again once the window and the side have their sizes back: what was
+        // measured on the way out mixes the full screen's width with the strip's.
+        if (!on) DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, SizeTitleAddress);
         if (!fade) return;
         Motion.FadeTo(Root, 1, 1);
         // A moment's pause, so the page has drawn itself at its new size before it shows.
