@@ -12,6 +12,9 @@
     ],
     "changed": [
       "The welcome is new: a pane of glass with light falling through a window behind it, which opens onto your tabs at the end. It shows once more after this update, with the choices you've made already picked; Skip changes nothing.",
+      "Eight new pictures for the wall behind blank tabs replace the old photos: Scarlet Tree, Point of View, Autumn Run, Komona sunset, Mountain, The Great Wave, Junks in Inatori Bay and Red Sunset on the Dnieper. If you had one of the old ones, you get the new one nearest it, in the style you had.",
+      "Blank tabs now show a picture by default: Scarlet Tree, drawn with the Atkinson style. If you never changed the wall, it's on for you too; Settings › Blank tab › None turns it off.",
+      "The wall's Diffused and Atkinson styles no longer turn the picture into its negative in the light theme.",
       "Dungaw looks for an update 3 seconds after it opens, instead of 10."
     ]
   },

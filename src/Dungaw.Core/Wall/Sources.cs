@@ -1,38 +1,43 @@
 namespace Dungaw.Wall;
 
-/// The set backgrounds: photographs from Wikimedia Commons' Featured pictures,
-/// bundled in Assets/Walls (credits in CREDITS.md there), and the plain colours
-/// and gradients, drawn at any size.
+/// The set backgrounds: pictures that may be shared freely, bundled in
+/// Assets/Walls (credits in CREDITS.md there), and the plain colours and
+/// gradients, drawn at any size.
 public static class Sources
 {
-    public sealed record Photo(string Id, string Name, string Credit)
+    public sealed record Photo(string Id, string Name, string Credit, string From)
     {
-        /// The photographer and licence, as each photo's licence asks to be shown.
-        public string CreditLine => $"Photo: {Credit}, from Wikimedia Commons";
+        /// The artist and licence, as the pictures' licences ask to be shown.
+        public string CreditLine => $"By {Credit}, from {From}";
     }
 
     public static readonly IReadOnlyList<Photo> Photos =
     [
-        new("aurora", "Aurora", "Stephan Sprinz, CC BY 4.0"),
-        new("lake", "Mountain lake", "Vyacheslav Argenberg, CC BY 4.0"),
-        new("winter", "Winter mountains", "Radek Kucharski, CC BY 4.0"),
-        new("glacier", "Glacier", "Vyacheslav Argenberg, CC BY 4.0"),
-        new("waves", "Breaking waves", "Christian Ferrer, CC BY 4.0"),
-        new("beach", "Beach sunset", "Christian Ferrer, CC BY 4.0"),
-        new("lavender", "Lavender field", "Wilfredor, CC0"),
-        new("city", "City at night", "Wilfredor, CC0"),
+        new("scarlet-tree", "Scarlet Tree", "axo1otl, CC BY-SA 4.0", "KDE Plasma"),
+        new("point-of-view", "Point of View", "David Revoy, CC BY 4.0", "peppercarrot.com"),
+        new("autumn-run", "Autumn Run", "David Revoy, CC BY 4.0", "peppercarrot.com"),
+        new("komona-sunset", "Komona sunset", "David Revoy, CC BY 4.0", "peppercarrot.com"),
+        new("mountain", "Mountain", "Andy Betts, CC BY-SA 4.0", "KDE Plasma"),
+        new("great-wave", "The Great Wave", "Katsushika Hokusai, restored by Bivano, CC0", "Wikimedia Commons"),
+        new("junks", "Junks in Inatori Bay", "Takahashi Shōtei, public domain", "Wikimedia Commons"),
+        new("red-sunset", "Red Sunset on the Dnieper", "Arkhip Kuindzhi, public domain", "Wikimedia Commons"),
     ];
 
-    /// A built-in id, as saved, to the photo it is now: the scenes Dungaw once
-    /// drew in code come back as the photo nearest them.
+    /// A built-in id, as saved, to the picture it is now: the photos before 1.1.25,
+    /// and the scenes Dungaw once drew in code, come back as the picture nearest them.
     public static Photo PhotoFor(string id) =>
-        Photos.FirstOrDefault(p => p.Id == id) ?? id switch
+        Find(id) ?? Find(id switch
         {
-            "hills" => Photos[1],
-            "sea" => Photos[5],
-            "bloom" => Photos[6],
-            _ => Photos[0],
-        };
+            "lake" or "winter" or "glacier" => "mountain",
+            "waves" or "sea" => "great-wave",
+            "beach" => "komona-sunset",
+            "lavender" or "bloom" or "hills" => "autumn-run",
+            "aurora" => "point-of-view",
+            "city" => "junks",
+            _ => "",
+        }) ?? Photos[0];
+
+    static Photo? Find(string id) => Photos.FirstOrDefault(p => p.Id == id);
 
     public static Pixels Solid(string hex, int width, int height)
     {

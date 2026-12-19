@@ -296,7 +296,7 @@
                     <!-- Blank tab -->
                     <StackPanel x:Name="WallSection" Style="{StaticResource Section}" Visibility="Collapsed">
                         <local:SettingCard Glyph="&#xE91B;" Header="Wall" Keywords="wallpaper background new tab photo picture"
-                                           Description="What a blank tab shows: a photo, a colour, a gradient or a picture of your own.">
+                                           Description="What a blank tab shows: one of eight pictures, a colour, a gradient or a picture of your own.">
                             <ComboBox x:Name="WallSourceBox" MinWidth="200" SelectionChanged="OnWallSourceChanged" />
                         </local:SettingCard>
                         <StackPanel x:Name="WallSourceExtras" Style="{StaticResource Nested}" Spacing="6">

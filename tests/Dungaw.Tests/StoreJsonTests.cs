@@ -75,6 +75,24 @@ public class StoreJsonTests
         Assert.All(Settings.ListsAddedIn2, id => Assert.True(Dungaw.Shield.FilterLists.Known.Single(l => l.Id == id).OnByDefault));
     }
 
+    [Theory]
+    // Never touched: as every older settings file holds it.
+    [InlineData("""{"source":"none","effect":"none","size":4,"contrast":1,"colored":true,"ramp":"classic"}""", "builtin:scarlet-tree", Wall.Effect.Atkinson)]
+    // Tried, then turned off; and one that's on.
+    [InlineData("""{"source":"none","effect":"dithered"}""", "none", Wall.Effect.Dithered)]
+    [InlineData("""{"source":"builtin:lake","effect":"none"}""", "builtin:lake", Wall.Effect.None)]
+    public void The_new_wall_reaches_those_who_never_chose_one_once(string wall, string source, Wall.Effect effect)
+    {
+        var settings = JsonSerializer.Deserialize($$"""{"revision":2,"wall":{{wall}}}""", StoreJson.Default.Settings)!;
+        Assert.True(settings.Upgrade());
+        Assert.Equal((source, effect), (settings.Wall.Source, settings.Wall.Effect));
+
+        // Turned off afterwards, it stays off.
+        (settings.Wall.Source, settings.Wall.Effect) = ("none", Wall.Effect.None);
+        Assert.False(settings.Upgrade());
+        Assert.Equal("none", settings.Wall.Source);
+    }
+
     [Fact]
     public void Session_is_written_as_before()
     {

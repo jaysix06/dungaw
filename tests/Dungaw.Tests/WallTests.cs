@@ -81,14 +81,19 @@ public class WallTests
     }
 
     [Fact]
-    public void Built_in_sources_are_photos_and_colours()
+    public void Built_in_sources_are_pictures_and_colours()
     {
-        // Each photo is bundled, and the scenes once drawn in code find a photo.
+        // Each picture is bundled and credited, and those Dungaw had before find one of them.
         var walls = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "Dungaw", "Assets", "Walls");
         foreach (var photo in Sources.Photos)
+        {
             Assert.True(File.Exists(Path.Combine(walls, photo.Id + ".jpg")), photo.Id);
-        foreach (var old in new[] { "hills", "sea", "aurora", "bloom", "gone" })
-            Assert.Contains(Sources.PhotoFor(old), Sources.Photos);
+            Assert.Contains(photo.Id + ".jpg", File.ReadAllText(Path.Combine(walls, "CREDITS.md")));
+        }
+        Assert.Equal(Sources.Photos.Count, Directory.GetFiles(walls, "*.jpg").Length);
+        foreach (var old in new[] { "aurora", "lake", "winter", "glacier", "waves", "beach", "lavender", "city", "hills", "sea", "bloom" })
+            Assert.NotEqual(Sources.Photos[0], Sources.PhotoFor(old));
+        Assert.Equal(Sources.Photos[0], Sources.PhotoFor("gone"));
         Assert.Equal(Pixels.Parse("#336699"), Sources.Solid("#336699", 2, 2)[1, 1]);
         var g = Sources.Gradient("#000000", "#FFFFFF", 1, 3);
         Assert.Equal(Pixels.Rgb(128, 128, 128), g[0, 1]);
@@ -143,6 +148,18 @@ public class WallTests
         // And no further than the most there is.
         var (most, _, _) = Framing.Place(100, 50, 40, 40, zoom: 99);
         Assert.Equal(one * Framing.MaxZoom, most, 6);
+    }
+
+    [Fact]
+    public void The_wall_is_Scarlet_Tree_through_Atkinson_unless_chosen_otherwise()
+    {
+        var wall = new Dungaw.Store.Settings().Wall;
+        Assert.Equal("scarlet-tree", wall.Photo?.Id);
+        // Light dots on dark in either theme, so it's never a negative.
+        var style = new WallStyle(Effect.Atkinson, 4, 1, Ink: "#E8E6DF", Paper: "#121214");
+        Assert.Equal(style, wall.StyleFor(dark: true));
+        Assert.Equal(style, wall.StyleFor(dark: false));
+        Assert.Equal("#F4F1EA", wall.StyleFor(dark: false, Effect.Halftone).Paper);
     }
 
     [Fact]

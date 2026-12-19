@@ -51,7 +51,7 @@
   <ItemGroup>
     <!-- Drawn by tools/make-icon.ps1. The window shows it from the output folder. -->
     <Content Include="Assets\Dungaw.ico" CopyToOutputDirectory="PreserveNewest" />
-    <!-- The photos behind a blank tab, from Wikimedia Commons (credits in Assets\Walls\CREDITS.md). -->
+    <!-- The pictures behind a blank tab (credits in Assets\Walls\CREDITS.md). -->
     <Content Include="Assets\Walls\*.jpg;Assets\Walls\CREDITS.md" CopyToOutputDirectory="PreserveNewest" />
     <!-- The window's typeface: Satoshi by Indian Type Foundry, from Fontshare, under the
          ITF Free Font License (beside it), which allows embedding it in an app but not

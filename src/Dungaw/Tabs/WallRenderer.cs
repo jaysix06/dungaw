@@ -80,7 +80,7 @@ public static class WallRenderer
     {
         var source = await SourceAsync(prefs, width, height);
         if (source is null) return null;
-        var style = prefs.StyleFor(dark) with { Effect = effect, Size = Math.Max(2, prefs.Size / 2) };
+        var style = prefs.StyleFor(dark, effect) with { Size = Math.Max(2, prefs.Size / 2) };
         var result = await Task.Run(() => Effects.Apply(source, style));
         return ToBitmap(result);
     }

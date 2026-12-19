@@ -71,7 +71,7 @@ public sealed partial class SettingsPanel
         var kind = Chosen?.Id ?? "none";
         WallStylePanel.Visibility = Wall.IsOn ? Visibility.Visible : Visibility.Collapsed;
         WallPictureRow.Visibility = kind == "picture" ? Visibility.Visible : Visibility.Collapsed;
-        // The photographer, as each photo's licence asks.
+        // The artist, as each picture's licence asks.
         bool photo = WallPrefs.KindOf(kind) == WallKind.Photo;
         WallCreditText.Visibility = photo ? Visibility.Visible : Visibility.Collapsed;
         if (photo) WallCreditText.Text = Sources.PhotoFor(WallPrefs.ArgumentOf(kind)).CreditLine;

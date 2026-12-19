@@ -83,10 +83,11 @@ public class SharedHelperTests
     }
 
     [Fact]
-    public void An_old_scene_shows_as_the_photo_nearest_it()
+    public void A_retired_picture_shows_as_the_one_nearest_it()
     {
-        var prefs = new WallPrefs { Source = "builtin:hills" };
-        Assert.Equal("lake", prefs.Photo?.Id);
+        Assert.Equal("mountain", new WallPrefs { Source = "builtin:lake" }.Photo?.Id);
+        Assert.Equal("great-wave", new WallPrefs { Source = "builtin:waves" }.Photo?.Id);
+        Assert.Equal("autumn-run", new WallPrefs { Source = "builtin:hills" }.Photo?.Id);
         Assert.Null(new WallPrefs { Source = "color:#000000" }.Photo);
     }
 

@@ -265,8 +265,9 @@ public enum WallKind { None, Photo, Colour, Gradient, Picture }
 /// The wall behind a blank tab (Settings › Blank tab).
 public sealed class WallPrefs
 {
-    /// "none", "builtin:lake", "color:#RRGGBB", "gradient:#RRGGBB,#RRGGBB" or "picture:C:\path".
-    public string Source { get; set; } = "none";
+    /// "none", "builtin:mountain", "color:#RRGGBB", "gradient:#RRGGBB,#RRGGBB" or "picture:C:\path".
+    /// Unless chosen otherwise, Scarlet Tree through Atkinson.
+    public string Source { get; set; } = PhotoSource("scarlet-tree");
 
     static readonly (string Prefix, WallKind Kind)[] Prefixes =
         [("builtin:", WallKind.Photo), ("color:", WallKind.Colour), ("gradient:", WallKind.Gradient), ("picture:", WallKind.Picture)];
@@ -287,10 +288,10 @@ public sealed class WallPrefs
     [System.Text.Json.Serialization.JsonIgnore]
     public WallKind Kind => KindOf(Source);
 
-    /// The bundled photo shown, or null for any other kind (an old scene's id gives the photo nearest it).
+    /// The bundled photo shown, or null for any other kind (a retired one's id gives the one nearest it).
     [System.Text.Json.Serialization.JsonIgnore]
     public Wall.Sources.Photo? Photo => Kind == WallKind.Photo ? Wall.Sources.PhotoFor(ArgumentOf(Source)) : null;
-    public Wall.Effect Effect { get; set; } = Wall.Effect.None;
+    public Wall.Effect Effect { get; set; } = Wall.Effect.Atkinson;
     public int Size { get; set; } = 4;
     public double Contrast { get; set; } = 1.0;
     /// Characters and halftone in the picture's colours (true) or ink on paper.
@@ -312,8 +313,21 @@ public sealed class WallPrefs
 
     public bool IsOn => Source != "none" && Source.Length > 0;
 
-    public Wall.WallStyle StyleFor(bool dark) =>
-        new(Effect, Size, Contrast, Colored, Ramp, dark ? InkDark : InkLight, dark ? PaperDark : PaperLight);
+    /// The wall exactly as settings files held it before there was one by default:
+    /// off, with nothing about it ever changed.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool NeverChosen => Source == "none" && Effect == Wall.Effect.None && Size == 4 && Contrast == 1
+        && Colored && Ramp == "classic";
+
+    /// The style to draw with, or the same with another effect (for the previews).
+    /// Diffused and Atkinson are light dots on dark in either theme: the light
+    /// theme's dark ink would turn the picture into its negative.
+    public Wall.WallStyle StyleFor(bool dark, Wall.Effect? effect = null)
+    {
+        var drawn = effect ?? Effect;
+        dark |= drawn is Wall.Effect.FloydSteinberg or Wall.Effect.Atkinson;
+        return new(drawn, Size, Contrast, Colored, Ramp, dark ? InkDark : InkLight, dark ? PaperDark : PaperLight);
+    }
 
     /// A key that changes whenever the picture would.
     public string CacheKey(bool dark) =>
@@ -453,7 +467,7 @@ public sealed class Settings
     /// Extensions loaded from a folder you're working on (id to folder), for Reload.
     public Dictionary<string, string> UnpackedExtensions { get; set; } = [];
 
-    /// The wall behind a blank tab. Off until chosen.
+    /// The wall behind a blank tab.
     public WallPrefs Wall { get; set; } = new();
 
     /// How the window looks (Settings › Appearance and the sections after it).
@@ -484,7 +498,7 @@ public sealed class Settings
 
     /// Which of the one-time changes below this file has had.
     public int Revision { get; set; }
-    public const int CurrentRevision = 2;
+    public const int CurrentRevision = 3;
 
     /// Lists added to the defaults in revision 2, which choices saved before then
     /// couldn't have turned off.
@@ -503,6 +517,8 @@ public sealed class Settings
         if (Revision < 2 && EnabledLists is { } lists)
             foreach (var id in ListsAddedIn2)
                 if (!lists.Contains(id)) lists.Add(id);
+        // 3: the wall behind a blank tab is on by default, for those who never touched it.
+        if (Revision < 3 && Wall.NeverChosen) Wall = new WallPrefs();
         Revision = CurrentRevision;
         return true;
     }
