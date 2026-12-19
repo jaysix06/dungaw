@@ -5,6 +5,7 @@
 [
   {
     "version": "1.1.23",
+    "date": "2026-12-19",
     "added": [
       "Three lists uBlock Origin has on by default, now on in Dungaw too: uBlock filters – Badware risks, the Online Malicious URL Blocklist, and uBlock filters – Unbreak, which mends sites the other lists break.",
       "A scam, fake-download or malware site those lists name doesn't open: Dungaw says why in its place, with Go back and Open it anyway.",
