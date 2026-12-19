@@ -36,6 +36,25 @@ public class StoreJsonTests
     }
 
     [Fact]
+    public void Downloads_stop_asking_where_once_for_existing_settings()
+    {
+        // What every older settings file holds: the old default, saved as on.
+        var old = JsonSerializer.Deserialize("""{"downloads":{"askWhere":true}}""", StoreJson.Default.Settings)!;
+        Assert.True(old.Downloads.AskWhere);
+        Assert.True(old.Upgrade());
+        Assert.False(old.Downloads.AskWhere);
+        Assert.Equal(Settings.CurrentRevision, old.Revision);
+
+        // Turned back on afterwards, it stays on: the change runs once.
+        old.Downloads.AskWhere = true;
+        var saved = JsonSerializer.Deserialize(JsonSerializer.Serialize(old, StoreJson.Default.Settings), StoreJson.Default.Settings)!;
+        Assert.False(saved.Upgrade());
+        Assert.True(saved.Downloads.AskWhere);
+
+        Assert.False(new Settings().Downloads.AskWhere);
+    }
+
+    [Fact]
     public void Session_is_written_as_before()
     {
         var space = new SavedSpace { Name = "Work", Profile = "work", SelectedIndex = 1 };

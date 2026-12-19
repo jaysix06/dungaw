@@ -234,7 +234,7 @@ public sealed class LookPrefs
     public bool BookmarksBar { get; set; }
     public bool BookmarksBarIconsOnly { get; set; }
     public bool BookmarksBarNewTabOnly { get; set; }
-    /// Ctrl+S leaves the column as a narrow strip of icons instead of folding it away.
+    /// Ctrl+Q leaves the column as a narrow strip of icons instead of folding it away.
     public bool FoldToIcons { get; set; }
     /// The column's right edge can be dragged to make it wider or narrower.
     public bool ResizableSidebar { get; set; }
@@ -343,7 +343,8 @@ public sealed class DownloadPrefs
     public bool LimitSpeed { get; set; }
     public double LimitMegabytesPerSecond { get; set; } = 5;
     /// Every download asks where to save it first (the panel "Download using Dungaw" opens).
-    public bool AskWhere { get; set; } = true;
+    /// Off, downloads go straight to Downloads (or the folder chosen for their kind).
+    public bool AskWhere { get; set; }
     /// Where each kind of file is saved (Transfers.FileKind's name → folder), as
     /// "Always save … here" chose; a kind not in it goes to Downloads.
     public Dictionary<string, string> Folders { get; set; } = [];
@@ -461,4 +462,20 @@ public sealed class Settings
     public List<string> CustomListUrls { get; set; } = [];
     /// Sites (as Domains.Site gives them) where you turned the blocker off.
     public HashSet<string> BlockerOffSites { get; set; } = new(StringComparer.Ordinal);
+
+    /// Which of the one-time changes below this file has had.
+    public int Revision { get; set; }
+    public const int CurrentRevision = 1;
+
+    /// Settings saved by an older version, brought up to date once: a changed
+    /// default only reaches people who never chose otherwise if it's applied to
+    /// the copy every settings file already holds. True if anything changed.
+    public bool Upgrade()
+    {
+        if (Revision >= CurrentRevision) return false;
+        // 1: downloads go straight to the Downloads folder instead of asking each time.
+        if (Revision < 1) Downloads.AskWhere = false;
+        Revision = CurrentRevision;
+        return true;
+    }
 }

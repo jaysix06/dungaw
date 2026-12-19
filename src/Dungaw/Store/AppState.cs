@@ -66,6 +66,7 @@ public sealed class AppState
         _saveHistory.Interval = TimeSpan.FromSeconds(20);
         _saveHistory.IsRepeating = false;
         _saveHistory.Tick += (_, _) => SaveInBackground(Files.History);
+        if (Settings.Upgrade()) SettingsChanged();
     }
 
     public void SettingsChanged() => MarkDirty(Files.Settings);
