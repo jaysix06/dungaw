@@ -154,7 +154,7 @@ public sealed partial class MainWindow
     /// nothing is moving.
     Action<bool>? _foldHeld;
 
-    /// Ctrl+S: the side folds away, becomes a strip of icons, or comes back.
+    /// Ctrl+Q: the side folds away, becomes a strip of icons, or comes back.
     ///
     /// The column changes width once, and then the side and the page glide to
     /// their new places together, on the composition thread. A page is never

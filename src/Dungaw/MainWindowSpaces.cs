@@ -22,7 +22,7 @@ public sealed partial class MainWindow
 
     bool _recentering;
     /// The swiper's width when it was last put back in the middle. A view change
-    /// at any other width is the column being resized (Ctrl+S to a strip of
+    /// at any other width is the column being resized (Ctrl+Q to a strip of
     /// icons, say), which clamps the scroll position: not a swipe.
     double _swiperWidth;
 

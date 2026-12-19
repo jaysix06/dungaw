@@ -1882,7 +1882,10 @@ public sealed class Pages
                 // types a character there (an accented letter on many layouts).
                 const altGrTyping = e.getModifierState('AltGraph') && e.key.length === 1 && e.key.charCodeAt(0) > 127;
                 if (!(e.ctrlKey || e.altKey) || e.metaKey || altGrTyping) return;
-                const k = keys[(e.ctrlKey ? 'c' : '') + (e.shiftKey ? 's' : '') + (e.altKey ? 'a' : '') + ':' + e.code];
+                const id = (e.ctrlKey ? 'c' : '') + (e.shiftKey ? 's' : '') + (e.altKey ? 'a' : '') + ':' + e.code;
+                const k = keys[id];
+                // The engine's own Ctrl+S is never used: saving is Dungaw's command, on whatever key it has.
+                if (!k && id === 'c:KeyS') { e.preventDefault(); return; }
                 if (!k || (k.t && editing(document.activeElement))) return;
                 e.preventDefault();
                 e.stopImmediatePropagation();

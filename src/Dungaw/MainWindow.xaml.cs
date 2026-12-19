@@ -1197,11 +1197,16 @@ public sealed partial class MainWindow : Window
         FocusAddress();
     }
 
-    void CloseTab(Tab tab)
+    /// Pinned tabs close too, as with middle-click and the menu; Ctrl+Shift+T
+    /// brings one back pinned.
+    void CloseTab(Tab tab) => CloseWithMotion(tab);
+
+    /// Ctrl+S: the engine's own Save as, for the page in front.
+    async Task SavePage()
     {
-        // Ctrl+W on a pinned tab unpins it first, so a pin is never lost by accident.
-        if (tab.IsPinned) { _tabs.SetPinned(tab, false); SyncSelection(); return; }
-        CloseWithMotion(tab);
+        if (WebTab() is not { } tab || _pages.CoreOf(tab) is not { } core) return;
+        try { await core.ShowSaveAsUIAsync(); }
+        catch (Exception ex) { App.Debug("save page: " + ex.Message); ShowNotice("This page can't be saved."); }
     }
 
     void Duplicate(Tab tab)
@@ -1921,6 +1926,8 @@ public sealed partial class MainWindow : Window
                 ApplyLayout();
                 break;
             case "fold": ToggleFold(); break;
+            case "save": Run(SavePage()); break;
+            case "inspect": CurrentCore()?.OpenDevToolsWindow(); break;
             case "reload": OnReloadClick(this, new RoutedEventArgs()); break;
             case "reloadorigin": if (tab is not null) Run(_pages.ReloadFromOriginAsync(tab)); break;
             case "back": CurrentCore()?.GoBack(); break;

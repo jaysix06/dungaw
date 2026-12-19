@@ -103,6 +103,37 @@ public class CommandTests
         Assert.Equal("Ctrl+Alt+R", CommandTable.KeyFor("reader"));
     }
 
+    [Theory]
+    [InlineData("Ctrl+S", "save")]
+    [InlineData("Ctrl+Q", "fold")]
+    [InlineData("Ctrl+Shift+C", "inspect")]
+    [InlineData("F12", "inspect")]
+    [InlineData("Ctrl+Alt+C", "copyurl")]
+    [InlineData("Ctrl+W", "close")]
+    public void Keys_people_already_know_do_what_they_expect(string keys, string id)
+    {
+        var bound = CommandTable.Bindings().Where(b => b.Keys.ToString() == keys).Select(b => b.Command.Id);
+        Assert.Equal(new[] { id }, bound);
+    }
+
+    [Fact]
+    public void Keys_people_changed_themselves_stay_theirs()
+    {
+        var overrides = new Dictionary<string, List<string>> { ["fold"] = ["Ctrl+B"], ["copyurl"] = ["Ctrl+Shift+C"] };
+        Assert.Equal("Ctrl+B", CommandTable.KeyFor("fold", overrides));
+        Assert.Equal("Ctrl+Shift+C", CommandTable.KeyFor("copyurl", overrides));
+        // Their old Copy address key now also means Inspect, and Settings says so.
+        var clash = Assert.Single(CommandTable.Conflicts(overrides));
+        Assert.Equal("Ctrl+Shift+C", clash.Key);
+    }
+
+    [Fact]
+    public void Save_and_inspect_reach_pages_too()
+    {
+        Assert.True(Shortcut.Parse(CommandTable.KeyFor("save"))!.TakenFromPages);
+        Assert.True(Shortcut.Parse(CommandTable.KeyFor("inspect"))!.TakenFromPages);
+    }
+
     [Fact]
     public void Overrides_replace_defaults_and_conflicts_are_found()
     {
