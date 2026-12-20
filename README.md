@@ -2,6 +2,8 @@
 
 A minimal, quiet web browser for Windows.
 
+[![Build and test](https://github.com/jaysix06/dungaw/actions/workflows/build.yml/badge.svg)](https://github.com/jaysix06/dungaw/actions/workflows/build.yml)
+
 *Dungaw* (du-NGAW) is Tagalog for looking out of a window, which is what a browser is for. The icon is that window: a faceted arch in honey on a slate tile.
 
 It follows the ideas of [Search](https://github.com/driceroland/Search), a minimal browser for the Mac, but it's a new program written for Windows. None of Search's code is used.
@@ -92,7 +94,7 @@ Like uBlock, it respects the lists' own exceptions. EasyList turns off generic h
 
 Dungaw itself has no account, server, telemetry or crash reporting.
 
-Everything it keeps is in `%LOCALAPPDATA%\Dungaw\`: history, open tabs, bookmarks, settings, site icons, the downloaded lists and extensions, and the engine's own data (cookies, cache, saved passwords) in its `WebView` folder.
+Everything it keeps is in `%LOCALAPPDATA%\Dungaw\`: history, open tabs, bookmarks, settings, site icons, the downloaded lists and extensions, and the engine's own data (cookies, cache, saved passwords) in its `WebView` folder. Each of Dungaw's own files has a copy beside it (`session.json.copy`), the same as the file: if the file can't be read at launch, the copy takes its place, a notice says so, and the damaged one is kept as `session.json.broken`.
 
 ## Keyboard
 
@@ -131,6 +133,8 @@ dotnet run --project src/Dungaw
 dotnet test tests/Dungaw.Tests
 ```
 
+GitHub builds and tests both the Windows and Android apps on every push to `main` and every pull request (`.github/workflows/build.yml`). It publishes nothing.
+
 Set `DUNGAW_PROFILE` (to any name) to run a second copy beside your everyday one, with its own data folder and window.
 
 To check a build's panels without clicking through them, set `DUNGAW_DEBUG` and `DUNGAW_DEBUG_PANELS` as well (in a throwaway profile): the window opens each panel and Settings section in turn and writes to `debug.log` in the data folder how each went.
@@ -150,7 +154,7 @@ powershell -File tools/release.ps1                          # build the installe
 powershell -File tools/release.ps1 -Version 1.2.0 -Publish  # bump, build and publish to GitHub Releases
 ```
 
-`-Publish` uses your `gh` login. It downloads the previous release first so the new one includes a small delta update, then uploads everything in `artifacts/releases` as a published release tagged `v1.2.0`. Installed copies pick it up the next time they're opened, or within a day if they stay open.
+The script runs the tests first, and stops there if any fail. `-Publish` uses your `gh` login. It downloads the previous release first so the new one includes a small delta update, then uploads everything in `artifacts/releases` as a published release tagged `v1.2.0`. Installed copies pick it up the next time they're opened, or within a day if they stay open.
 
 The script also builds `Dungaw-Setup.exe`, a small per-user [NSIS](https://nsis.sourceforge.io) installer (`tools/installer.nsi`) that runs Velopack's Setup quietly and then offers to open Dungaw; Velopack still installs and updates. It needs `makensis` on `PATH` or in `%LOCALAPPDATA%\tauri\NSIS`. With a code-signing certificate, `-SignTemplate 'signtool sign … {{file}}'` signs both installers and the app (it's handed to `vpk --signTemplate`).
 
@@ -164,7 +168,7 @@ To show the welcome to everyone once more, when it has something new, raise `Wel
 
 ## The website
 
-`site/` is the project's web page: plain HTML, CSS and JavaScript, with no build step. Preview it with `python -m http.server 4321 --directory site`. It loads its fonts, Phosphor icons and Lenis (smooth scrolling) from CDNs, and has no analytics or cookies. Its download links always fetch the latest release, and it asks GitHub's API for that release's version and installer size; the version written in `index.html` shows only if that fails.
+`site/` is the project's web page: plain HTML, CSS and JavaScript, with no build step. Preview it with `python -m http.server 4321 --directory site`. It loads its fonts, Phosphor icons and Lenis (smooth scrolling) from CDNs, and has no analytics or cookies. Its download links always fetch the latest release, and it asks GitHub's API for that release's version, installer size and update size; the figures written in `index.html` show only if that fails.
 
 The comparison's figures come from `tools/bench.ps1`. It opens the same 10 sites in Dungaw and in each other browser installed (Chrome, Brave, Helium, Edge), each in a fresh, temporary profile, and measures memory, idle CPU and installed size. It writes `site/data/bench.json` and `bench.js`. Run it with nothing else busy; it takes about 45 minutes.
 

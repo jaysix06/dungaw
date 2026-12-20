@@ -5,6 +5,8 @@
 #   powershell -File tools/release.ps1 -Version 0.2.0   # bump the version, then build
 #   powershell -File tools/release.ps1 -Version 0.2.0 -Publish
 #
+# The tests run first: if one fails, nothing is bumped, built or published.
+#
 # Output in artifacts/releases:
 #   DungawBrowser-win-Setup.exe     Velopack's installer (per user, no admin prompt)
 #   Dungaw-Setup.exe                the same, in a small NSIS installer (tools/installer.nsi)
@@ -36,8 +38,13 @@ $releasesDir = Join-Path $root 'artifacts\releases'
 
 [xml]$xml = Get-Content $props
 $group = $xml.Project.PropertyGroup
+if ($Version -and $Version -notmatch '^\d+\.\d+\.\d+$') { throw "Version must look like 1.2.3, not '$Version'." }
+
+Write-Host 'Running the tests'
+dotnet test (Join-Path $root 'tests\Dungaw.Tests') --nologo -v quiet
+if ($LASTEXITCODE) { throw 'The tests failed, so nothing was built or published.' }
+
 if ($Version) {
-    if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Version must look like 1.2.3, not '$Version'." }
     if ($group.Version -ne $Version) {
         $group.Version = $Version
         $xml.Save($props)
