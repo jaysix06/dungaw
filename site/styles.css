@@ -497,6 +497,12 @@ code { font: 500 .88em var(--mono); color: var(--ink); background: rgba(255,255,
   .section { padding-top: 100px; }
   .footer-cols { gap: 40px; }
 }
+/* Phones: the section links and Download don't fit side by side, so the links go. */
+@media (max-width: 480px) {
+  .nav-in { grid-template-columns: 1fr auto; }
+  .nav-links { display: none; }
+  .brand span { display: inline; }
+}
 @media (max-height: 760px) and (min-width: 721px) {
   .s2 { gap: 14px; }
   .stat { padding: 12px 14px; gap: 8px; }
