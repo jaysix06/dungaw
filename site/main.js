@@ -274,15 +274,15 @@
 
   /* ---------- Comparison: the bars race from zero ---------- */
   const METRICS = [
-    { key: 'installedMB', title: 'App size', unit: 'MB', decimals: 0, note: 'The installed program on disk.' },
-    { key: 'memoryMB', title: 'Memory', unit: 'MB', decimals: 0, note: '10 sites open, every process counted (WebView2 included for Dungaw).' },
-    { key: IDLE_KEY, title: 'Idle CPU', unit: '%', decimals: 2, note: 'Just opened, its own new tab, left alone.' },
+    { key: 'installedMB', title: 'App size', unit: 'MB', decimals: 0, note: 'Installed, on disk. Dungaw also needs WebView2, which comes with Windows.' },
+    { key: 'memoryMB', title: 'Memory', unit: 'MB', decimals: 0, note: "With 10 sites open. Dungaw's figure includes WebView2." },
+    { key: IDLE_KEY, title: 'Idle CPU', unit: '%', decimals: 2, note: 'With only a new tab open.' },
   ];
 
   function buildCharts() {
     const host = $('#charts');
     if (!bench || !us) {
-      host.innerHTML = '<p class="method">The measurements are being taken.</p>';
+      host.innerHTML = '<p class="method">The results could not be loaded.</p>';
       return;
     }
     const others = bench.browsers.filter(b => b !== us);
@@ -306,20 +306,15 @@
       host.appendChild(card);
     });
 
-    const missing = (bench.missing || []).filter(n => n !== 'Dungaw');
-    const names = bench.browsers.map(b => `${b.name} ${b.version}`).join(', ');
+    const day = d => new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+    const cpu = (bench.machine.cpu.match(/i\d-\w+/) || [bench.machine.cpu])[0];
     // A browser kept from an earlier run carries its own date.
-    const earlier = bench.browsers.filter(b => b.measured).map(b => `${b.name}'s figures are from an earlier run of the same test on the same PC, ${b.measured}. `).join('');
-    const sites = bench.sites.map(s => new URL(s).hostname.replace(/^www\./, '')).join(', ');
+    const earlier = bench.browsers.filter(b => b.measured).map(b => `${b.name} was measured on ${day(b.measured)}. `).join('');
+    const repo = 'https://github.com/jaysix06/dungaw/blob/main';
     $('#method').innerHTML =
-      `Measured ${bench.date} on ${bench.machine.cpu}, ${bench.machine.ramGB} GB of memory, ${bench.machine.windows}: ${names}. ` +
-      earlier +
-      `Each browser ran in a fresh profile with its default settings (so Dungaw's blocker and Brave's Shields were on), after one warm-up launch; the figure is the median of ${bench.method.runs} runs. ` +
-      `Memory is the private working set of the browser's whole process tree, averaged over a minute with ${bench.sites.length} sites open as tabs (${sites}). ` +
-      `Idle CPU is the share of the whole processor the same processes used, just opened with the browser's own new tab and nobody touching it. ` +
-      `App size is the installed program; Dungaw also uses the WebView2 runtime that's part of Windows. ` +
-      (missing.length ? `${missing.join(' and ')} ${missing.length > 1 ? "weren't" : "wasn't"} installed on the test PC. ` : '') +
-      `The script is <a href="https://github.com/jaysix06/dungaw/blob/main/tools/bench.ps1"><code>tools/bench.ps1</code></a>; run it on your own PC.`;
+      `Measured on ${day(bench.date)} on an ${cpu} PC with ${bench.machine.ramGB} GB of memory. ${earlier}` +
+      `Each browser used its default settings, and each figure is the median of ${bench.method.runs} runs. ` +
+      `See the <a href="${repo}/tools/bench.ps1">script</a> and the <a href="${repo}/site/data/bench.json">full results</a>.`;
   }
 
   function race(card) {

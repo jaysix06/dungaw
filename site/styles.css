@@ -336,7 +336,7 @@ code { font: 500 .88em var(--mono); color: var(--ink); background: rgba(255,255,
 .fine { font-size: 13px; color: var(--ink-3); }
 .leaves { display: grid; align-content: start; gap: 14px; }
 .leave-rows { display: grid; border-top: 1px solid var(--line); }
-.leave-rows li { display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: 12px; padding: 12px 2px; border-bottom: 1px solid var(--line); font-size: 14.5px; }
+.leave-rows li { display: grid; grid-template-columns: 22px minmax(0, 1fr) fit-content(50%); align-items: center; gap: 12px; padding: 12px 2px; border-bottom: 1px solid var(--line); font-size: 14.5px; }
 .leave-rows i { font-size: 18px; color: var(--ink-2); }
 .leave-rows em { font-style: normal; color: var(--ink-2); font-size: 13.5px; text-align: right; }
 
@@ -439,8 +439,8 @@ code { font: 500 .88em var(--mono); color: var(--ink); background: rgba(255,255,
 .droid-copy { display: grid; justify-items: start; gap: 22px; }
 .droid-copy h2 { font: 700 clamp(40px, 5.6vw, 76px)/1 var(--font); letter-spacing: -.04em; text-wrap: balance; }
 .droid-copy .section-sub { max-width: 26em; margin-top: -6px; }
-.droid-copy .fine a { color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-2); transition: color .2s; }
-.droid-copy .fine a:hover { color: var(--ink); text-decoration-color: currentColor; }
+.droid-copy .fine a, .method a { color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-2); transition: color .2s; }
+.droid-copy .fine a:hover, .method a:hover { color: var(--ink); text-decoration-color: currentColor; }
 .droid-phone {
   width: clamp(220px, min(24vw, 32vh), 300px);
   padding: 7px; border-radius: 48px;
