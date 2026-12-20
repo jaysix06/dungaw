@@ -40,7 +40,6 @@
     "ytd-display-ad-renderer",
     "ytd-companion-slot-renderer",
     "ytd-player-legacy-desktop-watch-ads-renderer",
-    "#player-ads",
     "#masthead-ad",
     ".ytp-ad-overlay-container",
     ".ytp-featured-product",
