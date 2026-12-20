@@ -1495,45 +1495,20 @@ public sealed class Pages
                 _host.DispatcherQueue.TryEnqueue(() => core.Navigate(clean));
                 return;
             }
-            bool held = tab.HeldUri == e.Uri;
-            tab.HeldUri = null;
-            // Anywhere asked for now replaces a page still waiting on its script.
-            tab.HoldingUri = null;
+            tab.NavigationId = e.NavigationId;
             tab.PendingTopUri = e.Uri;
             tab.PageUrl = e.Uri;
             tab.IsLoading = true;
             if (!e.IsRedirected) tab.BlockedCount = 0;
             tab.Exemption = _shield.ExemptionsFor(e.Uri);
-            if (held) return;  // Its page script is in place already.
             tab.FrameHosts.Clear();
 
-            // A page with scriptlets waits for its page script: they have to run
-            // before its own scripts, and an answer that comes quickly (from the
-            // cache, or from this computer) can beat the script being registered.
-            // So it's asked for again, with the same headers, once the script is
-            // in. Not a form being sent or a step through history, which can't be
-            // asked for again the same way.
-            if (e.NavigationKind == CoreWebView2NavigationKind.NewDocument
-                && !e.RequestHeaders.Contains("Content-Type")
-                && _shield.HasScriptletsFor(e.Uri))
-            {
-                e.Cancel = true;
-                var headers = string.Join(Environment.NewLine, e.RequestHeaders.Select(h => h.Key + ": " + h.Value));
-                var uri = e.Uri;
-                // Cancelling ends this navigation (NavigationCompleted, as cancelled),
-                // which would otherwise take the page still shown for the one to keep
-                // rules for, and the page asked for would never be asked for again.
-                tab.HoldingUri = uri;
-                await SwapPageScriptAsync(tab, core);
-                if (tab.HoldingUri != uri) return;  // Somewhere else was asked for meanwhile.
-                tab.HoldingUri = null;
-                tab.HeldUri = uri;
-                core.NavigateWithWebResourceRequest(environment.CreateWebResourceRequest(uri, "GET", null, headers));
-                return;
-            }
-
-            // Registered before the page's document exists (it waits on the
-            // network), so its rules are there before the first frame.
+            // Handed to the engine before this returns, at each address a redirect goes
+            // through too: it's then in place before the page's document exists, so the
+            // rules are there before the first frame and scriptlets run before the page's
+            // own scripts. The page is never cancelled and asked for again for this: the
+            // cancelled request had often reached the site already, and used up a
+            // sign-in's one-time code.
             await SwapPageScriptAsync(tab, core);
         };
         core.SourceChanged += (_, _) =>
@@ -1561,9 +1536,14 @@ public sealed class Pages
         };
         core.NavigationCompleted += (sender, e) =>
         {
-            // Still loading while a page held back for its script waits to be asked for again.
-            tab.IsLoading = tab.HoldingUri is not null;
-            tab.PendingTopUri = null;
+            // One given up for a newer one ends after the newer one has started: the
+            // page on its way keeps its rules, and is still loading.
+            bool latest = e.NavigationId == tab.NavigationId;
+            if (latest)
+            {
+                tab.IsLoading = false;
+                tab.PendingTopUri = null;
+            }
             if (e.IsSuccess) App.Debug($"page loaded: {Domains.HostOf(core.Source)}");
             else if (e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
                 App.Debug($"page did not load: {Domains.HostOf(core.Source)} ({e.WebErrorStatus}, HTTP {e.HttpStatusCode})");
@@ -2158,8 +2138,8 @@ public sealed class Pages
         string source;
         try { source = core.Source; }
         catch (Exception e) when (e is System.Runtime.InteropServices.COMException or ObjectDisposedException) { return false; }
-        // A page held back for its script: the one shown is being left.
-        if (tab.HoldingUri is not null) return false;
+        // Another page is on its way: the one shown is being left.
+        if (tab.PendingTopUri is not null) return false;
         if (source.Length == 0 || source == tab.PageUrl || !Domains.IsWeb(source)) return false;
         tab.PageUrl = source;
         tab.Exemption = _shield.ExemptionsFor(source);
@@ -2186,18 +2166,22 @@ public sealed class Pages
         }
     }
 
-    /// Registers the tab's page script for its page as it is now, one swap at a
-    /// time: the script is built once the swap before it is done.
+    /// Registers the tab's page script for its page as it is now, then drops the one
+    /// it replaces. The engine is given it at once, never behind a swap still going on:
+    /// it only answers once the page on its way has begun, which would be too late for
+    /// that page, but what it was given before then is in time.
     async Task SwapPageScriptAsync(Tab tab, CoreWebView2 core)
     {
-        await tab.PageScriptLock.WaitAsync();
-        try
-        {
-            tab.PageScriptId = await SwapScriptAsync(core, tab.PageScriptId,
-                _shield.PageScript(tab.PageUrl, tab.Exemption, tab.FrameHosts));
-        }
-        finally { tab.PageScriptLock.Release(); }
+        int number = ++_pageScripts;
+        var id = await core.AddScriptToExecuteOnDocumentCreatedAsync(
+            _shield.PageScript(tab.PageUrl, tab.Exemption, tab.FrameHosts));
+        // Of two at once, the one asked for last stays, whichever is answered first.
+        var replaced = id;
+        if (number > tab.PageScriptNumber) (replaced, tab.PageScriptId, tab.PageScriptNumber) = (tab.PageScriptId, id, number);
+        if (replaced is not null) core.RemoveScriptToExecuteOnDocumentCreated(replaced);
     }
+
+    static int _pageScripts;
 
     /// A frame about to load from a site with scriptlets the page script doesn't
     /// carry yet: registered again with them, while the frame waits on the network.

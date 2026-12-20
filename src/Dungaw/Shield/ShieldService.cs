@@ -374,7 +374,10 @@ public sealed class ShieldService
             + "  let host = location.hostname;\n"
             + "  if (!host) try { host = parent.location.hostname; } catch (e) { }\n"
             + "  const calls = byHost[host];\n"
-            + "  if (calls) (" + ScriptletFilters.Library + ")(calls);\n"
+            // Once a page: the last page's script is still there as a page of the same site begins.
+            + "  if (!calls || document.__dungawScriptlets) return;\n"
+            + "  Object.defineProperty(document, '__dungawScriptlets', { value: true });\n"
+            + "  (" + ScriptletFilters.Library + ")(calls);\n"
             + "})();\n";
     }
 
@@ -409,6 +412,11 @@ public sealed class ShieldService
         return $$"""
             (() => {
               const p = {{json}};
+              // The last page's script is still there as the next page begins: another
+              // site's rules aren't for here (a frame goes by the page it's in).
+              let site = location.hostname;
+              try { const up = location.ancestorOrigins; if (up.length) site = new URL(up[up.length - 1]).hostname; } catch (e) { }
+              if (site && site !== p.host) return;
               window.__dungawPrune = window.__dungawPrune || {{CosmeticFilters.PruneScript}};
               document.__dungawPlan = p;
               document.__dungawSite = p.host;

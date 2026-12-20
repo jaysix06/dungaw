@@ -226,13 +226,10 @@ public sealed partial class Tab : Observable
     internal string? PendingTopUri { get; set; }
     internal PageExemption Exemption { get; set; }
     internal string? PageScriptId { get; set; }
-    /// One page-script swap at a time, so two never leave each other's script behind.
-    internal SemaphoreSlim PageScriptLock { get; } = new(1, 1);
-    /// A page held back until its page script is in, while it's being put in (Pages):
-    /// the page still loaded is the one being left, not the one to keep rules for.
-    internal string? HoldingUri { get; set; }
-    /// A page held back until its page script was in, now asked for again (Pages).
-    internal string? HeldUri { get; set; }
+    /// Which page script that is, counting up: a newer one is never replaced by an older.
+    internal int PageScriptNumber { get; set; }
+    /// The newest navigation, to tell when one it replaced is the one that ended.
+    internal ulong NavigationId { get; set; }
     /// The sites of the page's frames seen so far, whose scriptlets its page script carries.
     internal HashSet<string> FrameHosts { get; } = new(StringComparer.Ordinal);
     internal string? SharedScriptId { get; set; }
