@@ -4,6 +4,15 @@
 // any of the three lists may be left out.
 [
   {
+    "version": "1.1.29",
+    "date": "2026-12-21",
+    "changed": [
+      "Dungaw has a new icon: a graphite window on a near-white tile.",
+      "In light mode, the icon inside Dungaw is flipped, a near-white window on graphite, so it stands out from the page.",
+      "The glow behind the icon in Settings and What's new is grey to match, instead of purple."
+    ]
+  },
+  {
     "version": "1.1.28",
     "date": "2026-12-20",
     "changed": [
