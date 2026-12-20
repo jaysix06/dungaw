@@ -1,5 +1,5 @@
 ﻿window.DUNGAW_BENCH = {
-    "date":  "2026-12-02",
+    "date":  "2026-12-20",
     "machine":  {
                     "cpu":  "11th Gen Intel(R) Core(TM) i5-11400H @ 2.70GHz",
                     "threads":  12,
@@ -32,136 +32,113 @@
     "browsers":  [
                      {
                          "name":  "Dungaw",
-                         "version":  "1.1.3",
-                         "installedMB":  182,
-                         "memoryMB":  1242,
-                         "idleCpu":  1.27,
-                         "blankMemoryMB":  148,
+                         "version":  "1.1.27",
+                         "installedMB":  89,
+                         "memoryMB":  1047,
+                         "idleCpu":  1.52,
+                         "blankMemoryMB":  141,
                          "blankIdleCpu":  0.02,
                          "runs":  [
                                       {
-                                          "memoryMB":  1231,
-                                          "idleCpu":  1.33,
-                                          "processes":  20,
-                                          "blankMemoryMB":  148,
+                                          "memoryMB":  949,
+                                          "idleCpu":  1.52,
+                                          "processes":  21,
+                                          "appMemoryMB":  149,
+                                          "appIdleCpu":  0.01,
+                                          "blankMemoryMB":  144,
                                           "blankIdleCpu":  0.02
                                       },
                                       {
-                                          "memoryMB":  1264,
-                                          "idleCpu":  1.27,
-                                          "processes":  21,
-                                          "blankMemoryMB":  149,
+                                          "memoryMB":  1090,
+                                          "idleCpu":  2.01,
+                                          "processes":  22,
+                                          "appMemoryMB":  150,
+                                          "appIdleCpu":  0.04,
+                                          "blankMemoryMB":  141,
                                           "blankIdleCpu":  0
                                       },
                                       {
-                                          "memoryMB":  1242,
-                                          "idleCpu":  1.2,
-                                          "processes":  21,
-                                          "blankMemoryMB":  147,
+                                          "memoryMB":  1047,
+                                          "idleCpu":  1.47,
+                                          "processes":  22,
+                                          "appMemoryMB":  149,
+                                          "appIdleCpu":  0.01,
+                                          "blankMemoryMB":  141,
                                           "blankIdleCpu":  0.02
                                       }
                                   ],
-                         "downloadMB":  87,
-                         "updateMB":  0.2
-                     },
-                     {
-                         "name":  "Chrome",
-                         "version":  "158.0.8127.91",
-                         "installedMB":  525,
-                         "memoryMB":  1693,
-                         "idleCpu":  1.57,
-                         "blankMemoryMB":  202,
-                         "blankIdleCpu":  0.07,
-                         "runs":  [
-                                      {
-                                          "memoryMB":  1778,
-                                          "idleCpu":  1.63,
-                                          "processes":  47,
-                                          "blankMemoryMB":  181,
-                                          "blankIdleCpu":  0.07
-                                      },
-                                      {
-                                          "memoryMB":  1693,
-                                          "idleCpu":  1.57,
-                                          "processes":  37,
-                                          "blankMemoryMB":  202,
-                                          "blankIdleCpu":  0.08
-                                      },
-                                      {
-                                          "memoryMB":  1661,
-                                          "idleCpu":  1.49,
-                                          "processes":  37,
-                                          "blankMemoryMB":  203,
-                                          "blankIdleCpu":  0.05
-                                      }
-                                  ]
+                         "appMemoryMB":  149,
+                         "appIdleCpu":  0.01,
+                         "downloadMB":  47,
+                         "updateMB":  5.1
                      },
                      {
                          "name":  "Brave",
-                         "version":  "158.1.100.59",
-                         "installedMB":  1100,
-                         "memoryMB":  1294,
-                         "idleCpu":  1.58,
-                         "blankMemoryMB":  180,
-                         "blankIdleCpu":  0.05,
+                         "version":  "159.1.101.67",
+                         "installedMB":  1116,
+                         "memoryMB":  1247,
+                         "idleCpu":  1.68,
+                         "blankMemoryMB":  166,
+                         "blankIdleCpu":  0.07,
                          "runs":  [
                                       {
-                                          "memoryMB":  1253,
-                                          "idleCpu":  1.62,
-                                          "processes":  20,
-                                          "blankMemoryMB":  180,
-                                          "blankIdleCpu":  0.05
-                                      },
-                                      {
-                                          "memoryMB":  1304,
-                                          "idleCpu":  1.56,
-                                          "processes":  20,
-                                          "blankMemoryMB":  182,
-                                          "blankIdleCpu":  0.06
-                                      },
-                                      {
-                                          "memoryMB":  1294,
-                                          "idleCpu":  1.58,
-                                          "processes":  20,
+                                          "memoryMB":  1208,
+                                          "idleCpu":  2.47,
+                                          "processes":  21,
                                           "blankMemoryMB":  170,
                                           "blankIdleCpu":  0.05
+                                      },
+                                      {
+                                          "memoryMB":  1281,
+                                          "idleCpu":  1.68,
+                                          "processes":  21,
+                                          "blankMemoryMB":  164,
+                                          "blankIdleCpu":  0.07
+                                      },
+                                      {
+                                          "memoryMB":  1247,
+                                          "idleCpu":  1.47,
+                                          "processes":  21,
+                                          "blankMemoryMB":  166,
+                                          "blankIdleCpu":  0.07
                                       }
                                   ]
                      },
                      {
                          "name":  "Helium",
-                         "version":  "158.0.8127.88",
-                         "installedMB":  432,
-                         "memoryMB":  1297,
-                         "idleCpu":  1.43,
-                         "blankMemoryMB":  187,
+                         "version":  "159.0.8154.112",
+                         "installedMB":  430,
+                         "memoryMB":  1268,
+                         "idleCpu":  1.17,
+                         "blankMemoryMB":  201,
                          "blankIdleCpu":  0.06,
                          "runs":  [
                                       {
-                                          "memoryMB":  1251,
-                                          "idleCpu":  1.39,
+                                          "memoryMB":  1210,
+                                          "idleCpu":  1.17,
                                           "processes":  22,
-                                          "blankMemoryMB":  187,
-                                          "blankIdleCpu":  0.06
-                                      },
-                                      {
-                                          "memoryMB":  1347,
-                                          "idleCpu":  1.43,
-                                          "processes":  22,
-                                          "blankMemoryMB":  188,
+                                          "blankMemoryMB":  202,
                                           "blankIdleCpu":  0.05
                                       },
                                       {
-                                          "memoryMB":  1297,
-                                          "idleCpu":  1.77,
+                                          "memoryMB":  1285,
+                                          "idleCpu":  1.17,
+                                          "processes":  21,
+                                          "blankMemoryMB":  201,
+                                          "blankIdleCpu":  0.06
+                                      },
+                                      {
+                                          "memoryMB":  1268,
+                                          "idleCpu":  1.43,
                                           "processes":  22,
-                                          "blankMemoryMB":  187,
+                                          "blankMemoryMB":  201,
                                           "blankIdleCpu":  0.07
                                       }
                                   ]
                      }
                  ],
     "missing":  [
+                    "Chrome",
                     "Edge"
                 ]
 };

@@ -16,6 +16,10 @@
 
     powershell -File tools/bench.ps1
     powershell -File tools/bench.ps1 -Runs 1 -Only Dungaw,Chrome
+
+  Dungaw is the installed copy unless -DungawExe names another: the Dungaw.exe in the
+  "current" folder of a release's Portable.zip, say. Unzip that folder alone: with
+  Update.exe beside it, Dungaw takes it for an installed copy and registers it as a browser.
 #>
 param(
     [int]$Runs = 3,
@@ -24,6 +28,7 @@ param(
     [int]$SampleSec = 60,
     [int]$WarmupSec = 90,
     [string[]]$Only,
+    [string]$DungawExe = "$env:LOCALAPPDATA\DungawBrowser\current\Dungaw.exe",
     [string]$Out = (Join-Path $PSScriptRoot '..\site\data\bench.json')
 )
 
@@ -48,7 +53,7 @@ $Sites = @(
 
 $local = $env:LOCALAPPDATA
 $Browsers = @(
-    @{ Name = 'Dungaw'; Kind = 'dungaw';   Exe = "$local\DungawBrowser\current\Dungaw.exe" },
+    @{ Name = 'Dungaw'; Kind = 'dungaw';   Exe = $DungawExe },
     @{ Name = 'Chrome'; Kind = 'chromium'; Exe = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe" },
     @{ Name = 'Brave';  Kind = 'chromium'; Exe = "$env:ProgramFiles\BraveSoftware\Brave-Browser\Application\brave.exe" },
     @{ Name = 'Helium'; Kind = 'chromium'; Exe = "$local\imput\Helium\Application\chrome.exe" },
@@ -153,8 +158,11 @@ function Reset-Profile($b, [string]$profile, [switch]$KeepWarm) {
         if (-not $KeepWarm) {
             if (Test-Path $dir) { Remove-Item $dir -Recurse -Force }
             New-Item -ItemType Directory -Force $dir | Out-Null
-            # Past the welcome; everything else at its defaults (blocker on, Standard lists).
-            Set-Content -LiteralPath (Join-Path $dir 'settings.json') -Value '{"welcomed": true}' -Encoding ascii
+            # Past the welcome (whichever is the newest) and What's new, which would cover the
+            # page and animate; everything else at its defaults (blocker on, Standard lists).
+            $seen = ((Get-Item $b.Exe).VersionInfo.ProductVersion -split '\+')[0]
+            Set-Content -LiteralPath (Join-Path $dir 'settings.json') -Encoding ascii `
+                -Value "{`"welcomed`": true, `"welcomeSeen`": 999, `"seenVersion`": `"$seen`"}"
         } else {
             # Keep the downloaded lists and engine cache; drop last run's tabs.
             Remove-Item (Join-Path $dir 'session*.json') -Force -ErrorAction SilentlyContinue
@@ -200,7 +208,8 @@ function Start-Root($b, [string]$url, [string]$profile) {
     throw "$($b.Name) wouldn't stay open."
 }
 
-# Memory and CPU of a running browser's process tree over $seconds, then closes it.
+# Memory and CPU of a running browser's process tree over $seconds, then closes it. For
+# Dungaw, its own process's share too (appMemoryMB, appIdleCpu): the rest is WebView2's.
 function Measure-Tree($b, $root, [int]$seconds) {
     if ((Get-Tree $root.Id).Count -eq 0) { throw "$($b.Name) exited before it could be measured." }
     $ids = Get-Tree $root.Id
@@ -208,9 +217,11 @@ function Measure-Tree($b, $root, [int]$seconds) {
     $lastCpu = @{} + $cpuStart
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $mem = New-Object System.Collections.ArrayList
+    $appMem = New-Object System.Collections.ArrayList
     while ($clock.Elapsed.TotalSeconds -lt $seconds) {
         $ids = Get-Tree $root.Id
         [void]$mem.Add((Get-PrivateWorkingSet $ids))
+        if ($b.Kind -eq 'dungaw') { [void]$appMem.Add((Get-PrivateWorkingSet @($root.Id))) }
         $now = Get-CpuTimes $ids
         foreach ($k in $now.Keys) {
             if (-not $cpuStart.ContainsKey($k)) { $cpuStart[$k] = 0 }   # started during the sample
@@ -225,6 +236,10 @@ function Measure-Tree($b, $root, [int]$seconds) {
         memoryMB  = [math]::Round((($mem | Measure-Object -Average).Average) / 1MB, 0)
         idleCpu   = [math]::Round(100 * $cpuMs / ($wallMs * $cores), 2)
         processes = $ids.Count
+    }
+    if ($b.Kind -eq 'dungaw') {
+        $result.appMemoryMB = [math]::Round((($appMem | Measure-Object -Average).Average) / 1MB, 0)
+        $result.appIdleCpu = [math]::Round(100 * ($lastCpu[[int]$root.Id] - $cpuStart[[int]$root.Id]) / ($wallMs * $cores), 2)
     }
     Stop-Browser $root.Id
     $result
@@ -299,6 +314,8 @@ foreach ($b in $Browsers) {
         runs        = @($runResults)
     }
     if ($b.Kind -eq 'dungaw') {
+        $entry.appMemoryMB = Get-Median ($runResults | ForEach-Object { $_.appMemoryMB })
+        $entry.appIdleCpu = Get-Median ($runResults | ForEach-Object { $_.appIdleCpu })
         $setup = Join-Path $PSScriptRoot '..\artifacts\releases\DungawBrowser-win-Setup.exe'
         if (Test-Path $setup) { $entry.downloadMB = [math]::Round((Get-Item $setup).Length / 1MB, 0) }
         $delta = Get-ChildItem (Join-Path $PSScriptRoot '..\artifacts\releases') -Filter '*-delta.nupkg' -ErrorAction SilentlyContinue |

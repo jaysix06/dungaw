@@ -15,6 +15,15 @@
   // Idle CPU is shown for a browser just opened with its own new tab: what it costs
   // while you're not using it.
   const IDLE_KEY = 'blankIdleCpu';
+  // Dungaw's own process, and what the pages' engine adds, with the ten sites open.
+  if (us && us.appMemoryMB) {
+    const count = (name, value) => $$(`[data-stat="${name}"]`).forEach(el => { el.dataset.value = value; });
+    const say = (name, text) => $$(`[data-stat-text="${name}"]`).forEach(el => { el.textContent = text; });
+    count('app-cpu', us.appIdleCpu);
+    count('app-memory', us.appMemoryMB);
+    say('pages-cpu', `${(us.idleCpu - us.appIdleCpu).toFixed(1)}%`);
+    say('pages-memory', `${((us.memoryMB - us.appMemoryMB) / 1024).toFixed(1)} GB`);
+  }
 
   /* ---------- The latest release ---------- */
   // The download links always fetch the newest release (GitHub's /releases/latest/download),
@@ -306,7 +315,7 @@
       `Memory is the private working set of the browser's whole process tree, averaged over a minute with ${bench.sites.length} sites open as tabs (${sites}). ` +
       `Idle CPU is the share of the whole processor the same processes used, just opened with the browser's own new tab and nobody touching it. ` +
       `App size is the installed program; Dungaw also uses the WebView2 runtime that's part of Windows. ` +
-      (missing.length ? `${missing.join(' and ')} wasn't installed on the test PC. ` : '') +
+      (missing.length ? `${missing.join(' and ')} ${missing.length > 1 ? "weren't" : "wasn't"} installed on the test PC. ` : '') +
       `The script is <a href="https://github.com/jaysix06/dungaw/blob/main/tools/bench.ps1"><code>tools/bench.ps1</code></a>; run it on your own PC.`;
   }
 
