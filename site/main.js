@@ -15,19 +15,11 @@
   // Idle CPU is shown for a browser just opened with its own new tab: what it costs
   // while you're not using it.
   const IDLE_KEY = 'blankIdleCpu';
-  if (us) {
-    const set = (name, value) => $$(`[data-stat="${name}"]`).forEach(el => { el.dataset.value = value; });
-    if (us.downloadMB) {
-      set('download', us.downloadMB);
-      $$('[data-download-size]').forEach(el => { el.textContent = `${us.downloadMB} MB`; });
-    }
-    if (us.updateMB) $$('[data-stat-text="update"]').forEach(el => { el.textContent = `${us.updateMB} MB`; });
-  }
 
   /* ---------- The latest release ---------- */
   // The download links always fetch the newest release (GitHub's /releases/latest/download),
-  // and its version and installer size come from GitHub too, so the page never names an
-  // old one. Offline or rate-limited, the figures written in the page stay.
+  // and its version and the sizes of its installer and update come from GitHub too, so the
+  // page never names old ones. Offline or rate-limited, the figures written in the page stay.
   fetch('https://api.github.com/repos/jaysix06/dungaw/releases/latest', { headers: { Accept: 'application/vnd.github+json' } })
     .then(r => (r.ok ? r.json() : null))
     .then(release => {
@@ -38,6 +30,15 @@
       if (setup && setup.size) {
         const mb = Math.round(setup.size / (1024 * 1024));
         $$('[data-download-size]').forEach(el => { el.textContent = `${mb} MB`; });
+        $$('[data-stat="download"]').forEach(el => {
+          el.dataset.value = mb;
+          if (statsCounted) countUp(el);   // it had already counted up to the page's own figure
+        });
+      }
+      const update = (release.assets || []).find(a => /-delta\.nupkg$/.test(a.name));
+      if (update && update.size) {
+        const mb = Math.max(1, Math.round(update.size / (1024 * 1024)));
+        $$('[data-stat-text="update"]').forEach(el => { el.textContent = `${mb} MB`; });
       }
     })
     .catch(() => {});
