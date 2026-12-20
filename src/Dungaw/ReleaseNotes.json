@@ -4,6 +4,17 @@
 // any of the three lists may be left out.
 [
   {
+    "version": "1.1.27",
+    "date": "2026-12-20",
+    "added": [
+      "Dungaw keeps a copy of your settings, open tabs, bookmarks, history, hidden elements and site choices beside each file. If one is damaged, by a power cut for example, the copy takes its place the next time Dungaw opens, and a notice says which. Before, Dungaw started over without it."
+    ],
+    "changed": [
+      "Signing in to ChatGPT works with the blocker on. Some pages were asked for twice, which used up a sign-in's one-time code before the page that needed it.",
+      "Those files are now written all the way to the disk before they replace the old ones, so a power cut is less likely to damage them."
+    ]
+  },
+  {
     "version": "1.1.26",
     "date": "2026-12-20",
     "changed": [

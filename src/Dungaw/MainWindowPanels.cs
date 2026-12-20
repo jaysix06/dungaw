@@ -95,6 +95,7 @@ public sealed partial class MainWindow
             UpdateWall();
             FocusPageOrAddress();
             ShowUpdateBanner();
+            TellWhatWasLost();
         };
         panel.WhatsNewRequested += () =>
         {
@@ -117,6 +118,7 @@ public sealed partial class MainWindow
             MarkVersionSeen();
             FocusPageOrAddress();
             ShowUpdateBanner();
+            TellWhatWasLost();
         };
     });
 

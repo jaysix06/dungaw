@@ -45,20 +45,31 @@ public sealed class AppState
     /// No settings file yet: Dungaw's first launch on this computer (or in this profile).
     public bool FirstRun { get; }
 
+    /// What couldn't be read at launch, to say so once the window is up.
+    public LoadReport LoadReport { get; } = new();
+
+    T Load<T>(string path, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> type, string what) where T : new()
+    {
+        var value = JsonStore.Load(path, type, out var outcome);
+        LoadReport.Add(what, outcome);
+        if (outcome != LoadOutcome.Fine) App.Debug($"{Path.GetFileName(path)} couldn't be read: {outcome}");
+        return value;
+    }
+
     public AppState(DispatcherQueue queue)
     {
         _queue = queue;
         FirstRun = !File.Exists(SettingsPath);
-        Settings = JsonStore.Load(SettingsPath, StoreJson.Default.Settings);
-        History = History.FromVisits(JsonStore.Load(HistoryPath, StoreJson.Default.ListVisit));
-        Session = JsonStore.Load(SessionPath, StoreJson.Default.SessionState);
-        Hidden = new HiddenElements(JsonStore.Load(HiddenPath, StoreJson.Default.DictionaryStringListHiddenEntry));
+        Settings = Load(SettingsPath, StoreJson.Default.Settings, "settings");
+        History = History.FromVisits(Load(HistoryPath, StoreJson.Default.ListVisit, "history"));
+        Session = Load(SessionPath, StoreJson.Default.SessionState, "open tabs");
+        Hidden = new HiddenElements(Load(HiddenPath, StoreJson.Default.DictionaryStringListHiddenEntry, "hidden elements"));
         _visits = History.Visits.Count;
         History.Changed += HistoryChanged;
         Hidden.Changed += () => MarkDirty(Files.Hidden);
-        Bookmarks = new Bookmarks(JsonStore.Load(BookmarksPath, StoreJson.Default.ListBookmark));
+        Bookmarks = new Bookmarks(Load(BookmarksPath, StoreJson.Default.ListBookmark, "bookmarks"));
         Bookmarks.Changed += () => MarkDirty(Files.Bookmarks);
-        Sites = new Sites(JsonStore.Load(SitesPath, StoreJson.Default.DictionaryStringSitePrefs));
+        Sites = new Sites(Load(SitesPath, StoreJson.Default.DictionaryStringSitePrefs, "site choices"));
         Sites.Changed += () => MarkDirty(Files.Sites);
 
         _save = new Look.Debounce(queue, 1500, () => SaveInBackground(~Files.History));

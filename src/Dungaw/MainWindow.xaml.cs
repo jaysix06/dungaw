@@ -2196,13 +2196,26 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    void ShowNotice(string text)
+    /// A few words at the foot of the page, for as long as they take to read.
+    void ShowNotice(string text, int forMs = 4000)
     {
         NoticeText.Text = text;
         if (!Motion.IsShown(Notice)) _ = Motion.Open(Notice, e => Motion.FadeUp(e, 0, 10, 320));
-        // It goes four seconds after the last one.
-        _noticeAway ??= new Debounce(DispatcherQueue, 4000, () => _ = Motion.Close(Notice, e => Motion.FadeOut(e, 240)));
+        // It goes that long after the last one.
+        _noticeAway?.Cancel();
+        _noticeAway = new Debounce(DispatcherQueue, forMs, () => _ = Motion.Close(Notice, e => Motion.FadeOut(e, 240)));
         _noticeAway.Poke();
+    }
+
+    bool _toldWhatWasLost;
+
+    /// Once a launch, if any of Dungaw's files couldn't be read: which, and whether
+    /// its copy took its place. After the welcome or What's new, which would cover it.
+    void TellWhatWasLost()
+    {
+        if (_toldWhatWasLost || _state.LoadReport.Notice is not { } text) return;
+        _toldWhatWasLost = true;
+        ShowNotice(text, 12_000);
     }
 
     // ================================================================ overlays
@@ -2260,7 +2273,7 @@ public sealed partial class MainWindow : Window
             : ReleaseNotes.VersionOf(pretend) is not null ? pretend : null;
 
         var notes = ReleaseNotes.ToShow(WhatsNewPanel.Bundled, from, AppInfo.Version, _state.FirstRun && !forced);
-        if (notes.Count == 0) { MarkVersionSeen(); return; }
+        if (notes.Count == 0) { MarkVersionSeen(); TellWhatWasLost(); return; }
         // A moment for the window and its tabs to settle first.
         await Motion.Wait(700, 200);
         if (WelcomeUp) return;
