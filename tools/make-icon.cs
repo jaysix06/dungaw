@@ -1,6 +1,7 @@
 // Draws the app icon from its two masters in tools/icon: dungaw.svg for 32 px and up,
 // dungaw-small.svg (heavier bars, no glints) for 16-24 px. Writes Dungaw.ico with every
 // size Windows asks for, Dungaw.png at 256 px, and the website's copies of it (256, 32 and 16 px).
+// dungaw-light.svg, the icon flipped for light mode inside the app, becomes Dungaw-light.png.
 //   dotnet run tools/make-icon.cs
 #:package Svg.Skia@5.2.5
 
@@ -14,6 +15,11 @@ var assets = Path.Combine(root, "src", "Dungaw", "Assets");
 
 using var big = Load(Path.Combine(tools, "icon", "dungaw.svg"));
 using var small = Load(Path.Combine(tools, "icon", "dungaw-small.svg"));
+
+using (var light = Load(Path.Combine(tools, "icon", "dungaw-light.svg")))
+using (var bmp = Render(light, 256))
+using (var png = bmp.Encode(SKEncodedImageFormat.Png, 100))
+    File.WriteAllBytes(Path.Combine(assets, "Dungaw-light.png"), png.ToArray());
 
 int[] sizes = [16, 20, 24, 32, 40, 48, 64, 256];
 var images = new List<byte[]>();
@@ -56,7 +62,7 @@ using (var w = new BinaryWriter(file))
     }
     foreach (var image in images) w.Write(image);
 }
-Console.WriteLine($"Wrote Dungaw.ico ({string.Join(", ", sizes)} px), Dungaw.png and site/assets/icon.png, icon-16.png and icon-32.png");
+Console.WriteLine($"Wrote Dungaw.ico ({string.Join(", ", sizes)} px), Dungaw.png, Dungaw-light.png and site/assets/icon.png, icon-16.png and icon-32.png");
 
 static SKSvg Load(string path)
 {

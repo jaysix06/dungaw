@@ -9,6 +9,8 @@
 
     <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
+            <!-- Dungaw's icon inside the window: flipped in light mode, so its tile doesn't fade into a white card. -->
+            <BitmapImage x:Key="AppIconImage" UriSource="ms-appx:///Assets/Dungaw-light.png" />
             <!-- Text and icons get a little of the space's colour (Look.Palette.TintText). -->
             <SolidColorBrush x:Key="TextBrush" Color="#121214" />
             <SolidColorBrush x:Key="IconBrush" Color="#343438" />
@@ -66,8 +68,8 @@
             <SolidColorBrush x:Key="KeycapBrush" Color="#FFFFFF" />
             <SolidColorBrush x:Key="KeycapLineBrush" Color="#26000000" />
             <RadialGradientBrush x:Key="SettingGlowBrush">
-                <GradientStop Color="#706C6CFF" Offset="0" />
-                <GradientStop Color="#006C6CFF" Offset="1" />
+                <GradientStop Color="#30212124" Offset="0" />
+                <GradientStop Color="#00212124" Offset="1" />
             </RadialGradientBrush>
             <!-- The mini windows on the theme cards (the welcome's and Settings'). -->
             <SolidColorBrush x:Key="MiniLightFrame" Color="#E9E9EE" />
@@ -111,6 +113,7 @@
             <StaticResource x:Key="TextControlElevationBorderFocusedBrush" ResourceKey="FocusLineBrush" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
+            <BitmapImage x:Key="AppIconImage" UriSource="ms-appx:///Assets/Dungaw.png" />
             <SolidColorBrush x:Key="TextBrush" Color="#F4F4F5" />
             <SolidColorBrush x:Key="IconBrush" Color="#D8D8DC" />
             <SolidColorBrush x:Key="MutedTextBrush" Color="#AEAEB4" />
@@ -159,8 +162,8 @@
             <SolidColorBrush x:Key="KeycapBrush" Color="#33FFFFFF" />
             <SolidColorBrush x:Key="KeycapLineBrush" Color="#26FFFFFF" />
             <RadialGradientBrush x:Key="SettingGlowBrush">
-                <GradientStop Color="#808C7CFF" Offset="0" />
-                <GradientStop Color="#008C7CFF" Offset="1" />
+                <GradientStop Color="#38FFFFFF" Offset="0" />
+                <GradientStop Color="#00FFFFFF" Offset="1" />
             </RadialGradientBrush>
             <SolidColorBrush x:Key="MiniLightFrame" Color="#E9E9EE" />
             <SolidColorBrush x:Key="MiniLightPage" Color="#FFFFFF" />

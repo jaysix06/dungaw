@@ -1755,7 +1755,7 @@ public sealed class Pages
     /// Settings › Downloads › Ask where to save: the path chosen, or null to cancel.
     public Func<DownloadAsk, Task<string?>>? AskWhere { get; set; }
 
-    static byte[]? _menuIcon;
+    static readonly Dictionary<string, byte[]> _menuIcons = [];
 
     /// "Download using Dungaw", after the engine's own "Save … as": for a picture or a
     /// video its source (when it's a file at an address, not a stream), else the link.
@@ -1837,8 +1837,10 @@ public sealed class Pages
     {
         try
         {
-            _menuIcon ??= File.ReadAllBytes(System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "Dungaw.png"));
-            return new MemoryStream(_menuIcon).AsRandomAccessStream();
+            var name = Look.Palette.Theme == ElementTheme.Dark ? "Dungaw.png" : "Dungaw-light.png";
+            if (!_menuIcons.TryGetValue(name, out var icon))
+                _menuIcons[name] = icon = File.ReadAllBytes(System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", name));
+            return new MemoryStream(icon).AsRandomAccessStream();
         }
         catch (IOException) { return null; }
     }

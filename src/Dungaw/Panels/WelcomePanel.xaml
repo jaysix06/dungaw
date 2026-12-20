@@ -240,7 +240,7 @@
                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                             <Grid Width="240" Height="240" HorizontalAlignment="Center" Margin="0,-40,0,-40">
                                 <Ellipse x:Name="IconGlow" Fill="{ThemeResource WelcomeGlowBrush}" />
-                                <Image x:Name="WelcomeIcon" Source="ms-appx:///Assets/Dungaw.png" Width="116" Height="116" />
+                                <Image x:Name="WelcomeIcon" Source="{ThemeResource AppIconImage}" Width="116" Height="116" />
                             </Grid>
                             <StackPanel x:Name="TitleLetters" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,10,0,0" />
                             <TextBlock x:Name="Slogan" Text="A quieter window to the web." FontSize="20"

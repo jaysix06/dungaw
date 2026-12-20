@@ -572,7 +572,7 @@ private fun Mark(size: Dp, celebrate: Boolean = false) {
                             ink.copy(alpha = 0.35f * (1f - v)),
                             topLeft = center - Offset(grow, grow),
                             size = Area(grow * 2, grow * 2),
-                            cornerRadius = CornerRadius(grow * 0.56f),
+                            cornerRadius = CornerRadius(grow * 0.35f),
                             style = Stroke(1.5.dp.toPx() * (1f + (1f - v))),
                         )
                     }

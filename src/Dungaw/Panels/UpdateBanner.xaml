@@ -18,7 +18,7 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <Image x:Name="Icon" Source="ms-appx:///Assets/Dungaw.png" Width="34" Height="34" VerticalAlignment="Center" />
+            <Image x:Name="Icon" Source="{ThemeResource AppIconImage}" Width="34" Height="34" VerticalAlignment="Center" />
             <StackPanel Grid.Column="1" VerticalAlignment="Center" MinWidth="190" Spacing="2">
                 <TextBlock x:Name="TitleText" Style="{StaticResource CardTitle}" />
                 <TextBlock x:Name="NoteText" Style="{StaticResource CardNote}" />

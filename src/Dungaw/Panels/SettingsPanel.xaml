@@ -693,7 +693,7 @@
                             </Grid.ColumnDefinitions>
                             <Grid Width="64" Height="64" VerticalAlignment="Center">
                                 <Ellipse x:Name="AboutGlow" Fill="{ThemeResource SettingGlowBrush}" Margin="-20" />
-                                <Image x:Name="AboutIcon" Source="ms-appx:///Assets/Dungaw.png" Width="56" Height="56" />
+                                <Image x:Name="AboutIcon" Source="{ThemeResource AppIconImage}" Width="56" Height="56" />
                             </Grid>
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
                                 <TextBlock x:Name="AboutName" FontSize="22" FontWeight="SemiBold" />

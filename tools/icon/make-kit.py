@@ -1,20 +1,21 @@
-"""Builds Dungaw's logo kit from one geometry: the faceted arched window in honey on slate.
+"""Builds Dungaw's app icon and its logo kit from one geometry: the faceted arched window.
 
-Writes the two app-icon masters that make-icon.cs renders (dungaw.svg, dungaw-small.svg),
-the kit's SVGs in kit/svg, and the Android adaptive icon's three vector drawables.
-PNGs, favicons and the board are rendered from these by make-kit-renders.js.
+The app icon is a graphite window on a near-white tile. Its shapes and sizes come from a Canva
+drawing (dungaw-canva.png), its greys from the dark welcome screen. It is written as the two masters that make-icon.cs renders (dungaw.svg,
+dungaw-small.svg) and the Android adaptive icon's three vector drawables. Inside the apps, light
+mode shows it flipped, a near-white window on graphite: dungaw-light.svg and Android's mark_light_*.
+The logo kit in kit/svg is still the earlier honey window on slate. Its PNGs, favicons and
+board are rendered from those by make-kit-renders.js.
 
+    python3 tools/icon/make-kit.py --icon     # the app icon alone; needs nothing installed
     pip install fonttools uharfbuzz
-    python3 tools/icon/make-kit.py
+    python3 tools/icon/make-kit.py            # the app icon and the kit
 
 The wordmark is set in Inter Display SemiBold (SIL Open Font License, which allows logo use)
 and converted to outlines here, so no file needs the font.
 """
 import os
-from fontTools.ttLib import TTFont
-from fontTools.pens.svgPathPen import SVGPathPen
-from fontTools.pens.transformPen import TransformPen
-import uharfbuzz as hb
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
@@ -22,7 +23,15 @@ KIT = os.path.join(HERE, 'kit')
 RES = os.path.join(ROOT, 'android', 'app', 'src', 'main', 'res', 'drawable')
 FONT = '/usr/share/fonts/opentype/inter/InterDisplay-SemiBold.otf'
 
-# Colours
+# The app icon, measured from the Canva drawing (2000 px there, 256 here). Both colours run from
+# the top left to the bottom right, the way light falls across the welcome screen.
+APP_TILE = ('#FFFFFF', '#DADADE')
+APP_WINDOW = ('#5C5C60', '#212124')
+APP_HEIGHT = 204.8               # the window is 80% of the tile's height
+APP_RADIUS = 44.8                # the tile's corners
+ANDROID_HEIGHT = 53              # dp; the tallest whole size whose corners stay in the 66 dp circle
+
+# The logo kit's colours
 SLATE = ('#304A5A', '#1A2A35')   # tile, top to bottom
 HONEY = ('#F6CF6A', '#E3A43E')   # window, top to bottom
 SLATE_FLAT, HONEY_FLAT = '#24394A', '#EDB654'
@@ -59,6 +68,12 @@ def grad(gid, colours, y0, y1):
             f'<stop offset="0" stop-color="{colours[0]}"/><stop offset="1" stop-color="{colours[1]}"/></linearGradient>')
 
 
+def diagonal(gid, colours, box):
+    x0, y0, x1, y1 = box
+    return (f'<linearGradient id="{gid}" x1="{x0}" y1="{y0}" x2="{x1}" y2="{y1}" gradientUnits="userSpaceOnUse">'
+            f'<stop offset="0" stop-color="{colours[0]}"/><stop offset="1" stop-color="{colours[1]}"/></linearGradient>')
+
+
 def svg(w, h, body, note):
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}">\n'
             f'<!-- {note} -->\n{body}\n</svg>\n')
@@ -73,6 +88,15 @@ def icon(height=168, flat=False, small=False):
     return defs + f'<path fill="{tile}" d="{TILE}"/>\n<g transform="translate({tx:.2f} {ty:.2f}) scale({s:.4f})">{w}</g>'
 
 
+def app_icon(small=False, flipped=False):
+    tile, win = (APP_WINDOW, APP_TILE) if flipped else (APP_TILE, APP_WINDOW)
+    s, tx, ty = fit(APP_HEIGHT)
+    w = window('url(#window)', STROKE, 16, BARS_SMALL) if small else window('url(#window)')
+    return (f'<defs>{diagonal("tile", tile, (0, 0, 256, 256))}{diagonal("window", win, MARK_BOX)}</defs>\n'
+            f'<rect width="256" height="256" rx="{APP_RADIUS}" fill="url(#tile)"/>\n'
+            f'<g transform="translate({tx:.2f} {ty:.2f}) scale({s:.4f})">{w}</g>')
+
+
 def mark(fill, height=232):
     s, tx, ty = fit(height)
     defs = f'<defs>{grad("honey", HONEY, 37, 219)}</defs>\n' if fill.startswith('url') else ''
@@ -81,6 +105,10 @@ def mark(fill, height=232):
 
 # Wordmark: shaped with HarfBuzz (kerning included), outlined with fontTools.
 def wordmark_paths(text, cap_px, track=0.0):
+    from fontTools.ttLib import TTFont
+    from fontTools.pens.svgPathPen import SVGPathPen
+    from fontTools.pens.transformPen import TransformPen
+    import uharfbuzz as hb
     font = TTFont(FONT)
     upem = font['head'].unitsPerEm
     cap = font['OS/2'].sCapHeight
@@ -110,11 +138,7 @@ def write(path, text):
         f.write(text)
 
 
-def main():
-    # App-icon masters for make-icon.cs (256 grid): the regular cut and the 16-24 px cut.
-    write(os.path.join(HERE, 'dungaw.svg'), svg(256, 256, icon(168), 'Dungaw: a faceted arched window in honey on slate. Built by make-kit.py; 32 px and up.'))
-    write(os.path.join(HERE, 'dungaw-small.svg'), svg(256, 256, icon(200, small=True), 'Dungaw, the 16-24 px cut: a larger window, heavier bars, a level transom. Built by make-kit.py.'))
-
+def write_kit():
     k = lambda n: os.path.join(KIT, 'svg', n)
     write(k('dungaw-icon.svg'), svg(256, 256, icon(168), 'Dungaw app icon.'))
     write(k('dungaw-icon-small.svg'), svg(256, 256, icon(200, small=True), 'Dungaw app icon, 16-24 px cut.'))
@@ -148,18 +172,29 @@ def main():
         body = (f'<g transform="translate({ix:.2f} 0)">{icon(168)}</g>\n'
                 f'<path fill="{col}" transform="translate({(sw_total - sw) / 2:.2f} {256 + 48 + scap})" d="{sd}"/>')
         write(k(f'dungaw-lockup-stacked{name}.svg'), svg(sw_total, sh, body, f'Dungaw stacked lockup{" for dark backgrounds" if name else ""}.'))
+    print('wrote kit/svg; wordmark', round(ww), 'x', round(word_h))
+
+
+def write_app_icon():
+    # Masters for make-icon.cs (256 grid): the regular cut and the 16-24 px cut.
+    write(os.path.join(HERE, 'dungaw.svg'), svg(256, 256, app_icon(), 'Dungaw: a faceted arched window, graphite on near-white. Built by make-kit.py; 32 px and up.'))
+    write(os.path.join(HERE, 'dungaw-small.svg'), svg(256, 256, app_icon(small=True), 'Dungaw, the 16-24 px cut: heavier bars, a level transom. Built by make-kit.py.'))
+    write(os.path.join(HERE, 'dungaw-light.svg'), svg(256, 256, app_icon(flipped=True), 'Dungaw inside the app in light mode: the icon flipped, near-white on graphite. Built by make-kit.py.'))
 
     # Android adaptive icon: 108 dp layers, the launcher shows the middle 72 and may cut a 66 dp circle.
-    # The window is 48 dp tall, so its corners stay inside that circle.
-    s, tx, ty = fit(48 * 256 / 108)                   # in 256-grid units, then scaled to 108 below
+    s, tx, ty = fit(ANDROID_HEIGHT * 256 / 108)       # in 256-grid units, then scaled to 108 below
     g = 108 / 256
     tx, ty, s = tx * g, ty * g, s * g
     head = ('<?xml version="1.0" encoding="utf-8"?>\n{c}\n<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
             '    xmlns:aapt="http://schemas.android.com/aapt"\n    android:width="108dp" android:height="108dp"\n'
             '    android:viewportWidth="108" android:viewportHeight="108">\n')
-    agrad = lambda c, y0, y1: ('\n            <aapt:attr name="android:{attr}">\n                <gradient android:type="linear" android:startX="0" '
-                               f'android:startY="{y0}" android:endX="0" android:endY="{y1}"\n                    '
-                               f'android:startColor="#FF{c[0][1:]}" android:endColor="#FF{c[1][1:]}" />\n            </aapt:attr>')
+    argb = lambda c: '#FF' + c[1:]
+
+    def agrad(attr, c, box):
+        x0, y0, x1, y1 = box
+        return (f'\n            <aapt:attr name="android:{attr}">\n                <gradient android:type="linear" android:startX="{x0}" '
+                f'android:startY="{y0}" android:endX="{x1}" android:endY="{y1}"\n                    '
+                f'android:startColor="{argb(c[0])}" android:endColor="{argb(c[1])}" />\n            </aapt:attr>')
 
     def apath(d, fill, stroke, w, cap=False, evenodd=False):
         a = f'        <path android:pathData="{d}"'
@@ -169,22 +204,27 @@ def main():
         inner = ''
         for attr, col in (('fillColor', fill), ('strokeColor', stroke)):
             if col is None: continue
-            if isinstance(col, tuple): inner += agrad(col, 37, 219).replace('{attr}', attr)
-            else: a += f' android:{attr}="{col}"'
+            if isinstance(col, tuple): inner += agrad(attr, col, MARK_BOX)
+            else: a += f' android:{attr}="{argb(col)}"'
         return a + (f'>{inner}\n        </path>\n' if inner else ' />\n')
 
     grp = f'    <group android:translateX="{tx:.3f}" android:translateY="{ty:.3f}" android:scaleX="{s:.5f}" android:scaleY="{s:.5f}">\n'
-    bars_d = BARS.replace(' L', ' L')
-    write(os.path.join(RES, 'ic_launcher_background.xml'), head.format(c='<!-- Dungaw\'s tile: slate, lighter at the top (tools/icon/make-kit.py). -->')
-          + '    <path android:pathData="M0,0 H108 V108 H0 Z">\n        <aapt:attr name="android:fillColor">\n'
-          f'            <gradient android:type="linear" android:startX="0" android:startY="18" android:endX="0" android:endY="90"\n'
-          f'                android:startColor="#FF{SLATE[0][1:]}" android:endColor="#FF{SLATE[1][1:]}" />\n        </aapt:attr>\n    </path>\n</vector>\n')
-    write(os.path.join(RES, 'ic_launcher_foreground.xml'), head.format(c='<!-- Dungaw\'s window in honey: a faceted arch, its pane, mullion and transom (tools/icon/make-kit.py). -->')
-          + grp + apath(BODY, HONEY, HONEY, STROKE, evenodd=True) + apath(bars_d, None, HONEY, STROKE, cap=True) + '    </group>\n</vector>\n')
+    layer = lambda c: grp + apath(BODY, c, c, STROKE, evenodd=True) + apath(BARS, None, c, STROKE, cap=True) + '    </group>\n</vector>\n'
+    tile = lambda c: f'    <path android:pathData="M0,0 H108 V108 H0 Z">{agrad("fillColor", c, (18, 18, 90, 90))}\n    </path>\n</vector>\n'
+    write(os.path.join(RES, 'ic_launcher_background.xml'), head.format(c='<!-- Dungaw\'s tile: near-white, shaded to the bottom right of the part that shows (tools/icon/make-kit.py). -->')
+          + tile(APP_TILE))
+    write(os.path.join(RES, 'mark_light_background.xml'), head.format(c='<!-- The tile of the mark in light mode, inside the app: graphite (tools/icon/make-kit.py). -->')
+          + tile(APP_WINDOW))
+    write(os.path.join(RES, 'mark_light_foreground.xml'), head.format(c='<!-- The window of the mark in light mode, inside the app: near-white (tools/icon/make-kit.py). -->')
+          + layer(APP_TILE))
+    write(os.path.join(RES, 'ic_launcher_foreground.xml'), head.format(c='<!-- Dungaw\'s window in graphite: a faceted arch, its pane, mullion and transom (tools/icon/make-kit.py). -->')
+          + layer(APP_WINDOW))
     write(os.path.join(RES, 'ic_launcher_monochrome.xml'), head.format(c='<!-- Themed icon: the window alone, in one colour (tools/icon/make-kit.py). -->').replace('    xmlns:aapt="http://schemas.android.com/aapt"\n', '')
-          + grp + apath(BODY, '#FFFFFFFF', '#FFFFFFFF', STROKE, evenodd=True) + apath(bars_d, None, '#FFFFFFFF', STROKE, cap=True) + '    </group>\n</vector>\n')
-    print('wrote masters, kit/svg and Android drawables; wordmark', round(ww), 'x', round(word_h))
+          + layer('#FFFFFF'))
+    print('wrote the app icon masters and Android drawables')
 
 
 if __name__ == '__main__':
-    main()
+    write_app_icon()
+    if '--icon' not in sys.argv:
+        write_kit()

@@ -89,14 +89,22 @@ fun SiteTile(host: String, icon: ImageBitmap?, size: Dp = Size.SiteTile, modifie
     }
 }
 
-/** Dungaw's mark: the honey window on its slate tile, the launcher icon's own two layers. */
+/**
+ * Dungaw's mark: the graphite window on its near-white tile, the launcher icon's own two layers.
+ * In light mode it's flipped, so the tile doesn't fade into the page.
+ */
 @Composable
 fun WindowMark(size: Dp, modifier: Modifier = Modifier) {
     // The adaptive icon's layers are 108 units with the tile's visible part in the middle 72.
-    val shape = RoundedCornerShape(size * 0.28f)
+    // The launcher's window is 53 units tall to clear a round mask; nothing is cut here, so it is
+    // drawn at the icon's own 80% of the tile (57.6 units), with the icon's own corners.
+    val shape = RoundedCornerShape(size * 0.175f)
+    val dark = LocalColors.current.dark
+    val tile = if (dark) R.drawable.ic_launcher_background else R.drawable.mark_light_background
+    val window = if (dark) R.drawable.ic_launcher_foreground else R.drawable.mark_light_foreground
     Box(modifier.size(size).clip(shape), contentAlignment = Alignment.Center) {
-        Image(painterResource(R.drawable.ic_launcher_background), null, Modifier.requiredSize(size * 1.5f))
-        Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.requiredSize(size * 1.5f))
+        Image(painterResource(tile), null, Modifier.requiredSize(size * 1.5f))
+        Image(painterResource(window), null, Modifier.requiredSize(size * 1.5f * (57.6f / 53f)))
     }
 }
 

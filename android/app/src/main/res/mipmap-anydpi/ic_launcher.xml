@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Dungaw's icon: a faceted arched window in honey on a slate tile (tools/icon/make-kit.py).
-     The window is 48 dp tall, inside the 66 dp circle any launcher mask keeps. -->
+<!-- Dungaw's icon: a faceted arched window in graphite on a near-white tile (tools/icon/make-kit.py).
+     The window is 53 dp tall, inside the 66 dp circle any launcher mask keeps. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@drawable/ic_launcher_background" />
     <foreground android:drawable="@drawable/ic_launcher_foreground" />

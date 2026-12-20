@@ -101,7 +101,7 @@
                 <StackPanel x:Name="Header" Padding="40,36,40,8">
                     <Grid Width="72" Height="72" HorizontalAlignment="Left" Margin="-4,0,0,14">
                         <Ellipse x:Name="IconGlow" Fill="{ThemeResource SettingGlowBrush}" Margin="-34" IsHitTestVisible="False" />
-                        <Image x:Name="Icon" Source="ms-appx:///Assets/Dungaw.png" Width="60" Height="60" />
+                        <Image x:Name="Icon" Source="{ThemeResource AppIconImage}" Width="60" Height="60" />
                     </Grid>
                     <TextBlock x:Name="Eyebrow" Style="{StaticResource NotesEyebrow}" />
                     <TextBlock x:Name="Heading" Style="{StaticResource NotesHeading}" Margin="0,6,0,0" />

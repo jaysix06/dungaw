@@ -62,8 +62,8 @@
     <Content Include="Assets\Look\*.png" CopyToOutputDirectory="PreserveNewest" />
     <!-- The search engines' own icons and Bitwarden's, for the welcome (so it fetches nothing). -->
     <Content Include="Assets\Engines\*.png;Assets\Welcome\*.png" CopyToOutputDirectory="PreserveNewest" />
-    <!-- The welcome's icon. -->
-    <Content Include="Assets\Dungaw.png" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The icon inside the window: in dark mode, and flipped for light mode (AppIconImage in Design.xaml). -->
+    <Content Include="Assets\Dungaw.png;Assets\Dungaw-light.png" CopyToOutputDirectory="PreserveNewest" />
     <!-- Scripts run in pages; Readability.js is Mozilla's (Apache-2.0, see its LICENSE beside it). -->
     <EmbeddedResource Include="Pages\Scripts\*.js" />
     <!-- What's new in each version, for the card after an update (and tools/release.ps1). -->
