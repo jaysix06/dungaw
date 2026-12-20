@@ -1,3 +1,4 @@
+using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -18,6 +19,21 @@ public sealed record FilterListInfo(string Id, string Name, string Url, bool OnB
     /// A list of sites to keep away from (malware): its rules keep their pages
     /// from opening, not only what other pages load from them.
     public bool BlocksPages { get; init; }
+}
+
+/// How a refresh of the lists went: how many were asked for, and the names of
+/// those that couldn't be had (or not all of them).
+public sealed record ListRefresh(int Asked, IReadOnlyList<string> Failed)
+{
+    /// What Settings › Update lists now says afterwards.
+    public string Summary => Failed.Count switch
+    {
+        0 => "Updated just now. They also update once a day on their own.",
+        var n when n == Asked => "Couldn't download the lists. Dungaw keeps using what it has. Check your connection, then try again.",
+        1 => $"Couldn't download {Failed[0]}. The rest are up to date. Try again in a few minutes.",
+        2 => $"Couldn't download {Failed[0]} and {Failed[1]}. The rest are up to date. Try again in a few minutes.",
+        var n => $"Couldn't download {n} of the {Asked} lists. The rest are up to date. Try again in a few minutes.",
+    };
 }
 
 /// The filter lists the blocker can use, and the copies of them kept on disk.
@@ -105,28 +121,53 @@ public sealed class FilterLists
         catch (IOException) { return false; }
     }
 
+    /// How long a whole copy is kept over a newer one with a part missing: by then
+    /// the rest of the list is worth more than the old part.
+    static readonly TimeSpan KeepWholeFor = TimeSpan.FromDays(3);
+
+    bool HasWholeCopy(FilterListInfo list) =>
+        LastUpdated(list) is { } updated && DateTime.UtcNow - updated < KeepWholeFor && Resolved(list);
+
     /// Downloads a list and replaces the copy on disk. Returns false and keeps the
-    /// old copy when the download fails or doesn't look like a filter list.
+    /// old copy when the download fails or doesn't look like a filter list, or when
+    /// one of its files couldn't be had (its quick fixes, which YouTube's ad-blocker
+    /// wall is answered with, or one it includes) and the old copy is whole. Without
+    /// a whole one, what came is saved unmarked, so it's still due (NeedsRefresh).
     public async Task<bool> DownloadAsync(FilterListInfo list, CancellationToken cancel = default)
     {
         try
         {
             var text = await _http.GetStringAsync(list.Url, cancel).ConfigureAwait(false);
             if (!LooksLikeFilterList(text)) return false;
+            bool whole = true;
             // uBlock's lists are mostly "!#include" lines now: their filters are in the files they name.
             async Task<string?> Part(Uri uri)
             {
                 try
                 {
                     var part = await _http.GetStringAsync(uri, cancel).ConfigureAwait(false);
-                    return LooksLikeFilterList(part) ? part : null;
+                    if (LooksLikeFilterList(part)) return part;
+                    if (IsWebPage(part)) whole = false;
+                    return null;
                 }
-                catch (HttpRequestException) { return null; }
+                // Taken down, and still named by the list: waiting won't bring it.
+                catch (HttpRequestException e) when (e.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone) { return null; }
+                catch (Exception e) when (e is HttpRequestException or IOException
+                    || e is TaskCanceledException && !cancel.IsCancellationRequested)
+                {
+                    whole = false;
+                    return null;
+                }
             }
             text = await PreprocessAsync(text, new Uri(list.Url), Part).ConfigureAwait(false);
-            if (list.AlsoUrl is { } also && await Part(new Uri(also)).ConfigureAwait(false) is { } more)
-                text += "\n" + await PreprocessAsync(more, new Uri(also), Part).ConfigureAwait(false);
-            text = ResolvedMark + "\n" + text;
+            if (list.AlsoUrl is { } also)
+            {
+                if (await Part(new Uri(also)).ConfigureAwait(false) is { } more)
+                    text += "\n" + await PreprocessAsync(more, new Uri(also), Part).ConfigureAwait(false);
+                else whole = false;
+            }
+            if (whole) text = ResolvedMark + "\n" + text;
+            else if (HasWholeCopy(list)) return false;
             var path = PathOf(list);
             await Store.JsonStore.WriteAtomicAsync(path, text, cancel).ConfigureAwait(false);
             return true;
@@ -208,34 +249,38 @@ public sealed class FilterLists
         !File.Exists(YouTubeRulesPath) || utcNow - File.GetLastWriteTimeUtc(YouTubeRulesPath) > YouTubeRulesRefreshAfter;
 
     /// Downloads the YouTube rules. Saved only if they pass every check, so the
-    /// copy on disk is always the last good one; true when a new copy was saved.
-    /// A copy refused (or a failed download) leaves the old one, and its date,
-    /// so it's tried again at the next refresh.
-    public async Task<bool> DownloadYouTubeRulesAsync(CancellationToken cancel = default)
+    /// copy on disk is always the last good one; true when a new copy was saved,
+    /// false when it's the same as before. A copy refused (or a failed download) is
+    /// null: it leaves the old one, and its date, so it's tried again at the next refresh.
+    public async Task<bool?> DownloadYouTubeRulesAsync(CancellationToken cancel = default)
     {
         try
         {
             using var response = await _http.GetAsync(YouTubeRulesUrl, HttpCompletionOption.ResponseHeadersRead, cancel).ConfigureAwait(false);
-            if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > YouTubeRules.MostBytes) return false;
+            if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > YouTubeRules.MostBytes) return null;
             var text = await response.Content.ReadAsStringAsync(cancel).ConfigureAwait(false);
-            if (YouTubeRules.Parse(text) is not { } rules) return false;
+            if (YouTubeRules.Parse(text) is null) return null;
             bool same = File.Exists(YouTubeRulesPath) && File.ReadAllText(YouTubeRulesPath) == text;
             await Store.JsonStore.WriteAtomicAsync(YouTubeRulesPath, text, cancel).ConfigureAwait(false);
             return !same;
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException)
         {
-            return false;
+            return null;
         }
     }
 
     /// Guards against saving an error page in place of a list.
     static bool LooksLikeFilterList(string text)
     {
-        if (text.Length < 64) return false;
+        return text.Length >= 64 && !IsWebPage(text);
+    }
+
+    static bool IsWebPage(string text)
+    {
         var start = text.AsSpan(0, Math.Min(text.Length, 512)).TrimStart();
-        return !(start.StartsWith("<!doctype", StringComparison.OrdinalIgnoreCase)
-              || start.StartsWith("<html", StringComparison.OrdinalIgnoreCase));
+        return start.StartsWith("<!doctype", StringComparison.OrdinalIgnoreCase)
+            || start.StartsWith("<html", StringComparison.OrdinalIgnoreCase);
     }
 }
 

@@ -749,12 +749,18 @@ public sealed partial class SettingsPanel : UserControl
     {
         UpdateListsButton.IsEnabled = false;
         UpdateListsCard.Description = "Downloading…";
-        await _shield.RefreshAsync(force: true);
+        UpdateListsCard.SetWarning(false);
+        var refresh = await _shield.RefreshAsync(force: true);
         UpdateListsButton.IsEnabled = true;
-        UpdateListsCard.Description = "Updated just now. They also update once a day on their own.";
+        UpdateListsCard.Description = refresh.Summary;
+        UpdateListsCard.SetWarning(refresh.Failed.Count > 0);
+        App.Debug("update lists: " + refresh.Summary);
         ShowLists();
         ShowRules();
     }
+
+    /// For the debug walk through every panel (MainWindowPanelCheck.cs).
+    internal void CheckUpdateLists() => OnUpdateListsClick(UpdateListsButton, new RoutedEventArgs());
 
     void ShowRules()
     {

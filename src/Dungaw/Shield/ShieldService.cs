@@ -18,6 +18,11 @@ public sealed class ShieldService
     readonly DispatcherQueue _queue;
     readonly FilterLists _lists = new(AppInfo.PathFor("Filters"));
     readonly DispatcherQueueTimer _refreshTimer;
+    /// After a download that failed, the next tries come sooner than the timer's: a
+    /// connection that dropped for a moment shouldn't cost hours of old rules.
+    static readonly TimeSpan[] RetryAfter = [TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(30)];
+    readonly DispatcherQueueTimer _retryTimer;
+    int _retries;
     volatile FilterSet _set = FilterSet.Empty;
     /// What the YouTube script looks for: the last good copy downloaded, or the built-in one.
     volatile YouTubeRules _youTube = YouTubeRules.Bundled;
@@ -33,6 +38,9 @@ public sealed class ShieldService
         _refreshTimer = queue.CreateTimer();
         _refreshTimer.Interval = TimeSpan.FromHours(3);
         _refreshTimer.Tick += (_, _) => _ = RefreshAsync(force: false);
+        _retryTimer = queue.CreateTimer();
+        _retryTimer.IsRepeating = false;
+        _retryTimer.Tick += (_, _) => _ = RefreshAsync(force: false);
     }
 
     public FilterSet Rules => _set;
@@ -67,22 +75,56 @@ public sealed class ShieldService
         _ = RefreshAsync(force: false);
     }
 
-    public async Task RefreshAsync(bool force)
+    /// Downloads the lists and YouTube rules that are due (with force, all of them).
+    public async Task<ListRefresh> RefreshAsync(bool force)
     {
-        if (force || _lists.YouTubeRulesNeedRefresh(DateTime.UtcNow)) _ = RefreshYouTubeRulesAsync();
+        var youTube = force || _lists.YouTubeRulesNeedRefresh(DateTime.UtcNow) ? RefreshYouTubeRulesAsync() : null;
+        var failed = new List<string>();
         var due = EnabledLists().Where(l => force || _lists.NeedsRefresh(l, DateTime.UtcNow)).ToList();
-        if (due.Count == 0) return;
-        var results = await Task.WhenAll(due.Select(l => _lists.DownloadAsync(l)));
-        if (results.Any(ok => ok)) await RebuildAsync();
+        if (due.Count > 0)
+        {
+            var results = await Task.WhenAll(due.Select(l => _lists.DownloadAsync(l)));
+            if (results.Any(ok => ok)) await RebuildAsync();
+            // One saved with a part missing is still due: not all of it was had.
+            var now = DateTime.UtcNow;
+            failed.AddRange(due.Where((l, i) => !results[i] || _lists.NeedsRefresh(l, now)).Select(l => l.Name));
+        }
+        if (youTube is not null && !await youTube) failed.Add("Dungaw's YouTube rules");
+        _queue.TryEnqueue(RetryIfStillDue);
+        return new(due.Count + (youTube is null ? 0 : 1), failed);
+    }
+
+    /// Anything still due after a refresh failed to download: tried again soon, a
+    /// few times, then left to the timer.
+    void RetryIfStillDue()
+    {
+        var now = DateTime.UtcNow;
+        var failed = EnabledLists().Where(l => _lists.NeedsRefresh(l, now)).Select(l => l.Id).ToList();
+        if (_lists.YouTubeRulesNeedRefresh(now)) failed.Add("youtube.json");
+        _retryTimer.Stop();
+        if (failed.Count == 0) { _retries = 0; return; }
+        if (_retries >= RetryAfter.Length)
+        {
+            _retries = 0;
+            App.Debug($"filter lists still not downloaded: {string.Join(", ", failed)}; next try with the timer");
+            return;
+        }
+        _retryTimer.Interval = RetryAfter[_retries++];
+        App.Debug($"filter lists not downloaded: {string.Join(", ", failed)}; trying again in {_retryTimer.Interval.TotalMinutes:0} min");
+        _retryTimer.Start();
     }
 
     /// Fetches the YouTube rules; a new copy that passes its checks is used at
-    /// once, by pages from then on.
-    async Task RefreshYouTubeRulesAsync()
+    /// once, by pages from then on. False when it couldn't be had.
+    async Task<bool> RefreshYouTubeRulesAsync()
     {
-        if (!await _lists.DownloadYouTubeRulesAsync()) return;
-        _youTube = await Task.Run(() => _lists.CurrentYouTubeRules());
-        _queue.TryEnqueue(() => Updated?.Invoke());
+        var isNew = await _lists.DownloadYouTubeRulesAsync();
+        if (isNew == true)
+        {
+            _youTube = await Task.Run(() => _lists.CurrentYouTubeRules());
+            _queue.TryEnqueue(() => Updated?.Invoke());
+        }
+        return isNew is not null;
     }
 
     /// Builds the rules again from the enabled lists, off the UI thread.

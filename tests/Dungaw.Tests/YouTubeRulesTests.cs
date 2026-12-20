@@ -138,9 +138,9 @@ public class YouTubeRulesTests
 
             // A hostile copy, then a missing one: the last good copy stays.
             served = With("hide", new JsonArray("a } * { display: none"));
-            Assert.False(await lists.DownloadYouTubeRulesAsync());
+            Assert.Null(await lists.DownloadYouTubeRulesAsync());
             served = null;
-            Assert.False(await lists.DownloadYouTubeRulesAsync());
+            Assert.Null(await lists.DownloadYouTubeRulesAsync());
             Assert.Equal([".new-skip-button"], lists.CurrentYouTubeRules().SkipButtons);
 
             // A copy on disk spoiled by hand: the built-in one.

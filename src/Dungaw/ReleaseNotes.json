@@ -4,6 +4,15 @@
 // any of the three lists may be left out.
 [
   {
+    "version": "1.1.26",
+    "date": "2026-12-20",
+    "changed": [
+      "If uBlock's quick fixes, which answer YouTube's ad-blocker wall, can't be downloaded, Dungaw keeps the ones it has and tries again within minutes. Before, the list was saved without them and left that way for at least 8 hours.",
+      "Any other filter list that fails to download is tried again within minutes too, instead of hours later.",
+      "Update lists now, in Settings, says when a list couldn't be downloaded, and which, instead of always saying they were updated."
+    ]
+  },
+  {
     "version": "1.1.25",
     "date": "2026-12-20",
     "added": [

@@ -49,6 +49,7 @@ public sealed partial class MainWindow
             ("address suggestions", () => { ShieldButton.Flyout?.Hide(); CloseOverlays(); AddressBox.Text = "exa"; Suggest(AddressBox); AddressBox.IsSuggestionListOpen = true; }),
             ("settings", OpenSettings),
             .. SettingsView.SectionTags.Select(tag => ("settings " + tag, (Action)(() => SettingsView.ShowSectionNamed(tag)))),
+            ("update lists", () => SettingsView.CheckUpdateLists()),
             // Both kinds of list the search hands its box: matches, and "No setting matches".
             ("settings search", () => SettingsView.CheckSearch("dark")),
             ("settings search, nothing found", () => SettingsView.CheckSearch("zzqx")),
