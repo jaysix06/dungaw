@@ -73,6 +73,39 @@
                          "updateMB":  5.1
                      },
                      {
+                         "name":  "Chrome",
+                         "measured":  "2026-12-02",
+                         "version":  "158.0.8127.91",
+                         "installedMB":  525,
+                         "memoryMB":  1693,
+                         "idleCpu":  1.57,
+                         "blankMemoryMB":  202,
+                         "blankIdleCpu":  0.07,
+                         "runs":  [
+                                      {
+                                          "memoryMB":  1778,
+                                          "idleCpu":  1.63,
+                                          "processes":  47,
+                                          "blankMemoryMB":  181,
+                                          "blankIdleCpu":  0.07
+                                      },
+                                      {
+                                          "memoryMB":  1693,
+                                          "idleCpu":  1.57,
+                                          "processes":  37,
+                                          "blankMemoryMB":  202,
+                                          "blankIdleCpu":  0.08
+                                      },
+                                      {
+                                          "memoryMB":  1661,
+                                          "idleCpu":  1.49,
+                                          "processes":  37,
+                                          "blankMemoryMB":  203,
+                                          "blankIdleCpu":  0.05
+                                      }
+                                  ]
+                     },
+                     {
                          "name":  "Brave",
                          "version":  "159.1.101.67",
                          "installedMB":  1116,
@@ -138,7 +171,6 @@
                      }
                  ],
     "missing":  [
-                    "Chrome",
                     "Edge"
                 ]
 }

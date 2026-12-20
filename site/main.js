@@ -308,9 +308,12 @@
 
     const missing = (bench.missing || []).filter(n => n !== 'Dungaw');
     const names = bench.browsers.map(b => `${b.name} ${b.version}`).join(', ');
+    // A browser kept from an earlier run carries its own date.
+    const earlier = bench.browsers.filter(b => b.measured).map(b => `${b.name}'s figures are from an earlier run of the same test on the same PC, ${b.measured}. `).join('');
     const sites = bench.sites.map(s => new URL(s).hostname.replace(/^www\./, '')).join(', ');
     $('#method').innerHTML =
       `Measured ${bench.date} on ${bench.machine.cpu}, ${bench.machine.ramGB} GB of memory, ${bench.machine.windows}: ${names}. ` +
+      earlier +
       `Each browser ran in a fresh profile with its default settings (so Dungaw's blocker and Brave's Shields were on), after one warm-up launch; the figure is the median of ${bench.method.runs} runs. ` +
       `Memory is the private working set of the browser's whole process tree, averaged over a minute with ${bench.sites.length} sites open as tabs (${sites}). ` +
       `Idle CPU is the share of the whole processor the same processes used, just opened with the browser's own new tab and nobody touching it. ` +
