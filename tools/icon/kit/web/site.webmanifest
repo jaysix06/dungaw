@@ -1,8 +1,8 @@
 {
   "name": "Dungaw",
   "short_name": "Dungaw",
-  "theme_color": "#1A2A35",
-  "background_color": "#1A2A35",
+  "theme_color": "#212124",
+  "background_color": "#212124",
   "display": "standalone",
   "icons": [
     {

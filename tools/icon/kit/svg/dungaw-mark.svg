@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
-<!-- Dungaw window mark, honey, no tile. -->
-<defs><linearGradient id="honey" x1="0" y1="37" x2="0" y2="219" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#F6CF6A"/><stop offset="1" stop-color="#E3A43E"/></linearGradient></defs>
-<g transform="translate(-35.16 -35.16) scale(1.2747)"><path fill="url(#honey)" fill-rule="evenodd" stroke="url(#honey)" stroke-width="10" stroke-linejoin="round" d="M64,214 L64,120 L76,78 L104,50 L128,42 L152,50 L180,78 L192,120 L192,214 Z M86,194 L86,124 L96,92 L118,70 L128,66 L138,70 L160,92 L170,124 L170,194 Z"/><path fill="none" stroke="url(#honey)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" d="M128,66 V194 M86,132 L128,118 L170,132"/></g>
+<!-- Dungaw window mark, graphite, no tile. -->
+<defs><linearGradient id="window" x1="59" y1="37" x2="197" y2="219" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#5C5C60"/><stop offset="1" stop-color="#212124"/></linearGradient></defs>
+<g transform="translate(-35.16 -35.16) scale(1.2747)"><path fill="url(#window)" fill-rule="evenodd" stroke="url(#window)" stroke-width="10" stroke-linejoin="round" d="M64,214 L64,120 L76,78 L104,50 L128,42 L152,50 L180,78 L192,120 L192,214 Z M86,194 L86,124 L96,92 L118,70 L128,66 L138,70 L160,92 L170,124 L170,194 Z"/><path fill="none" stroke="url(#window)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" d="M128,66 V194 M86,132 L128,118 L170,132"/></g>
 </svg>

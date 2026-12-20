@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
 <!-- Dungaw app icon in two flat colours (print, embroidery, single-pass use). -->
-<path fill="#24394A" d="M59 0 H197 A59 59 0 0 1 256 59 V197 A59 59 0 0 1 197 256 H59 A59 59 0 0 1 0 197 V59 A59 59 0 0 1 59 0 Z"/>
-<g transform="translate(9.85 9.85) scale(0.9231)"><path fill="#EDB654" fill-rule="evenodd" stroke="#EDB654" stroke-width="10" stroke-linejoin="round" d="M64,214 L64,120 L76,78 L104,50 L128,42 L152,50 L180,78 L192,120 L192,214 Z M86,194 L86,124 L96,92 L118,70 L128,66 L138,70 L160,92 L170,124 L170,194 Z"/><path fill="none" stroke="#EDB654" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" d="M128,66 V194 M86,132 L128,118 L170,132"/></g>
+<rect width="256" height="256" rx="44.8" fill="#EDEDEF"/>
+<g transform="translate(-16.04 -16.04) scale(1.1253)"><path fill="#39393C" fill-rule="evenodd" stroke="#39393C" stroke-width="10" stroke-linejoin="round" d="M64,214 L64,120 L76,78 L104,50 L128,42 L152,50 L180,78 L192,120 L192,214 Z M86,194 L86,124 L96,92 L118,70 L128,66 L138,70 L160,92 L170,124 L170,194 Z"/><path fill="none" stroke="#39393C" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" d="M128,66 V194 M86,132 L128,118 L170,132"/></g>
 </svg>
