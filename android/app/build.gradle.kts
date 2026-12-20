@@ -67,22 +67,34 @@ abstract class CopyScriptlets : Copy() {
 }
 
 val shieldService = rootProject.layout.projectDirectory.file("../src/Dungaw/Shield/ShieldService.cs")
+val youTubeRules = rootProject.layout.projectDirectory.file("../filters/youtube.json")
 val copyScriptlets = tasks.register<CopyScriptlets>("copyScriptlets") {
     from(rootProject.layout.projectDirectory.file("../src/Dungaw.Core/Shield/scriptlets.js"))
     into(outputDir)
     // YouTube's ad handling is the desktop's own script, taken out of ShieldService.cs as
-    // youtube.js, so the two apps never drift apart.
+    // youtube.js, so the two apps never drift apart. What it looks for is filters/youtube.json,
+    // put in as ShieldService.YouTubeScript does.
     inputs.file(shieldService)
+    inputs.file(youTubeRules)
     val out = outputDir
     val source = shieldService
+    val rulesFile = youTubeRules
     doLast {
         val lines = source.asFile.readLines()
-        val start = lines.indexOfFirst { it.contains("static readonly string YouTubeScript = \$\$\"\"\"") }
-        val end = lines.withIndex().indexOfFirst { (i, l) -> i > start && l.trim() == "\"\"\";" }
+        val method = lines.indexOfFirst { it.contains("static string YouTubeScript(YouTubeRules rules)") }
+        val start = lines.withIndex().indexOfFirst { (i, l) -> method in 0 until i && l.trim() == "return \$\$\"\"\"" }
+        val end = lines.withIndex().indexOfFirst { (i, l) -> start in 0 until i && l.trim() == "\"\"\";" }
         check(start >= 0 && end > start) { "YouTubeScript not found in ShieldService.cs" }
-        val hosts = Regex("YouTubeHosts =\\s*\\[([^\\]]*)\\]").find(lines.joinToString("\n"))!!.groupValues[1]
-        val script = lines.subList(start + 1, end).joinToString("\n")
-            .replace("{{JsText.Of(YouTubeHosts)}}", "[" + hosts.trim() + "]")
+        val rules = groovy.json.JsonSlurper().parse(rulesFile.asFile) as Map<*, *>
+        val data = groovy.json.JsonOutput.toJson(
+            mapOf(
+                "hosts" to rules["hosts"], "adKeys" to rules["adKeys"], "markers" to rules["playerMarkers"],
+                "player" to rules["player"], "adShowing" to rules["adShowing"], "skip" to rules["skipButtons"],
+                "hide" to (rules["hide"] as List<*>).joinToString("") { "$it { display: none !important; }\n" },
+            )
+        )
+        val script = lines.subList(start + 1, end).joinToString("\n").replace("{{data}}", data)
+        check(script.contains(data)) { "YouTubeScript no longer takes its rules as {{data}}" }
         check(!script.contains("{{")) { "YouTubeScript has a part the Android build can't fill in" }
         out.get().file("youtube.js").asFile.writeText(script)
     }
