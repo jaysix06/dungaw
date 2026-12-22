@@ -321,6 +321,9 @@ public sealed partial class MainWindow : Window
         CenterAddressSlot.Visibility = place == AddressPlace.Center ? Visibility.Visible : Visibility.Collapsed;
         TitleAddressSlot.Visibility = place == AddressPlace.Title || _heldAddressHome == TitleAddressSlot
             ? Visibility.Visible : Visibility.Collapsed;
+        // This one has a height of its own, so left empty it would still have its glow.
+        TopAddressSlot.Visibility = place == AddressPlace.Top || _heldAddressHome == TopAddressSlot
+            ? Visibility.Visible : Visibility.Collapsed;
         if (place == AddressPlace.Center) _ = Motion.FadeUp(CenterAddressSlot, 0, 10, 360);
         StyleAddressField();
         SizeTitleAddress();
