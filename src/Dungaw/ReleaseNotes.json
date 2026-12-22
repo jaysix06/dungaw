@@ -4,6 +4,17 @@
 // any of the three lists may be left out.
 [
   {
+    "version": "1.1.30",
+    "date": "2026-12-22",
+    "changed": [
+      "Panels, flyouts and menus are Mica on the Mica, Frosted glass and Clear glass themes. On Solid they stay solid.",
+      "The Ctrl+L address bar, its suggestions and the sidebar that slides out from the window's edge follow the theme in the same way.",
+      "The blocker no longer stops a site's background requests because of another open tab.",
+      "With tabs across the top, a blank tab no longer shows a blurry grey bar where the address field usually is.",
+      "With tabs in the sidebar, a space's settings open above its icon instead of running off the window's left edge."
+    ]
+  },
+  {
     "version": "1.1.29",
     "date": "2026-12-21",
     "changed": [
