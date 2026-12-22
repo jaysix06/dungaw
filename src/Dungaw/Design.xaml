@@ -139,8 +139,8 @@
             <SolidColorBrush x:Key="ScrimBrush" Color="#66000000" />
             <SolidColorBrush x:Key="PanelBrush" Color="#2A2A2A" />
             <SolidColorBrush x:Key="HeadingGroundBrush" Color="#2A2A2A" />
-            <!-- The side out over the page from the window's edge: solid, as Mica's base is (graphite). -->
-            <SolidColorBrush x:Key="SidebarEdgeBrush" Color="#202020" />
+            <!-- The side out over the page from the window's edge: the solid window's own grey (Grounds.Solid). -->
+            <SolidColorBrush x:Key="SidebarEdgeBrush" Color="#252528" />
             <LinearGradientBrush x:Key="PanelBorderBrush" StartPoint="0,0" EndPoint="0,1">
                 <GradientStop Color="#26FFFFFF" Offset="0" />
                 <GradientStop Color="#26FFFFFF" Offset="1" />

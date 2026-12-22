@@ -108,8 +108,10 @@ public static class Grounds
     /// Mica's usual colour, a first guess before the screen is sampled.
     public static Color Mica(bool dark) => dark ? Color.FromArgb(255, 0x20, 0x20, 0x20) : Base(dark);
 
-    /// Solid: the mode's own ground, with a touch of the space's colour.
-    public static Color Solid(Color accent, bool dark) => Mix(Base(dark), accent, dark ? 0.1 : 0.07);
+    /// Solid: on dark the grey of the welcome's card, neutral whatever the space's
+    /// colour (SidebarEdgeBrush matches it); on light a touch of that colour.
+    public static Color Solid(Color accent, bool dark) =>
+        dark ? Color.FromArgb(255, 0x25, 0x25, 0x28) : Mix(Base(false), accent, 0.07);
 
     public static Color Mix(Color a, Color b, double t)
     {

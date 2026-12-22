@@ -176,7 +176,7 @@ public sealed class LookPrefs
     /// The grounds to choose from, with what each is.
     public static readonly IReadOnlyList<(string Id, string Name, string About)> Grounds =
     [
-        ("solid", "Solid", "An opaque colour: the mode's own, with a touch of the space's."),
+        ("solid", "Solid", "An opaque colour: dark grey, or on light a pale grey with a touch of the space's."),
         ("mica", "Mica", "Windows' Mica: a soft tint of your desktop picture. Nothing behind the window shows."),
         ("frosted", "Frosted glass", "What's behind the window, blurred. With Windows' transparency effects off, or battery saver on, Windows shows a plain colour instead."),
         ("clear", "Clear glass", "What's behind the window, as it is, under the space's colour. Transparency sets how much."),
