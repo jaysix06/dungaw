@@ -232,6 +232,8 @@ public sealed partial class Tab : Observable
     internal ulong NavigationId { get; set; }
     /// The sites of the page's frames seen so far, whose scriptlets its page script carries.
     internal HashSet<string> FrameHosts { get; } = new(StringComparer.Ordinal);
+    /// The hosts of all its frames, those within frames too: their workers are this page's.
+    internal HashSet<string> WorkerHosts { get; } = new(StringComparer.Ordinal);
     internal string? SharedScriptId { get; set; }
     internal string? BridgeScriptId { get; set; }
     internal string? SoundScriptId { get; set; }

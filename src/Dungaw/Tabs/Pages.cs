@@ -1331,6 +1331,19 @@ public sealed class Pages
         catch (Exception ex) { App.Debug("view closed: " + ex.Message); return false; }
     }
 
+    /// The tabs (and pop-ups, and the peek) with a page open in tab's profile, tab
+    /// first and then the one in front: those that could be sharing a worker with it.
+    List<Tab> OpenPagesWith(Tab tab)
+    {
+        var tabs = new List<Tab> { tab };
+        bool Shares(Tab t) => t != tab && t.IsPrivate == tab.IsPrivate && t.ProfileName == tab.ProfileName;
+        if (_shown is { PageUrl.Length: > 0 } shown && Shares(shown) && _views.ContainsKey(shown)) tabs.Add(shown);
+        foreach (var (other, _) in _built)
+            if (other != _shown && other.PageUrl.Length > 0 && Shares(other) && (_views.ContainsKey(other) || IsOpen(other)))
+                tabs.Add(other);
+        return tabs;
+    }
+
     // ------------------------------------------------------------ peek
 
     WebView2? _peekView;
@@ -1419,7 +1432,7 @@ public sealed class Pages
 
         core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All,
             CoreWebView2WebResourceRequestSourceKinds.All);
-        core.WebResourceRequested += (_, e) => _shield.OnRequest(tab, e, environment);
+        core.WebResourceRequested += (_, e) => _shield.OnRequest(tab, e, environment, OpenPagesWith);
 
         tab.BridgeScriptId = await core.AddScriptToExecuteOnDocumentCreatedAsync(BridgeScript());
         tab.SharedScriptId = await core.AddScriptToExecuteOnDocumentCreatedAsync(_shield.SharedScript());
@@ -1502,6 +1515,7 @@ public sealed class Pages
             if (!e.IsRedirected) tab.BlockedCount = 0;
             tab.Exemption = _shield.ExemptionsFor(e.Uri);
             tab.FrameHosts.Clear();
+            tab.WorkerHosts.Clear();
 
             // Handed to the engine before this returns, at each address a redirect goes
             // through too: it's then in place before the page's document exists, so the
@@ -2191,6 +2205,7 @@ public sealed class Pages
     {
         var host = Domains.HostOf(uri);
         if (host.Length == 0 || tab.PageUrl.Length == 0 || !Domains.IsWeb(uri)) return;
+        tab.WorkerHosts.Add(host);
         if (!tab.FrameHosts.Add(host) || !_shield.HasScriptletsFor(uri)) return;
         await SwapPageScriptAsync(tab, core);
     }

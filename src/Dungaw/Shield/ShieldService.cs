@@ -194,25 +194,55 @@ public sealed class ShieldService
 
     // ------------------------------------------------------------ requests
 
-    /// Called for every request a page makes (on the UI thread, so it must be quick).
-    public void OnRequest(Tab tab, CoreWebView2WebResourceRequestedEventArgs e, CoreWebView2Environment environment)
+    /// Called for every request a page or a worker makes (on the UI thread, so it must
+    /// be quick). openPages: the tabs with a page open in tab's profile, tab first.
+    public void OnRequest(Tab tab, CoreWebView2WebResourceRequestedEventArgs e, CoreWebView2Environment environment,
+        Func<Tab, List<Tab>> openPages)
     {
         var uri = e.Request.Uri;
         if (!IsWeb(uri)) return;
         var context = e.ResourceContext;
+        if (e.RequestedSourceKind is CoreWebView2WebResourceRequestSourceKinds.SharedWorker
+            or CoreWebView2WebResourceRequestSourceKinds.ServiceWorker)
+        {
+            OnWorkerRequest(uri, e, environment, openPages(tab));
+            return;
+        }
         // The page itself is never blocked; a frame inside it can be.
         if (context == CoreWebView2WebResourceContext.Document && uri == tab.PendingTopUri) return;
+
+        // Frames within frames too, which FrameHosts never hears of.
+        if (context == CoreWebView2WebResourceContext.Document) tab.WorkerHosts.Add(Domains.HostOf(uri));
 
         var page = tab.PageUrl;
         if (page.Length == 0 || IsOffFor(page)) return;
         if ((tab.Exemption & PageExemption.Document) != 0) return;
+        Judge(uri, page, tab, e, environment);
+    }
 
+    /// A shared or service worker's request: judged by the worker's own site, not by
+    /// the page of whichever tab was offered it (WorkerRequests). The first tab to
+    /// answer settles it: no other is asked, so it's counted here for the right one.
+    void OnWorkerRequest(string uri, CoreWebView2WebResourceRequestedEventArgs e, CoreWebView2Environment environment, List<Tab> tabs)
+    {
+        var kind = e.RequestedSourceKind == CoreWebView2WebResourceRequestSourceKinds.SharedWorker ? WorkerKind.Shared : WorkerKind.Service;
+        var pages = tabs.ConvertAll(t => new WorkerPage(t.PageUrl, t.WorkerHosts, t.PendingTopUri,
+            (t.Exemption & PageExemption.Document) != 0));
+        var decision = WorkerRequests.Decide(kind, uri, HeaderOf(e.Request, "Origin"), HeaderOf(e.Request, "Referer"), pages, IsOffFor);
+        if (decision.JudgeAs is { } site)
+            Judge(uri, site, decision.CountFor < 0 ? null : tabs[decision.CountFor], e, environment);
+    }
+
+    /// Answers a request the lists stop, redirect or clean, as one made by page, and
+    /// counts a blocked one on countOn.
+    void Judge(string uri, string page, Tab? countOn, CoreWebView2WebResourceRequestedEventArgs e, CoreWebView2Environment environment)
+    {
         // YouTube tests for a blocker with this one-line script: let it run on its
         // pages, so its ad-blocker wall has no reason to go up (the ads are taken
         // out of the player's data instead: YouTubeScript).
         if (uri.Contains("static.doubleclick.net/instream/ad_status.js", StringComparison.Ordinal)
             && _youTube.IsYouTube(Domains.HostOf(page))) return;
-        var type = TypeOf(context);
+        var type = TypeOf(e.ResourceContext);
         var request = Request.Create(uri, page, type, e.Request.Method);
         var set = _set;
         var result = set.Network.Match(request);
@@ -224,7 +254,7 @@ public sealed class ShieldService
                 ? environment.CreateWebResourceResponse(new MemoryStream(standIn.Body).AsRandomAccessStream(), 200, "OK",
                     $"Content-Type: {standIn.ContentType}\r\n{CorsHeaders(e.Request)}Cache-Control: no-store")
                 : environment.CreateWebResourceResponse(null, 403, "Blocked", "");
-            tab.BlockedCount++;
+            if (countOn is not null) countOn.BlockedCount++;
             return;
         }
         // $removeparam on what a page loads: sent on to the address without the
@@ -238,11 +268,17 @@ public sealed class ShieldService
     /// one would be: the asking page's origin allowed, with its credentials.
     static string CorsHeaders(CoreWebView2WebResourceRequest request)
     {
-        string origin = "";
-        try { if (request.Headers.Contains("Origin")) origin = request.Headers.GetHeader("Origin"); } catch (Exception) { }
+        var origin = HeaderOf(request, "Origin");
         return origin.Length > 0 && origin != "null"
             ? $"Access-Control-Allow-Origin: {origin}\r\nAccess-Control-Allow-Credentials: true\r\nVary: Origin\r\n"
             : "Access-Control-Allow-Origin: *\r\n";
+    }
+
+    /// A request's header, or "" when it isn't sent.
+    static string HeaderOf(CoreWebView2WebResourceRequest request, string name)
+    {
+        try { return request.Headers.Contains(name) ? request.Headers.GetHeader(name) : ""; }
+        catch (Exception) { return ""; }
     }
 
     /// Whether the page that just opened a pop-up is being sent on, at url, to an
