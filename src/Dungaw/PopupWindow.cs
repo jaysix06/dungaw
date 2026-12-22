@@ -84,6 +84,7 @@ public sealed class PopupWindow : Window
             Background = Palette.Brush("PanelBrush", theme), BorderBrush = Palette.Brush("PanelBorderBrush", theme),
             BorderThickness = new Thickness(1), Visibility = Visibility.Collapsed,
         };
+        Look.Mica.SetCard(_askBar, true);
         Grid.SetRow(_askBar, 1);
         _root.Children.Add(_askBar);
 

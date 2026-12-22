@@ -37,8 +37,10 @@
             <SolidColorBrush x:Key="DropZoneHotBorderBrush" Color="#8C2A2A2F" />
             <SolidColorBrush x:Key="ShieldBrush" Color="#2F7D5B" />
             <SolidColorBrush x:Key="ScrimBrush" Color="#33000000" />
-            <!-- Panels: glass on a glass window (Look.GlassLook), this colour on Solid and Mica. -->
+            <!-- Panels and flyouts: this colour on a solid window, Mica over it on any other (Look.Mica). -->
             <SolidColorBrush x:Key="PanelBrush" Color="#FBFBFB" />
+            <!-- Behind a list's headings, which rows pass under: the panel's colour, none on Mica (Look.GlassLook). -->
+            <SolidColorBrush x:Key="HeadingGroundBrush" Color="#FBFBFB" />
             <!-- The side out over the page from the window's edge: solid, as Mica's base is (white). -->
             <SolidColorBrush x:Key="SidebarEdgeBrush" Color="#FFFFFF" />
             <!-- A panel's edge, brighter at the top where light catches glass. -->
@@ -136,6 +138,7 @@
             <SolidColorBrush x:Key="ShieldBrush" Color="#6FD0A2" />
             <SolidColorBrush x:Key="ScrimBrush" Color="#66000000" />
             <SolidColorBrush x:Key="PanelBrush" Color="#2A2A2A" />
+            <SolidColorBrush x:Key="HeadingGroundBrush" Color="#2A2A2A" />
             <!-- The side out over the page from the window's edge: solid, as Mica's base is (graphite). -->
             <SolidColorBrush x:Key="SidebarEdgeBrush" Color="#202020" />
             <LinearGradientBrush x:Key="PanelBorderBrush" StartPoint="0,0" EndPoint="0,1">
@@ -255,6 +258,12 @@
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="{StaticResource PanelCorner}" />
         <Setter Property="look:GlassShadow.On" Value="True" />
+        <Setter Property="look:Mica.Card" Value="True" />
+    </Style>
+
+    <!-- The list it opens is the panels' solid colour. -->
+    <Style TargetType="ComboBox" BasedOn="{StaticResource DefaultComboBoxStyle}">
+        <Setter Property="look:Mica.List" Value="True" />
     </Style>
 
     <!-- A panel over the window (Ctrl+K, history, bookmarks, downloads, hidden): the

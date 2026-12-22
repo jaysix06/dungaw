@@ -35,6 +35,8 @@ public sealed partial class MainWindow
             App.Debug("panels: extension added");
         }
         catch (Exception e) { App.Debug($"panels: no extension added ({e.Message})"); }
+        Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase? tabMenu = null;
+        string ground = LookNow.GroundNow;
         (string Name, Action Open)[] steps =
         [
             // Everything after this is recorded (Settings › Advanced › Record a log).
@@ -46,9 +48,27 @@ public sealed partial class MainWindow
             ("switcher", OpenSwitcher),
             ("extensions", () => Run(ShowExtensionsFlyoutAsync())),
             ("shield", () => ShieldButton.Flyout?.ShowAt(ShieldButton)),
-            ("address suggestions", () => { ShieldButton.Flyout?.Hide(); CloseOverlays(); AddressBox.Text = "exa"; Suggest(AddressBox); AddressBox.IsSuggestionListOpen = true; }),
+            ("window menu", () => { ShieldButton.Flyout?.Hide(); CloseOverlays(); if (Sidebar.ActualWidth > 0 || _state.Settings.TabsOnTop) MoreButton.Flyout?.ShowAt(MoreButton); }),
+            ("tab menu", () =>
+            {
+                MoreButton.Flyout?.Hide();
+                if (Sidebar.ActualWidth > 0 && _tabs.Selected is { } tab && Look.VisualTree.FindChild<Microsoft.UI.Xaml.FrameworkElement>(Root, r => r.DataContext == tab && r.ContextFlyout is not null) is { } row)
+                    (tabMenu = row.ContextFlyout).ShowAt(row);
+            }),
+            ("command address", () => { tabMenu?.Hide(); OpenCommandAddress(); }),
+            ("side at the edge", () => { CloseCommandAddress(); if (EdgeStrip.Visibility == Microsoft.UI.Xaml.Visibility.Visible) OnEdgeStripEntered(EdgeStrip, null!); }),
+            ("address suggestions", () => { CloseOverlays(); AddressBox.Text = "exa"; Suggest(AddressBox); AddressBox.IsSuggestionListOpen = true; }),
             ("settings", OpenSettings),
             .. SettingsView.SectionTags.Select(tag => ("settings " + tag, (Action)(() => SettingsView.ShowSectionNamed(tag)))),
+            ("drop-down", () =>
+            {
+                SettingsView.ShowSectionNamed("Appearance");
+                SettingsView.UpdateLayout();
+                if (Look.VisualTree.FindChild<Microsoft.UI.Xaml.Controls.ComboBox>(SettingsView, c => c.Name == "WindowButtonsBox") is { } choice) choice.IsDropDownOpen = true;
+            }),
+            // The ground changes under what's open: solid cards become Mica, or the other way, and back.
+            ("other ground", () => { ground = LookNow.GroundNow; LookNow.Ground = ground == "solid" ? "mica" : "solid"; ApplyBackdrop(); }),
+            ("own ground again", () => { LookNow.Ground = ground; ApplyBackdrop(); }),
             ("update lists", () => SettingsView.CheckUpdateLists()),
             // Both kinds of list the search hands its box: matches, and "No setting matches".
             ("settings search", () => SettingsView.CheckSearch("dark")),

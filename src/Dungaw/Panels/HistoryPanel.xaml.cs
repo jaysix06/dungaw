@@ -54,6 +54,7 @@ public sealed partial class HistoryPanel : UserControl
         InitializeComponent();
         Look.GlassLook.Dress(ClearFlyout);
         Selection.BoldSelected(Results);
+        Look.Mica.Headings(Results);
         _search = new Look.Debounce(DispatcherQueue, 120, Refresh);
         Days.Source = _days;
         Results.ItemsSource = Days.View;

@@ -318,13 +318,13 @@ public sealed partial class MainWindow : Window
         MoveAddressField(slot);
         _addressPlace = place;
         if (place != AddressPlace.Command) ReleaseAddressHome();
-        CenterAddressSlot.Visibility = place == AddressPlace.Center ? Visibility.Visible : Visibility.Collapsed;
+        CenterAddressHome.Visibility = place == AddressPlace.Center ? Visibility.Visible : Visibility.Collapsed;
         TitleAddressSlot.Visibility = place == AddressPlace.Title || _heldAddressHome == TitleAddressSlot
             ? Visibility.Visible : Visibility.Collapsed;
         // This one has a height of its own, so left empty it would still have its glow.
         TopAddressSlot.Visibility = place == AddressPlace.Top || _heldAddressHome == TopAddressSlot
             ? Visibility.Visible : Visibility.Collapsed;
-        if (place == AddressPlace.Center) _ = Motion.FadeUp(CenterAddressSlot, 0, 10, 360);
+        if (place == AddressPlace.Center) _ = Motion.FadeUp(CenterAddressHome, 0, 10, 360);
         StyleAddressField();
         SizeTitleAddress();
         if (carry) DispatcherQueue.TryEnqueue(() =>
@@ -360,12 +360,23 @@ public sealed partial class MainWindow : Window
             : center ? Palette.Brush("PanelBorderBrush", theme)
             : Palette.Brush("FieldEdgeBrush", theme);
         AddressField.Background = Palette.Brush(center ? "PanelBrush" : focused ? "FieldFocusedBrush" : "FieldBrush", theme);
+        GroundBigField();
         if (up) StandOut(theme, focused);
         foreach (var glow in _addressGlows) glow.Paint();
         AddressBox.FontSize = center ? 17 : title ? 13 : 14;
         AddressBox.VerticalAlignment = center || title ? VerticalAlignment.Center : VerticalAlignment.Stretch;
         AddressBox.PlaceholderText = center ? "Search or type an address" : "Address or search";
         AlignAddressText();
+    }
+
+    /// The big field at rest is on the Mica behind its place; on its way there or home
+    /// (Fly) it has the panels' solid colour, as it always has on a solid window.
+    void GroundBigField()
+    {
+        bool still = !_takingOff && _flight is null;
+        Look.Mica.Paint(CenterMica, Root.ActualTheme, on: still && _addressPlace == AddressPlace.Center);
+        Look.Mica.Paint(CommandMica, Root.ActualTheme, on: still && _addressPlace == AddressPlace.Command);
+        if (AddressBig) AddressField.Background = still && Look.GlassLook.Mica ? Palette.Transparent : Palette.Brush("PanelBrush", Root.ActualTheme);
     }
 
     bool _addressFocused;

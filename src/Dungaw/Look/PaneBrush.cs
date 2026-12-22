@@ -52,6 +52,15 @@ public sealed partial class PaneBrush : XamlCompositionBrushBase
     {
         var old = CompositionBrush;
         CompositionBrush = null;
-        GrainBrush.Retire(old);
+        Retire(old);
+    }
+
+    /// A brush that has just left the screen goes once the compositor has
+    /// finished with it, not in the middle of the frame that swapped it out.
+    static void Retire(CompositionBrush? old)
+    {
+        if (old is null) return;
+        var queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+        if (queue is null || !queue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => old.Dispose())) old.Dispose();
     }
 }

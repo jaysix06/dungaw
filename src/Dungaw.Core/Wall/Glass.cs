@@ -1,6 +1,6 @@
 namespace Dungaw.Wall;
 
-/// What a panel, a field or a flyout is drawn as on each ground.
+/// What a field, and the edge of a panel, is drawn as on each ground.
 public enum GlassKind
 {
     /// Solid and Mica: an opaque colour, as before glass.
@@ -12,9 +12,8 @@ public enum GlassKind
     Blur,
 }
 
-/// The colours of glass for fields, flyouts' edges and the dim behind panels:
-/// a bright edge brighter at the top, a soft shadow below. (Panels themselves
-/// are solid cards on every ground.) Colours are 0xAARRGGBB.
+/// The colours of glass for fields, panels' edges and the dim behind panels:
+/// a bright edge brighter at the top, a soft shadow below. Colours are 0xAARRGGBB.
 public static class Glass
 {
     public static GlassKind KindFor(string ground) => ground switch
@@ -23,6 +22,9 @@ public static class Glass
         "clear" => GlassKind.Tint,
         _ => GlassKind.Opaque,
     };
+
+    /// Panels, flyouts and menus: solid on a solid window, Mica on every other.
+    public static bool PanelsAreMica(string ground) => ground != "solid";
 
     /// The edge, top and bottom: bright at the top, where light would catch it.
     public static (uint Top, uint Bottom) Edge(GlassKind kind, bool dark) => kind == GlassKind.Opaque

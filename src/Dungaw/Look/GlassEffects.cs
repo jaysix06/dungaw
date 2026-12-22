@@ -4,7 +4,7 @@ using Windows.Graphics.Effects;
 
 namespace Dungaw.Look;
 
-/// The four Direct2D effects the glass is made of, described to Windows'
+/// The Direct2D blur the welcome's glass is made of, described to Windows'
 /// compositor as Win2D would describe them, without Win2D (which would bring
 /// the whole Windows App SDK back in). The compositor asks each effect, through
 /// IGraphicsEffectD2D1Interop, which Direct2D effect it is, its properties and
@@ -126,22 +126,4 @@ internal sealed partial class GaussianBlurEffect(IGraphicsEffectSource source, f
     protected override IGraphicsEffectSource[] Sources => [source];
     // The deviation, animated as "Name.BlurAmount" (Win2D's name for it), when a brush lists it.
     protected override (string Name, uint Index, int Mapping)[] Live => [("BlurAmount", 0, Direct)];
-}
-
-/// A picture repeated edge to edge, without end (the grain's tile).
-internal sealed partial class TileEffect(IGraphicsEffectSource source) : D2DEffect
-{
-    protected override Guid Id => new("2A2D49C0-4ACF-43C7-8C6A-7C4A27874D27");
-    // Edge mode across and down: wrap.
-    protected override object[] Properties() => [1u, 1u];
-    protected override IGraphicsEffectSource[] Sources => [source];
-}
-
-/// Its input, fainter: the opacity can change on the brush ("Name.Opacity").
-internal sealed partial class OpacityEffect(IGraphicsEffectSource source, float opacity) : D2DEffect
-{
-    protected override Guid Id => new("811D79A4-DE28-4454-8094-C64685F8BD4C");
-    protected override object[] Properties() => [opacity];
-    protected override IGraphicsEffectSource[] Sources => [source];
-    protected override (string, uint, int)[] Live => [("Opacity", 0, Direct)];
 }

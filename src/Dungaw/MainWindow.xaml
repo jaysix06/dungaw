@@ -253,9 +253,9 @@
             </Grid.RowDefinitions>
             <!-- Its own ground, only while it is out over the page from the window's edge: solid
                  white or graphite, as Mica's base is. Glass in the window can't see the page
-                 (it's drawn beneath the window's own drawing), so no glass here. On a Mica
-                 window, Mica of its own over the solid (Mica is the desk's picture, not the
-                 page, so it can be had here); the solid shows until it draws. -->
+                 (it's drawn beneath the window's own drawing), so no glass here. On any other
+                 window than a solid one, Mica of its own over the solid (Mica is the desk's
+                 picture, not the page, so it can be had here); the solid shows until it draws. -->
             <Grid x:Name="SidebarGround" Grid.RowSpan="5" Margin="-8,0,-6,-8" Visibility="Collapsed">
                 <Border Background="{ThemeResource SidebarEdgeBrush}" CornerRadius="{StaticResource PageRightCorner}" />
                 <SystemBackdropElement x:Name="SidebarMica" Visibility="Collapsed" CornerRadius="{StaticResource PageRightCorner}" />
@@ -282,7 +282,7 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <AutoSuggestBox x:Name="AddressBox" PlaceholderText="Address or search"
+                    <AutoSuggestBox x:Name="AddressBox" look:Mica.List="True" PlaceholderText="Address or search"
                                     UpdateTextOnSelect="False"
                                     ItemTemplate="{StaticResource SuggestionTemplate}"
                                     TextChanged="OnAddressTextChanged"
@@ -646,9 +646,14 @@
             <Grid x:Name="PageHost" />
             <ProgressBar x:Name="LoadingBar" IsIndeterminate="True" VerticalAlignment="Top"
                          Visibility="Collapsed" Opacity="0.7" />
-            <!-- On a blank tab the one field sits here, in the middle of the page. -->
-            <Border x:Name="CenterAddressSlot" HorizontalAlignment="Center" VerticalAlignment="Center"
-                    Width="620" Margin="24,0,24,80" Visibility="Collapsed" />
+            <!-- On a blank tab the one field sits here, in the middle of the page. Big, it is a
+                 panel: on Mica, except on a solid window. The Mica stays in its place behind the
+                 field: in the field, which moves about the window, it crashed WinUI. -->
+            <Grid x:Name="CenterAddressHome" HorizontalAlignment="Center" VerticalAlignment="Center"
+                  Width="620" Margin="24,0,24,80" Visibility="Collapsed">
+                <SystemBackdropElement x:Name="CenterMica" CornerRadius="14" Visibility="Collapsed" IsHitTestVisible="False" />
+                <Border x:Name="CenterAddressSlot" />
+            </Grid>
             <!-- On a blank private tab: what private means, under the field. -->
             <Border x:Name="PrivateNote" Style="{StaticResource PanelBorder}" Padding="12,7" CornerRadius="16"
                     HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24,56,24,0"
@@ -832,8 +837,12 @@
               Canvas.ZIndex="16" SizeChanged="OnCommandOverlaySizeChanged">
             <Border x:Name="CommandScrim" CornerRadius="{StaticResource PageCorner}" Background="{ThemeResource ScrimBrush}"
                     Tapped="OnCommandOverlayTapped" />
-            <Border x:Name="CommandAddressSlot" HorizontalAlignment="Stretch" VerticalAlignment="Top"
-                    MaxWidth="640" Margin="24,120,24,0" />
+            <Grid x:Name="CommandAddressHome" HorizontalAlignment="Stretch" VerticalAlignment="Top"
+                  MaxWidth="640" Margin="24,120,24,0">
+                <SystemBackdropElement x:Name="CommandMica" Height="52" VerticalAlignment="Top" CornerRadius="14"
+                                       Visibility="Collapsed" IsHitTestVisible="False" />
+                <Border x:Name="CommandAddressSlot" />
+            </Grid>
         </Grid>
 
         <!-- Share as QR code (a page's right-click menu): its address, for a phone to scan.

@@ -44,7 +44,7 @@ public sealed partial class MainWindow
                 break;
         }
         // Panels, fields, flyouts and the dim behind a panel follow the ground.
-        Look.GlassLook.Apply(look.GroundNow, accent, look.GlassClear, LookPrefs.GrainOpacity(look.GlassGrain));
+        Look.GlassLook.Apply(look.GroundNow);
         if (_sidebarAtEdge) DressSidebarGround();
         StyleAddressField();
         Look.Palette.TintText(accent);
@@ -215,6 +215,7 @@ public sealed partial class MainWindow
         _chromeTheme = theme;
         Sidebar.RequestedTheme = TitleStrip.RequestedTheme = TopBar.RequestedTheme = BookmarksBar.RequestedTheme = theme;
         WindowButtons.RequestedTheme = theme;
+        if (_sidebarAtEdge) DressSidebarGround();
         StyleAddressField();
         UpdateCaptionColors();
         UpdateStar();
@@ -349,15 +350,9 @@ public sealed partial class MainWindow
         _ = Look.Motion.SlideIn(Sidebar, -24, 260);
     }
 
-    /// The side out over the page: Mica on a Mica window, as the column is; solid on
-    /// a solid window and on glass (glass can't see the page under it).
-    void DressSidebarGround()
-    {
-        bool mica = LookNow.GroundNow == "mica" && Microsoft.UI.Composition.SystemBackdrops.MicaController.IsSupported();
-        if (mica && SidebarMica.SystemBackdrop is not MicaBackdrop) SidebarMica.SystemBackdrop = new MicaBackdrop();
-        else if (!mica) SidebarMica.SystemBackdrop = null;
-        SidebarMica.Visibility = mica ? Visibility.Visible : Visibility.Collapsed;
-    }
+    /// The side out over the page: solid on a solid window, else Mica, as a panel is
+    /// (glass can't see the page under it).
+    void DressSidebarGround() => Look.Mica.Paint(SidebarMica, ChromeTheme);
 
     /// Counts the side's comings and goings at the edge, so one that slides off
     /// doesn't put away a side the pointer has brought back meanwhile.

@@ -36,6 +36,7 @@ public sealed partial class DownloadsPanel : UserControl
     {
         InitializeComponent();
         Selection.BoldSelected(Results);
+        Look.Mica.Headings(Results);
         Days.Source = _days;
         Results.ItemsSource = Days.View;
     }

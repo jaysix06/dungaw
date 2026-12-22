@@ -3,6 +3,7 @@
     x:Class="Dungaw.SettingsPanel"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:look="using:Dungaw.Look"
     xmlns:local="using:Dungaw">
 
     <UserControl.Resources>
@@ -57,7 +58,7 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <TextBlock Text="Settings" FontSize="20" FontWeight="SemiBold" Margin="8,0,0,0" />
-                <AutoSuggestBox x:Name="SearchBox" Grid.Row="1" PlaceholderText="Find a setting (Ctrl+F)"
+                <AutoSuggestBox x:Name="SearchBox" look:Mica.List="True" Grid.Row="1" PlaceholderText="Find a setting (Ctrl+F)"
                                 TextChanged="OnSearchTextChanged" SuggestionChosen="OnSearchChosen"
                                 QuerySubmitted="OnSearchSubmitted" UpdateTextOnSelect="False">
                     <AutoSuggestBox.QueryIcon>

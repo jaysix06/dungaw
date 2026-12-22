@@ -13,6 +13,14 @@ public class GlassTests
         Assert.Equal(GlassKind.Opaque, Glass.KindFor("solid"));
     }
 
+    [Theory]
+    [InlineData("solid", false)]
+    [InlineData("mica", true)]
+    [InlineData("frosted", true)]
+    [InlineData("clear", true)]
+    public void Panels_and_flyouts_are_solid_on_solid_and_mica_on_the_rest(string ground, bool mica) =>
+        Assert.Equal(mica, Glass.PanelsAreMica(ground));
+
     [Fact]
     public void With_alpha_keeps_the_colour()
     {

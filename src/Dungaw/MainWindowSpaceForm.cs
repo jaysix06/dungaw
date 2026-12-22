@@ -187,8 +187,8 @@ public sealed partial class MainWindow
         foreach (var s in sections) panel.Children.Add(s);
 
         var flyout = GlassLook.Dress(new Flyout { Content = panel });
-        // Up from + at the foot of the column.
-        if (making) flyout.Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.TopEdgeAlignedLeft;
+        // Up from + or the space's icon at the foot of the column, not off the window's left edge.
+        if (making || !_state.Settings.TabsOnTop) flyout.Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.TopEdgeAlignedLeft;
 
         async void Commit()
         {

@@ -32,6 +32,8 @@ public sealed partial class MainWindow
     /// The field's size and text size changing on the way (layout values, on the UI
     /// thread); where it is moves on the composition thread alongside.
     Storyboard? _flight;
+    /// About to fly: laid out where it lands, but not there yet.
+    bool _takingOff;
 
     void OpenCommandAddress()
     {
@@ -57,14 +59,16 @@ public sealed partial class MainWindow
         _commandOpen = true;
         StopFlight();
         _ = Motion.Open(CommandOverlay, _ => Motion.FadeIn(CommandScrim, 240));
+        _takingOff = from is not null && Motion.On;
         FocusAddress(); // moves it into the panel, big
         CommandOverlay.UpdateLayout();
+        _takingOff = false;
         if (from is { } start && Motion.On)
         {
             var end = BoundsInWindow(AddressField);
             _ = Fly(start, end, _homeFontSize, AddressBox.FontSize, outward: true);
         }
-        else _ = Motion.SettleIn(CommandAddressSlot, 0.96f, 300);
+        else _ = Motion.SettleIn(CommandAddressHome, 0.96f, 300);
     }
 
     /// The field flies home as the page brightens again, then goes back into its place.
@@ -99,7 +103,7 @@ public sealed partial class MainWindow
         StopFlight();
         CommandOverlay.Visibility = Visibility.Collapsed;
         Motion.Rest(CommandScrim);
-        Motion.Rest(CommandAddressSlot);
+        Motion.Rest(CommandAddressHome);
     }
 
     /// The field, laid out in the panel, carried between from and to: outward, it
@@ -130,6 +134,7 @@ public sealed partial class MainWindow
             if (outward && _flight == board) StopFlight();
         };
         _flight = board;
+        GroundBigField();
         board.Begin();
         return done.Task;
     }
@@ -157,6 +162,7 @@ public sealed partial class MainWindow
         {
             _flight = null;
             board.Stop();
+            GroundBigField();
         }
         Motion.Place(AddressField, Vector3.Zero);
     }
@@ -173,7 +179,7 @@ public sealed partial class MainWindow
 
     /// A little above the page's middle, so the suggestions have room below.
     void OnCommandOverlaySizeChanged(object sender, SizeChangedEventArgs e) =>
-        CommandAddressSlot.Margin = new Thickness(24, Math.Max(24, e.NewSize.Height * 0.2), 24, 0);
+        CommandAddressHome.Margin = new Thickness(24, Math.Max(24, e.NewSize.Height * 0.2), 24, 0);
 
     /// The field's place keeps its size while the field is away, with nothing in it:
     /// no outline, and the glow under it (up top) fades, so there's only ever one field.
