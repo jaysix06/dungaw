@@ -4,6 +4,13 @@
 // any of the three lists may be left out.
 [
   {
+    "version": "1.1.31",
+    "date": "2026-12-22",
+    "changed": [
+      "In dark mode, the Solid theme is the dark grey of the welcome screen. It no longer takes on the space's colour."
+    ]
+  },
+  {
     "version": "1.1.30",
     "date": "2026-12-22",
     "changed": [
