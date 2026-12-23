@@ -30,7 +30,9 @@ public sealed partial class MainWindow : Window
 
     public MainWindow(LaunchArgs launch)
     {
+        StallWatch.Mark("before xaml");
         InitializeComponent();
+        StallWatch.Mark("xaml");
         AddressBox.RegisterPropertyChangedCallback(AutoSuggestBox.IsSuggestionListOpenProperty, OnSuggestionListOpenChanged);
         // The field above the page is placed by the window's middle: the window
         // changing width moves it even when the strip it sits in keeps its own
@@ -41,7 +43,9 @@ public sealed partial class MainWindow : Window
         Look.GlassLook.Dress(ShieldFlyout);
         if (MoreButton.Flyout is { } more) Look.GlassLook.Dress(more);
         Title = AppInfo.Name;
+        StallWatch.Mark("menus");
         _state = new AppState(DispatcherQueue);
+        StallWatch.Mark("state");
         // Before anything goes online: pages and Dungaw's own requests go the same way.
         var connection = ConnectionNow.StartAsync(_state.Settings.Connection);
         _shield = new ShieldService(_state, DispatcherQueue);
@@ -52,7 +56,9 @@ public sealed partial class MainWindow : Window
         _updater = new Updates.Updater(_state, DispatcherQueue);
         _state.CaptureSession = CaptureSession;
 
+        StallWatch.Mark("services");
         SetUpWindow();
+        StallWatch.Mark("window");
         SetUpTabs();
         SetUpSwiper();
         SetUpSpaceDrag();
@@ -60,14 +66,20 @@ public sealed partial class MainWindow : Window
         SetUpPopupWindows();
         SetUpMotion();
         SetUpShortcuts();
+        StallWatch.Mark("small parts");
         SetUpPanels();
+        StallWatch.Mark("panels");
         ApplyTheme();
+        StallWatch.Mark("theme");
         ApplyLayout();
+        StallWatch.Mark("layout");
 
         // Tabs come back once the window exists, so focus has somewhere to go.
         Root.Loaded += (_, _) =>
         {
+            StallWatch.Mark("loaded");
             RestoreSession(launch);
+            StallWatch.Mark("session");
             // DUNGAW_WELCOME shows it on any launch, for whoever is working on it.
             if (_state.Settings.WelcomeDue || Environment.GetEnvironmentVariable("DUNGAW_WELCOME") is { Length: > 0 })
                 OpenWelcome(atLaunch: true);
@@ -77,11 +89,18 @@ public sealed partial class MainWindow : Window
         _ = _shield.StartAsync();
         _shield.Updated += UpdateShield;
         SetUpUpdates();
+        StallWatch.Mark("shield, updates");
 
         Closed += (_, _) =>
         {
             if (!_restarting) SaveEverything();
             LogRecorder.Stop("ended: Dungaw closed");
+            // The close button can be in the side at the edge, so closing is often the
+            // pointer leaving it: it isn't to slide away in a window that is gone.
+            _awayTurn++;
+            App.WindowGone = true;
+            // A Dungaw started from now on opens for itself, rather than handing over to this one.
+            Microsoft.Windows.AppLifecycle.AppInstance.GetCurrent().UnregisterKey();
         };
         // Told once it starts, so a tester knows it runs on with Settings closed.
         LogRecorder.Changed += () => DispatcherQueue.TryEnqueue(() =>
@@ -315,6 +334,7 @@ public sealed partial class MainWindow : Window
         // Off to Ctrl+L's panel: its home keeps its room (an empty field), so nothing
         // beside it moves up into the gap; given back once the field is home.
         if (place == AddressPlace.Command && _addressPlace != AddressPlace.Command) HoldAddressHome();
+        CrashWatch.Step("address field to " + place);
         MoveAddressField(slot);
         _addressPlace = place;
         if (place != AddressPlace.Command) ReleaseAddressHome();
@@ -492,12 +512,14 @@ public sealed partial class MainWindow : Window
     void OnTitleStripSizeChanged(object sender, SizeChangedEventArgs e) => SizeTitleAddress();
     void OnTitleAddressSizeChanged(object sender, SizeChangedEventArgs e) => UpdateTitleDragRegion();
 
+    InputNonClientPointerSource? _nonClient;
+
     /// The strip above the page is where the window is dragged from; the field in
     /// it, and back, forward and reload while the side is folded, take clicks instead.
     void UpdateTitleDragRegion()
     {
         if (Root.XamlRoot is not { } xamlRoot) return;
-        var source = InputNonClientPointerSource.GetForWindowId(AppWindow.Id);
+        var source = _nonClient ??= InputNonClientPointerSource.GetForWindowId(AppWindow.Id);
         double scale = xamlRoot.RasterizationScale;
         var rects = new List<RectInt32>();
         void Add(FrameworkElement e)
@@ -582,6 +604,17 @@ public sealed partial class MainWindow : Window
         _pages.SpaceProfiles = () => _spaces.Where(s => !s.Private).Select(s => s.Profile).Distinct().ToList();
         _pages.ProfileOpening = Extensions.FollowAsync;
         _pages.PageClosedByExtension += tab => { if (_tabs.All.Contains(tab)) CloseTab(tab); };
+        _pages.EngineStopped += again =>
+        {
+            ClosePeek(refocus: false);
+            Extensions.Start();
+            ShowNotice(again ? "The page engine stopped, so Dungaw opened this page again. Other tabs load when you choose them."
+                : "The page engine keeps stopping. Choose a tab to try it again.");
+        };
+        _pages.PageKeepsStopping += tab =>
+        {
+            if (tab == _tabs.Selected) ShowNotice("This page stopped each time it loaded. Reload to try it again.");
+        };
         StartSleepTimer();
         Root.Loaded += (_, _) => { RefreshPinnedExtensions(); Extensions.Start(); };
         _pages.SplitRatioChanged += (left, ratio) =>
@@ -868,6 +901,7 @@ public sealed partial class MainWindow : Window
             if (request != _wallRequest) return; // a newer one is on its way
             if (pixels is null) { WallImage.Visibility = Visibility.Collapsed; return; }
             WallImage.Source = WallRenderer.ToBitmap(pixels);
+            Tidy.Soon();
             WallImage.Width = pixels.Width / scale;
             WallImage.Height = pixels.Height / scale;
             _wallKey = key;
@@ -944,6 +978,7 @@ public sealed partial class MainWindow : Window
 
     void OnSelectedTabChanged(Tab? tab)
     {
+        CrashWatch.Step("another tab in front");
         // Leaving a tab is when its idle time starts; coming back resets it.
         if (_shownTab is not null) _shownTab.LastActive = DateTime.UtcNow;
         if (tab is not null)
@@ -1532,6 +1567,7 @@ public sealed partial class MainWindow : Window
     /// would come back over a field nobody is typing in.
     void ClearSuggestions()
     {
+        CrashWatch.Step("suggestions cleared");
         AddressBox.IsSuggestionListOpen = false;
         AddressBox.ItemsSource = null;
     }
@@ -1655,7 +1691,7 @@ public sealed partial class MainWindow : Window
         ConnectionText.Text = secure ? "Secure connection (HTTPS)" : "Not secure: what you send here can be read on the way";
         var background = BackgroundOf(tab);
         BackgroundChoice.SelectedIndex = (int)background;
-        BackgroundChoice.Header = tab.IsPrivate ? "This tab in the background" : "In the background";
+        BackgroundLabel.Text = tab.IsPrivate ? "This tab in the background" : "In the background";
         BackgroundAbout.Text = BackgroundAboutText(background, host);
         PopupsToggle.IsOn = !tab.IsPrivate && _state.Sites.AllowPopups(host);
         PopupsToggle.IsEnabled = !tab.IsPrivate;
@@ -2322,6 +2358,9 @@ public sealed partial class MainWindow : Window
     {
         // A solid card in the window: nothing of the page is pictured under it.
         CloseOverlays(keepScrim: true);
+        // Nothing stays out over it: the side at the edge (its settings button opens one), the suggestions.
+        if (AddressBox.IsSuggestionListOpen) AddressBox.IsSuggestionListOpen = false;
+        if (_sidebarAtEdge && !_sidebarLeaving) SlideSidebarAway();
         ShowScrim();
         open();
         EnterPanel(panel);

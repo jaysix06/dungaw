@@ -58,21 +58,8 @@ public sealed partial class WhatsNewPanel : UserControl
         Heading.Text = $"What's new in {AppInfo.Name} {newest.Version}";
         Lead.Text = LeadFor(releases, updatedFrom, afterUpdate);
 
-        Groups.Children.Clear();
-        bool several = releases.Count > 1;
-        foreach (var release in releases)
-        {
-            if (several)
-                Groups.Children.Add(new TextBlock
-                {
-                    Style = S("NotesVersion"),
-                    Text = release.Day is { } d ? $"{release.Version}  ·  {Day(d)}" : release.Version,
-                    Margin = new Thickness(0, release == newest ? 0 : 10, 0, -10),
-                });
-            AddGroup("Added", "", release.Added);
-            AddGroup("Changed", "", release.Changed);
-            AddGroup("Optimized", "", release.Optimized);
-        }
+        // Every version since the first makes a long list: what shows at once, then the rest.
+        Gradual.Fill(Groups, Notes(releases), first: 8);
         Scroller.ChangeView(null, 0, null, disableAnimation: true);
 
         Visibility = Visibility.Visible;
@@ -107,10 +94,27 @@ public sealed partial class WhatsNewPanel : UserControl
 
     static string Day(DateOnly d) => d.ToString("MMMM d, yyyy", CultureInfo.CurrentCulture);
 
-    /// A heading with its glyph, then a line for each note.
-    void AddGroup(string title, string glyph, IReadOnlyList<string> items)
+    /// The list as it's read, each part made only when it's asked for.
+    IEnumerable<UIElement> Notes(IReadOnlyList<Release> releases)
     {
-        if (items.Count == 0) return;
+        foreach (var release in releases)
+        {
+            if (releases.Count > 1)
+                yield return new TextBlock
+                {
+                    Style = S("NotesVersion"),
+                    Text = release.Day is { } d ? $"{release.Version}  ·  {Day(d)}" : release.Version,
+                    Margin = new Thickness(0, release == releases[0] ? 0 : 10, 0, -10),
+                };
+            if (release.Added.Count > 0) yield return Group("Added", "", release.Added);
+            if (release.Changed.Count > 0) yield return Group("Changed", "", release.Changed);
+            if (release.Optimized.Count > 0) yield return Group("Optimized", "", release.Optimized);
+        }
+    }
+
+    /// A heading with its glyph, then a line for each note.
+    StackPanel Group(string title, string glyph, IReadOnlyList<string> items)
+    {
         var group = new StackPanel { Spacing = 10 };
 
         var head = Row();
@@ -131,7 +135,7 @@ public sealed partial class WhatsNewPanel : UserControl
             line.Children.Add(text);
             group.Children.Add(line);
         }
-        Groups.Children.Add(group);
+        return group;
     }
 
     /// The glyph's column, then the text's.
@@ -152,6 +156,7 @@ public sealed partial class WhatsNewPanel : UserControl
         _ = Motion.FadeOut(ShadeFill, 300);
         await Motion.Leave(CardHost, 280);
         Visibility = Visibility.Collapsed;
+        Gradual.Stop(Groups);
         Motion.Rest(IconGlow);
         Finished?.Invoke();
     }

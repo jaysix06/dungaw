@@ -40,7 +40,7 @@ public static class IconCache
                 }
                 await File.WriteAllBytesAsync(PathFor(host), bytes);
             }
-            catch (IOException) { }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
         stream.Seek(0);
         var image = new BitmapImage { DecodePixelWidth = 32 };

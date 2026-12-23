@@ -6,6 +6,10 @@ namespace Dungaw;
 /// "2 hours ago", "Yesterday".
 public static class Words
 {
+    /// A moment for a log, in the computer's own time and saying so: "2026-12-23 15:11:14 +08:00".
+    public static string Stamp(DateTime at) =>
+        new DateTimeOffset(at.ToLocalTime()).ToString("yyyy-MM-dd HH:mm:ss zzz", System.Globalization.CultureInfo.InvariantCulture);
+
     /// "1 page", "12 pages", "1,204 pages".
     public static string Count(int n, string one, string? many = null) =>
         n.ToString("N0", CultureInfo.CurrentCulture) + " " + (n == 1 ? one : many ?? one + "s");

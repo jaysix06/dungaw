@@ -81,6 +81,7 @@ public sealed partial class MainWindow
         ];
         foreach (var (name, open) in steps)
         {
+            CrashWatch.Step("check: " + name);
             try { open(); App.Debug("panels: " + name); }
             catch (Exception e) { App.Debug($"panels: {name} FAILED {e}"); }
             await Task.Delay(1500);

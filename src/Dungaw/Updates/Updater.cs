@@ -139,9 +139,9 @@ public sealed class Updater
         try
         {
             File.AppendAllText(AppInfo.PathFor("updates.log"),
-                $"{DateTime.Now:u}  {CurrentVersion}  {message}{Environment.NewLine}");
+                $"{Words.Stamp(DateTime.Now)}  {CurrentVersion}  {message}{Environment.NewLine}");
         }
-        catch (IOException) { }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     /// Closes the app, swaps in the downloaded version, and opens it again.

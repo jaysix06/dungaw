@@ -22,12 +22,12 @@ public readonly record struct MatchResult(Verdict Verdict, NetworkRule? Rule, Ne
 /// an $important block rule matches whatever the exceptions say.
 public sealed class NetworkMatcher
 {
-    readonly HashSet<string> _blockedHosts;
+    readonly HostSet _blockedHosts;
     readonly RuleIndex _blocks;
     readonly RuleIndex _exceptions;
     readonly List<NetworkRule> _pageExceptions;
 
-    internal NetworkMatcher(HashSet<string> blockedHosts, RuleIndex blocks, RuleIndex exceptions, List<NetworkRule> pageExceptions)
+    internal NetworkMatcher(HostSet blockedHosts, RuleIndex blocks, RuleIndex exceptions, List<NetworkRule> pageExceptions)
     {
         _blockedHosts = blockedHosts;
         _blocks = blocks;
@@ -84,13 +84,12 @@ public sealed class NetworkMatcher
     NetworkRule? BlockedHost(Request request)
     {
         if (_blockedHosts.Count == 0 || (request.Type & ResourceType.AllSubresources) == 0) return null;
-        var lookup = _blockedHosts.GetAlternateLookup<ReadOnlySpan<char>>();
         var host = request.Host.AsSpan();
         if (host.Length == 0) return null;
         do
         {
-            if (lookup.TryGetValue(host, out var blocked))
-                return _hostRules.GetOrAdd(blocked, static h =>
+            if (_blockedHosts.Contains(host))
+                return _hostRules.GetOrAdd(host.ToString(), static h =>
                 {
                     var text = "||" + h + "^";
                     return new NetworkRule { Text = text, Pattern = UrlPattern.Parse(text), HostKey = h };
@@ -173,11 +172,10 @@ public sealed class NetworkMatcher
 
         public NetworkMatcher Build()
         {
-            _blockedHosts.TrimExcess();
             _blocks.TrimExcess();
             _exceptions.TrimExcess();
             _redirects.TrimExcess();
-            return new(_blockedHosts, _blocks, _exceptions, _pageExceptions) { _redirectRules = _redirects };
+            return new(new HostSet(_blockedHosts), _blocks, _exceptions, _pageExceptions) { _redirectRules = _redirects };
         }
     }
 }

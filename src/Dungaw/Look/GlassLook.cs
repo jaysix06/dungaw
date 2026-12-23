@@ -67,7 +67,7 @@ public static class GlassLook
     {
         if (Dressed.TryGetValue(flyout, out _)) return flyout;
         Dressed.Add(flyout, true);
-        flyout.Opening += (_, _) => Clothe(flyout);
+        flyout.Opening += (_, _) => { CrashWatch.Step("opened a " + flyout.GetType().Name); Clothe(flyout); };
         // Dressed while opening (a menu filled as it opens): this time too.
         Clothe(flyout);
         return flyout;
@@ -101,6 +101,8 @@ public static class GlassLook
             style.BasedOn = b;
         style.Setters.Add(new Setter(Microsoft.UI.Xaml.Controls.Control.BackgroundProperty,
             Mica ? Palette.Transparent : Palette.Brush("PanelBrush", theme)));
+        // A flyout isn't inside the window's content, so plain text in it doesn't inherit the font there.
+        style.Setters.Add(new Setter(Microsoft.UI.Xaml.Controls.Control.FontFamilyProperty, Fonts.Ui));
         return Presenters[key] = style;
     }
 }

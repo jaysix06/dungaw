@@ -121,7 +121,7 @@ public sealed partial class SettingsPanel
         _dragFrom = e.GetCurrentPoint(WallFrameCanvas).Position;
         var (_, offX, offY) = FramePlacement();
         _dragStartOffset = (offX, offY);
-        ProtectedCursor = Microsoft.UI.Input.InputSystemCursor.Create(Microsoft.UI.Input.InputSystemCursorShape.SizeAll);
+        ProtectedCursor = Cursors.Of(Microsoft.UI.Input.InputSystemCursorShape.SizeAll);
         e.Handled = true;
     }
 

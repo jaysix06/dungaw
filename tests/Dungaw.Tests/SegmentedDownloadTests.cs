@@ -180,6 +180,44 @@ public sealed class SegmentedDownloadTests : IDisposable
         Assert.Equal("mine", await File.ReadAllTextAsync(Path.Combine(_folder, "taken.bin")));
     }
 
+    /// Another program (a virus scanner, say) has the file open as it finishes, so it can't be renamed.
+    static async Task<FileStream> HeldAsync(SegmentedDownload job, Task run)
+    {
+        while (!File.Exists(job.PartPath) || job.Received == 0) { Assert.False(run.IsCompleted); await Task.Delay(5); }
+        return new FileStream(job.PartPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+    }
+
+    [Fact]
+    public async Task A_finished_file_in_use_fails_with_a_reason_and_can_be_tried_again()
+    {
+        var server = new FakeServer(4 * 1024 * 1024, seed: 5) { ReadDelay = TimeSpan.FromMilliseconds(2) };
+        var job = await StartedAsync(server);
+        var run = job.Start();
+        await using (await HeldAsync(job, run))
+        {
+            Assert.Equal(TransferState.Failed, await run.WaitAsync(TimeSpan.FromSeconds(60)));
+            Assert.Equal(TransferState.Failed, job.State);
+            Assert.NotNull(job.Problem);
+        }
+        Assert.Equal(TransferState.Completed, await job.Start().WaitAsync(TimeSpan.FromSeconds(60)));
+        Assert.Equal(server.Data, await File.ReadAllBytesAsync(job.CompletedPath!));
+    }
+
+    [Fact]
+    public async Task A_finished_file_in_use_for_a_moment_is_waited_for()
+    {
+        var server = new FakeServer(4 * 1024 * 1024, seed: 6) { ReadDelay = TimeSpan.FromMilliseconds(2) };
+        var job = await StartedAsync(server);
+        var run = job.Start();
+        await using (await HeldAsync(job, run))
+        {
+            while (job.Received < job.Size) await Task.Delay(5);
+            await Task.Delay(400);
+        }
+        Assert.Equal(TransferState.Completed, await run.WaitAsync(TimeSpan.FromSeconds(60)));
+        Assert.Equal(server.Data, await File.ReadAllBytesAsync(job.CompletedPath!));
+    }
+
     [Fact]
     public async Task A_flaky_server_still_gives_an_identical_file()
     {

@@ -15,10 +15,17 @@ public sealed partial class SettingsPanel
 
     void OpenShortcuts()
     {
-        ShortcutRows.Children.Clear();
-        _shortcutRows.Clear();
-        _shortcutGroups.Clear();
         ShortcutFilter.Text = "";
+        // Made once: keys are only changed here, so the cards are always up to date.
+        if (_shortcutRows.Count == 0) MakeShortcutRows();
+        ShowShortcutKeywords();
+        ShowConflicts();
+        PeekBox.SelectedIndex = Math.Max(0, Array.IndexOf(PeekChoices, _state.Settings.PeekModifier));
+        PeekGroup.Visibility = Visibility.Visible;
+    }
+
+    void MakeShortcutRows()
+    {
         foreach (var group in CommandTable.Groups)
         {
             var header = new TextBlock { Text = group, Style = (Style)Application.Current.Resources["SettingGroupHeader"] };
@@ -45,10 +52,6 @@ public sealed partial class SettingsPanel
             }
             _shortcutGroups.Add((header, rows));
         }
-        ShowShortcutKeywords();
-        ShowConflicts();
-        PeekBox.SelectedIndex = Math.Max(0, Array.IndexOf(PeekChoices, _state.Settings.PeekModifier));
-        PeekGroup.Visibility = Visibility.Visible;
     }
 
     /// The values saved for PeekBox's items, in order.

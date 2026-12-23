@@ -12,5 +12,12 @@ public static class Cursors
 
     /// The shape over element, or the usual arrow for null.
     public static void Set(UIElement element, InputSystemCursorShape? shape) =>
-        Protected?.SetValue(element, shape is { } s ? InputSystemCursor.Create(s) : null);
+        Protected?.SetValue(element, shape is { } s ? Of(s) : null);
+
+    /// One of each, kept for good. Windows' cursor objects may only be let go on the
+    /// window's thread: one dropped here and tidied up while Dungaw closes ended it in a crash.
+    public static InputSystemCursor Of(InputSystemCursorShape shape) =>
+        Made.TryGetValue(shape, out var made) ? made : Made[shape] = InputSystemCursor.Create(shape);
+
+    static readonly Dictionary<InputSystemCursorShape, InputSystemCursor> Made = [];
 }

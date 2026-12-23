@@ -476,6 +476,7 @@ public static class Motion
         var s = Shows.GetOrCreateValue(e);
         s.Turn++;
         s.Closing = false;
+        if (e is FrameworkElement { Name.Length: > 0 } named) CrashWatch.Step("opened " + named.Name);
         e.Visibility = Visibility.Visible;
         return enter(e);
     }

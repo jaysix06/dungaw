@@ -86,7 +86,9 @@ public sealed partial class MainWindow
             if (_tabs.All.Contains(tab)) _tabs.Close(tab);
             else
             {
-                // Its space went out of sight meanwhile: it closes there.
+                // Its space went out of sight meanwhile: it closes there, and
+                // the other half of its split gets the whole page.
+                _tabs.Unsplit(tab);
                 foreach (var space in _spaces)
                     if (space.Normal.Remove(tab) | space.Pinned.Remove(tab))
                     {
@@ -100,6 +102,21 @@ public sealed partial class MainWindow
         {
             _leaving.Remove(tab);
         }
+    }
+
+    /// A flyout beside the button it belongs to; at the window's top left when that is
+    /// folded away with the side (opened with keys, or it slid back in meanwhile).
+    void ShowFrom(Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase flyout, FrameworkElement anchor)
+    {
+        bool there = anchor.IsLoaded && anchor.XamlRoot is not null && anchor.ActualWidth > 0;
+        for (DependencyObject? e = anchor; there && e is not null; e = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(e))
+            there = e is not UIElement { Visibility: Visibility.Collapsed };
+        if (there) flyout.ShowAt(anchor);
+        else flyout.ShowAt(Root, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions
+        {
+            Position = new Windows.Foundation.Point(12, 44),
+            Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft,
+        });
     }
 
     // ------------------------------------------------------------ panels over the window

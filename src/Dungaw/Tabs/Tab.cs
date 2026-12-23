@@ -234,6 +234,10 @@ public sealed partial class Tab : Observable
     internal HashSet<string> FrameHosts { get; } = new(StringComparer.Ordinal);
     /// The hosts of all its frames, those within frames too: their workers are this page's.
     internal HashSet<string> WorkerHosts { get; } = new(StringComparer.Ordinal);
+    /// Its page's process has stopped, and nothing has loaded since.
+    internal bool PageStopped { get; set; }
+    /// When its page's process stopped, in the last minute.
+    internal List<DateTime> Crashes { get; } = [];
     internal string? SharedScriptId { get; set; }
     internal string? BridgeScriptId { get; set; }
     internal string? SoundScriptId { get; set; }

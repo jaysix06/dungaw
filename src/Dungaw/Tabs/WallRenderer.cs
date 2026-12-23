@@ -13,8 +13,9 @@ namespace Dungaw.Tabs;
 public static class WallRenderer
 {
     static string? _pictureKey;
-    static Pixels? _picture;
-    static (string Key, Pixels Pixels)? _last;
+    /// The source picture, up to 40 MB: kept only until memory is tidied, and read
+    /// again when it's wanted after that (the window's size or theme changed).
+    static readonly WeakReference<Pixels?> Picture = new(null);
 
     /// The source picture at width x height pixels, or null when the wall is off.
     public static async Task<Pixels?> SourceAsync(WallPrefs prefs, int width, int height)
@@ -24,15 +25,16 @@ public static class WallRenderer
         switch (prefs.Kind)
         {
             case WallKind.Photo:
-                return (await PictureAsync(Path.Combine(AppContext.BaseDirectory, "Assets", "Walls",
-                    prefs.Photo!.Id + ".jpg")))?.Cover(width, height);
+                return await PictureAsync(Path.Combine(AppContext.BaseDirectory, "Assets", "Walls", prefs.Photo!.Id + ".jpg")) is { } photo
+                    ? await Task.Run(() => photo.Cover(width, height)) : null;
             case WallKind.Colour:
-                return Sources.Solid(argument, width, height);
+                return await Task.Run(() => Sources.Solid(argument, width, height));
             case WallKind.Gradient:
                 var parts = argument.Split(',');
-                return Sources.Gradient(parts[0], parts.Length > 1 ? parts[1] : parts[0], width, height);
+                return await Task.Run(() => Sources.Gradient(parts[0], parts.Length > 1 ? parts[1] : parts[0], width, height));
             case WallKind.Picture:
-                return (await PictureAsync(argument))?.Cover(width, height, prefs.PictureX, prefs.PictureY, prefs.PictureZoom);
+                var (x, y, zoom) = (prefs.PictureX, prefs.PictureY, prefs.PictureZoom);
+                return await PictureAsync(argument) is { } own ? await Task.Run(() => own.Cover(width, height, x, y, zoom)) : null;
             default:
                 return null;
         }
@@ -41,12 +43,11 @@ public static class WallRenderer
     /// A picture read once and kept, for the wall and its previews.
     static async Task<Pixels?> PictureAsync(string path)
     {
-        if (_pictureKey != path || _picture is null)
-        {
-            _picture = await LoadPictureAsync(path);
-            _pictureKey = path;
-        }
-        return _picture;
+        if (_pictureKey == path && Picture.TryGetTarget(out var kept)) return kept;
+        var picture = await Task.Run(() => LoadPictureAsync(path));
+        Picture.SetTarget(picture);
+        _pictureKey = path;
+        return picture;
     }
 
     /// Your picture small enough to drag about smoothly in Settings' framer, upright
@@ -61,18 +62,15 @@ public static class WallRenderer
         return ToBitmap(small);
     }
 
-    /// The finished wall, cached for the same settings, size and theme.
+    /// The finished wall. (Whoever shows it keeps it: the window draws it again only when
+    /// the settings, its size or the theme change.)
     public static async Task<Pixels?> RenderAsync(WallPrefs prefs, int width, int height, bool dark)
     {
         if (!prefs.IsOn || width < 8 || height < 8) return null;
-        var key = $"{prefs.CacheKey(dark)}|{width}x{height}";
-        if (_last is { } last && last.Key == key) return last.Pixels;
         var source = await SourceAsync(prefs, width, height);
         if (source is null) return null;
         var style = prefs.StyleFor(dark);
-        var result = await Task.Run(() => Effects.Apply(source, style));
-        _last = (key, result);
-        return result;
+        return await Task.Run(() => Effects.Apply(source, style));
     }
 
     /// A small preview of one effect over the current source, for Settings.
@@ -88,16 +86,11 @@ public static class WallRenderer
     public static WriteableBitmap ToBitmap(Pixels p)
     {
         var bitmap = new WriteableBitmap(p.Width, p.Height);
-        var bytes = new byte[p.Data.Length * 4];
-        for (int i = 0; i < p.Data.Length; i++)
-        {
-            uint c = p.Data[i];
-            bytes[i * 4] = (byte)c;             // B
-            bytes[i * 4 + 1] = (byte)(c >> 8);  // G
-            bytes[i * 4 + 2] = (byte)(c >> 16); // R
-            bytes[i * 4 + 3] = 255;             // A
-        }
-        using (var stream = bitmap.PixelBuffer.AsStream()) stream.Write(bytes, 0, bytes.Length);
+        // A pixel is already blue, green, red, alpha in memory (0xAARRGGBB, low byte first), and
+        // opaque: a row at a time, straight in, with no second copy of the whole picture.
+        using (var stream = bitmap.PixelBuffer.AsStream())
+            for (int y = 0; y < p.Height; y++)
+                stream.Write(System.Runtime.InteropServices.MemoryMarshal.AsBytes(p.Data.AsSpan(y * p.Width, p.Width)));
         bitmap.Invalidate();
         return bitmap;
     }

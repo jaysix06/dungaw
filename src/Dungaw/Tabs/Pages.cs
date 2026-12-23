@@ -16,7 +16,9 @@ public sealed class Pages
     readonly AppState _state;
     readonly ShieldService _shield;
     readonly Dictionary<Tab, WebView2> _views = [];
-    readonly Dictionary<Tab, Task<WebView2>> _creating = [];
+    readonly Dictionary<Tab, Task<WebView2?>> _creating = [];
+    /// Tabs closed while their page view was still being made: it goes as soon as it's there.
+    readonly HashSet<Tab> _closedWhileMaking = [];
     readonly HashSet<CoreWebView2Profile> _profiles = [];
     readonly string _nonce = Guid.NewGuid().ToString("N");
     Task<CoreWebView2Environment>? _environment;
@@ -405,7 +407,7 @@ public sealed class Pages
     static void Forget(Tab tab)
     {
         tab.HasView = false;
-        tab.HasContent = false;
+        tab.HasContent = tab.PageStopped = false;
         tab.PageScriptId = tab.SharedScriptId = tab.BridgeScriptId = tab.SoundScriptId = null;
     }
 
@@ -989,7 +991,9 @@ public sealed class Pages
     Microsoft.UI.Xaml.Media.Brush? GroundOf(Tab? tab) =>
         tab is { Url.Length: > 0 } && _views.ContainsKey(tab) && _grounds.TryGetValue(tab, out var ground) ? ground : null;
 
-    public Task<CoreWebView2Environment> EnvironmentAsync() => _environment ??= CreateEnvironmentAsync();
+    /// One that failed to start isn't kept: the next page tries again.
+    public Task<CoreWebView2Environment> EnvironmentAsync() =>
+        _environment is { IsFaulted: false, IsCanceled: false } made ? made : _environment = CreateEnvironmentAsync();
 
     /// The engine's main process while it runs, for a restart to wait on.
     public uint? EngineProcessId
@@ -1071,8 +1075,10 @@ public sealed class Pages
     /// engine opens them in bare windows of its own.
     public async Task<CoreWebView2Profile> DefaultProfileAsync()
     {
-        await (_profileViewReady ??= MakeProfileViewAsync());
-        return _profileView!.CoreWebView2.Profile;
+        try { await (_profileViewReady ??= MakeProfileViewAsync()); }
+        // One that failed isn't kept: whoever asks next tries again.
+        catch (Exception) { _profileViewReady = null; throw; }
+        return _profileView?.CoreWebView2?.Profile ?? throw new InvalidOperationException("The page engine isn't running.");
     }
 
     async Task MakeProfileViewAsync()
@@ -1082,7 +1088,13 @@ public sealed class Pages
         _host.Children.Add(_profileView);
         var options = environment.CreateCoreWebView2ControllerOptions();
         options.ProfileName = "default";
-        await _profileView.EnsureCoreWebView2Async(environment, options);
+        var made = _profileView;
+        await made.EnsureCoreWebView2Async(environment, options);
+        if (made.CoreWebView2 is null || made != _profileView)
+        {
+            _host.Children.Remove(made);
+            throw new InvalidOperationException("The page engine didn't start.");
+        }
         // Never seen: it keeps as little as it can.
         _profileView.CoreWebView2.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low;
         if (App.DebuggingAlso("SW"))
@@ -1179,9 +1191,11 @@ public sealed class Pages
                 yield return view;
     }
     /// The tab's page, woken first if it was frozen: whatever asks for it is about to use it.
+    /// None once the window has closed: the engine still answers what it was asked before,
+    /// and going back to a page view that was taken down with the window ends in a crash.
     public CoreWebView2? CoreOf(Tab tab)
     {
-        if (ViewOf(tab)?.CoreWebView2 is not { } core) return null;
+        if (App.WindowGone || ViewOf(tab)?.CoreWebView2 is not { } core) return null;
         Thaw(core);
         return core;
     }
@@ -1203,10 +1217,12 @@ public sealed class Pages
 
     public async Task NavigateAsync(Tab tab, string url)
     {
+        CrashWatch.Step("going to an address");
         bool fresh = !_views.ContainsKey(tab);
         tab.Url = url;
         var view = await EnsureAsync(tab, navigate: true);
-        if (!fresh) view.CoreWebView2.Navigate(url);
+        // (No page in a view whose engine has just stopped: RestartPagesAsync opens the address.)
+        if (!fresh) view?.CoreWebView2?.Navigate(url);
         if (_shown is not null) Arrange(_shown);
     }
 
@@ -1224,7 +1240,11 @@ public sealed class Pages
             return;
         }
         DropWakePicture(tab, fade: false);
-        if (!_views.Remove(tab, out var view)) return;
+        if (!_views.Remove(tab, out var view))
+        {
+            if (_creating.ContainsKey(tab)) _closedWhileMaking.Add(tab);
+            return;
+        }
         _staleScripts.Remove(tab);
         tab.IsPlayingAudio = false;
         _frames.Remove(tab);
@@ -1235,16 +1255,17 @@ public sealed class Pages
         view.Close();
     }
 
-    Task<WebView2> EnsureAsync(Tab tab, bool navigate)
+    /// The tab's page view, made if it has none yet; null when the tab was closed meanwhile.
+    Task<WebView2?> EnsureAsync(Tab tab, bool navigate)
     {
-        if (_views.TryGetValue(tab, out var existing)) return Task.FromResult(existing);
+        if (_views.TryGetValue(tab, out var existing)) return Task.FromResult<WebView2?>(existing);
         if (_creating.TryGetValue(tab, out var pending)) return pending;
         var task = CreateAsync(tab, navigate);
         _creating[tab] = task;
         return task;
     }
 
-    async Task<WebView2> CreateAsync(Tab tab, bool navigate)
+    async Task<WebView2?> CreateAsync(Tab tab, bool navigate)
     {
         try
         {
@@ -1252,6 +1273,15 @@ public sealed class Pages
             // created collapsed can stay blank after it is shown.
             bool onScreen = tab == _shown || (_shown is not null && tab == _shown.Partner);
             var view = await BuildViewAsync(tab, _host, onScreen);
+            // Closed before its page was there: without this it would load and play on, unseen.
+            if (_closedWhileMaking.Contains(tab))
+            {
+                App.Debug("page view dropped: its tab was closed while it was being made");
+                if (tab.IsPrivate && view.CoreWebView2?.Profile is { } profile) _profiles.Remove(profile);
+                _host.Children.Remove(view);
+                view.Close();
+                return null;
+            }
             // Made out of sight (a link opened in a background tab): nudged when first shown.
             if (!onScreen) _madeHidden.Add(view);
             // Clicking into the other half of a split brings its tab to the front.
@@ -1273,6 +1303,7 @@ public sealed class Pages
         finally
         {
             _creating.Remove(tab);
+            _closedWhileMaking.Remove(tab);
         }
     }
 
@@ -1291,6 +1322,11 @@ public sealed class Pages
         options.ProfileName = tab.ProfileName;
         options.IsInPrivateModeEnabled = tab.IsPrivate;
         await view.EnsureCoreWebView2Async(environment, options);
+        if (view.CoreWebView2 is null)
+        {
+            parent.Children.Remove(view);
+            throw new InvalidOperationException("The page engine didn't start.");
+        }
         // The page's picture exists now: round it (the view's size came before it did).
         Round(view);
         if (!rules.IsCompleted)
@@ -1642,7 +1678,7 @@ public sealed class Pages
             tab.IsPlayingAudio = core.IsDocumentPlayingAudio;
             AudioChanged?.Invoke(tab, core.IsDocumentPlayingAudio);
         };
-        core.ContentLoading += (_, _) => tab.HasContent = true;
+        core.ContentLoading += (_, _) => { tab.HasContent = true; tab.PageStopped = false; };
         core.DownloadStarting += async (_, e) =>
         {
             var op = e.DownloadOperation;
@@ -1716,7 +1752,7 @@ public sealed class Pages
         core.ProcessFailed += (sender, e) =>
         {
             App.Debug($"page engine stopped: {e.ProcessFailedKind}, {e.Reason}, exit {e.ExitCode} ({Domains.HostOf(core.Source)})");
-            if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) _ = ReloadAsync(tab);
+            if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) PageCrashed(tab, core);
             else if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) _ = LostPageAsync(tab);
         };
     }
@@ -1731,27 +1767,96 @@ public sealed class Pages
     /// How long a page's new tab or window is watched for being sent on to an ad.
     static readonly TimeSpan PopupWatch = TimeSpan.FromSeconds(10);
 
+    /// A page's own process stopped (it ran out of memory, or hit a bug in the engine).
+    /// On screen, it's loaded again; out of sight it sleeps, and loads when you come
+    /// back to it. One that stops again and again as it loads isn't tried for ever.
+    void PageCrashed(Tab tab, CoreWebView2 core)
+    {
+        tab.PageStopped = true;
+        if (tab != _shown && tab != _shown?.Partner && TrySleep(tab)) return;
+        var now = DateTime.UtcNow;
+        tab.Crashes.RemoveAll(t => now - t > TimeSpan.FromMinutes(1));
+        tab.Crashes.Add(now);
+        if (tab.Crashes.Count < 3) { _ = ReloadAsync(tab); return; }
+        App.Debug($"page not loaded again: it stopped {tab.Crashes.Count} times in a minute");
+        tab.IsLoading = false;
+        PageKeepsStopping?.Invoke(tab);
+    }
+
+    /// A page that stopped each time it was loaded, and is left as it is.
+    public event Action<Tab>? PageKeepsStopping;
+
     /// A view whose page went with no close request: an extension removed it, or
     /// the engine itself stopped. Only in the first case (the extensions' own page
     /// view still answers a moment later) is the tab closed; an engine that stopped
-    /// takes every page with it, and those tabs must stay.
+    /// takes every page with it, and those tabs stay and get their pages back.
     async Task LostPageAsync(Tab tab)
     {
-        if (_profileView is null) return;
         await Task.Delay(500);
-        bool engineAlive;
-        try { engineAlive = _profileView.CoreWebView2?.Source is { Length: > 0 }; }
-        catch (Exception) { engineAlive = false; }
-        App.Debug($"page lost: {tab.Title}, engine {(engineAlive ? "alive" : "gone")}");
-        if (engineAlive) PageClosedByExtension?.Invoke(tab);
+        if (App.WindowGone) return;
+        bool helper = Answers(_profileView);
+        bool engineAlive = helper || _views.Values.Any(Answers);
+        App.Debug($"page lost: engine {(engineAlive ? "alive" : "gone")}");
+        if (helper) PageClosedByExtension?.Invoke(tab);
+        else if (!engineAlive) await RestartPagesAsync();
     }
+
+    static bool Answers(WebView2? view)
+    {
+        try { return view?.CoreWebView2?.Source is { Length: > 0 }; }
+        catch (Exception) { return false; }
+    }
+
+    readonly List<DateTime> _engineStops = [];
+
+    /// The engine stopped, and every page with it. Their views are of no more use: the
+    /// tabs sleep, and the one in front is opened again, which starts the engine. Not
+    /// when it keeps stopping: then each tab waits to be chosen.
+    async Task RestartPagesAsync()
+    {
+        // Every page it had says so; the first one to get here does it for all.
+        var lost = _views.Where(v => !Answers(v.Value)).Select(v => v.Key).ToList();
+        if (lost.Count == 0) return;
+        foreach (var tab in lost)
+        {
+            // What it was downloading stopped as well: nothing to keep a closed tab's page for.
+            _keptForDownloads.Remove(tab);
+            bool closed = _closedWhileDownloading.Remove(tab);
+            Remove(tab);
+            Forget(tab);
+            tab.IsLoading = false;
+            tab.PendingTopUri = null;
+            if (!closed && tab.Url.Length > 0) tab.IsAsleep = true;
+        }
+        if (_profileView is { } helper)
+        {
+            _host.Children.Remove(helper);
+            helper.Close();
+        }
+        _profileView = null;
+        _profileViewReady = null;
+        _profiles.Clear();
+        Downloads.EngineStopped();
+        var now = DateTime.UtcNow;
+        _engineStops.RemoveAll(t => now - t > TimeSpan.FromMinutes(2));
+        _engineStops.Add(now);
+        bool again = _engineStops.Count <= 3;
+        App.Debug($"engine stopped: {lost.Count} pages let go, {(again ? "opening the one in front again" : "waiting")}");
+        EngineStopped?.Invoke(again);
+        if (again && _shown is { } shown) await ShowAsync(shown);
+        else Arrange(_shown);
+    }
+
+    /// The engine stopped and its pages were let go; true when the tab in front is being opened again.
+    public event Action<bool>? EngineStopped;
 
     async Task AttachPopupAsync(Tab opener, Tab popup, CoreWebView2NewWindowRequestedEventArgs e, Windows.Foundation.Deferral deferral)
     {
         var address = e.Uri;
         try
         {
-            var view = await EnsureAsync(popup, navigate: false);
+            // Closed already: the window asked for is refused, not left to the engine to open.
+            if (await EnsureAsync(popup, navigate: false) is not { } view) { e.Handled = true; return; }
             Attach(opener, view, e, address);
             Arrange(_shown);
         }
@@ -2120,9 +2225,12 @@ public sealed class Pages
     /// blocker was switched off and on, which rebuilt it first, as this does.
     public async Task ReloadAsync(Tab tab, bool fromOrigin = false)
     {
-        await RefreshPageScriptAsync(tab);
+        // A page whose process stopped never answers about its scripts: waiting for
+        // that, it was never loaded again. Loading it renews them (NavigationStarting).
+        if (!tab.PageStopped) await RefreshPageScriptAsync(tab);
         if (CoreOf(tab) is not { } core) return;
-        if (fromOrigin) await core.CallDevToolsProtocolMethodAsync("Page.reload", """{"ignoreCache":true}""");
+        if (tab.PageStopped) core.Reload();
+        else if (fromOrigin) await core.CallDevToolsProtocolMethodAsync("Page.reload", """{"ignoreCache":true}""");
         else core.Reload();
     }
 
@@ -2173,6 +2281,7 @@ public sealed class Pages
         try
         {
             tab.SharedScriptId = await SwapScriptAsync(core, tab.SharedScriptId, _shield.SharedScript());
+            if (App.WindowGone) return;
             await RefreshPageScriptAsync(tab);
             App.Debug($"shield: scripts renewed for {Domains.HostOf(tab.PageUrl)} as it woke");
         }

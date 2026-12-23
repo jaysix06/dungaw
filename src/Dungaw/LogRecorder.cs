@@ -48,7 +48,7 @@ static class LogRecorder
             _errorsSeen.Clear();
             _clock = Stopwatch.StartNew();
             Put($"Dungaw {AppInfo.Version}  {Environment.OSVersion.VersionString}  {(Environment.Is64BitProcess ? "x64" : "x86")}  " +
-                $"{DateTime.Now:u}");
+                $"{Words.Stamp(DateTime.Now)}");
             Put(about);
             Put("");
         }

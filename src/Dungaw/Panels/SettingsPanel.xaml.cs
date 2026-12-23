@@ -356,6 +356,8 @@ public sealed partial class SettingsPanel : UserControl
         StackPanel? shown = null;
         foreach (var (t, panel) in Sections)
         {
+            if (t == tag) Gradual.Show(panel);
+            if (t == tag && t == "Shortcuts") Gradual.Show(ShortcutRows);
             panel.Visibility = t == tag ? Visibility.Visible : Visibility.Collapsed;
             if (t == tag) shown = panel;
         }
@@ -418,7 +420,7 @@ public sealed partial class SettingsPanel : UserControl
                 yield return card;
                 break;
             case Panel panel:
-                foreach (var child in panel.Children)
+                foreach (var child in Gradual.ChildrenOf(panel).ToList())
                     foreach (var c in CardsIn(child)) yield return c;
                 break;
             case Border border:
@@ -481,6 +483,8 @@ public sealed partial class SettingsPanel : UserControl
         if (hit.Section == "Shortcuts" && ShortcutFilter.Text.Length > 0) ShortcutFilter.Text = "";
         var item = SectionList.Items.OfType<ListViewItem>().First(i => (string)i.Tag == hit.Section);
         if (!ReferenceEquals(SectionList.SelectedItem, item)) SectionList.SelectedItem = item;
+        Gradual.Finish(Sections.First(s => s.Tag == hit.Section).Panel);
+        Gradual.Finish(ShortcutRows);
         // Once the section is laid out, to the card.
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {

@@ -416,9 +416,14 @@ public sealed class SegmentedDownload
         {
             try
             {
-                CompletedPath = _part!.Finish(FinalPath, _request.IsPrivate ? null : _finalUrl.AbsoluteUri,
-                    _request.IsPrivate ? null : _request.Referrer);
+                // Every byte is saved as here first: if the file can't take its name now,
+                // trying again has only that left to do.
+                SaveCheckpoint();
+                // Finish lets go of the file whether or not it works.
+                var part = _part!;
                 _part = null;
+                CompletedPath = part.Finish(FinalPath, _request.IsPrivate ? null : _finalUrl.AbsoluteUri,
+                    _request.IsPrivate ? null : _request.Referrer);
                 _http.Dispose();
                 SetState(TransferState.Completed);
             }

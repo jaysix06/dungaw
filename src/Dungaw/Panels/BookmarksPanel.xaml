@@ -15,7 +15,7 @@
             </Grid.RowDefinitions>
             <TextBox x:Name="Query" PlaceholderText="Search bookmarks" TextChanged="OnQueryChanged" />
             <ListView x:Name="Results" Grid.Row="1" SelectionMode="Single" IsItemClickEnabled="True"
-                      ItemClick="OnResultClick">
+                      ItemClick="OnResultClick" ContainerContentChanging="OnRowShown">
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="local:BookmarkRow">
                         <Grid ColumnSpacing="12" Padding="0,6" Background="Transparent"
@@ -25,11 +25,11 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <StackPanel>
-                                <TextBlock Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" Tag="title" />
+                                <TextBlock Text="{x:Bind Title, Mode=OneWay}" TextTrimming="CharacterEllipsis" Tag="title" />
                                 <TextBlock Text="{x:Bind Address}" FontSize="12" TextTrimming="CharacterEllipsis"
                                            Foreground="{ThemeResource MutedTextBrush}" />
                             </StackPanel>
-                            <TextBlock Grid.Column="1" Text="{x:Bind Folder}" FontSize="12" VerticalAlignment="Center"
+                            <TextBlock Grid.Column="1" Text="{x:Bind Folder, Mode=OneWay}" FontSize="12" VerticalAlignment="Center"
                                        Foreground="{ThemeResource MutedTextBrush}" />
                         </Grid>
                     </DataTemplate>

@@ -342,31 +342,68 @@
                             <Button.Flyout>
                                 <Flyout x:Name="ShieldFlyout" Opening="OnShieldFlyoutOpening">
                                     <!-- The site card: everything about this site in one place. -->
-                                    <StackPanel Width="290" Spacing="8">
+                                    <StackPanel Width="290" Spacing="10">
                                         <TextBlock x:Name="ShieldSiteText" Style="{StaticResource PanelTitle}" />
                                         <StackPanel Orientation="Horizontal" Spacing="6">
                                             <FontIcon x:Name="ConnectionIcon" FontSize="12" />
                                             <TextBlock x:Name="ConnectionText" FontSize="12" />
                                         </StackPanel>
-                                        <ToggleSwitch x:Name="ShieldSiteToggle" Header="Block ads and trackers here"
-                                                      Toggled="OnShieldSiteToggled" />
-                                        <TextBlock x:Name="ShieldDetailText" TextWrapping="Wrap" FontSize="12"
-                                                   Foreground="{ThemeResource MutedTextBrush}" />
-                                        <!-- In SiteBackground's order. -->
-                                        <ComboBox x:Name="BackgroundChoice" Header="In the background"
-                                                  HorizontalAlignment="Stretch"
-                                                  SelectionChanged="OnBackgroundChosen">
-                                            <x:String>Automatic</x:String>
-                                            <x:String>Always awake</x:String>
-                                            <x:String>Let it sleep</x:String>
-                                        </ComboBox>
-                                        <TextBlock x:Name="BackgroundAbout" TextWrapping="Wrap" FontSize="12"
-                                                   Foreground="{ThemeResource MutedTextBrush}" />
-                                        <ToggleSwitch x:Name="PopupsToggle" Header="Let it open pop-ups"
-                                                      Toggled="OnPopupsToggled" />
-                                        <ToggleSwitch x:Name="SiteMuteToggle" Header="Mute this site"
-                                                      Toggled="OnSiteMuteToggled"
-                                                      ToolTipService.ToolTip="Every tab of this site stays silent." />
+                                        <!-- Each choice as Settings has it: what it is, the switch on its right, and what it does under them. -->
+                                        <StackPanel>
+                                            <Grid ColumnSpacing="12">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock x:Name="ShieldSiteLabel" Text="Block ads and trackers here" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                                <ToggleSwitch x:Name="ShieldSiteToggle" Grid.Column="1" OnContent="" OffContent="" MinWidth="0" Margin="0,0,-12,0"
+                                                              AutomationProperties.LabeledBy="{x:Bind ShieldSiteLabel}" Toggled="OnShieldSiteToggled" />
+                                            </Grid>
+                                            <TextBlock x:Name="ShieldDetailText" TextWrapping="Wrap" FontSize="12"
+                                                       Foreground="{ThemeResource MutedTextBrush}" />
+                                        </StackPanel>
+                                        <StackPanel>
+                                            <Grid ColumnSpacing="12">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock x:Name="BackgroundLabel" Text="In the background" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                                <!-- In SiteBackground's order. -->
+                                                <ComboBox x:Name="BackgroundChoice" Grid.Column="1" MinWidth="134"
+                                                          AutomationProperties.LabeledBy="{x:Bind BackgroundLabel}"
+                                                          SelectionChanged="OnBackgroundChosen">
+                                                    <x:String>Automatic</x:String>
+                                                    <x:String>Always awake</x:String>
+                                                    <x:String>Let it sleep</x:String>
+                                                </ComboBox>
+                                            </Grid>
+                                            <TextBlock x:Name="BackgroundAbout" Margin="0,4,0,0" TextWrapping="Wrap" FontSize="12"
+                                                       Foreground="{ThemeResource MutedTextBrush}" />
+                                        </StackPanel>
+                                        <StackPanel>
+                                            <Grid ColumnSpacing="12">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock x:Name="PopupsLabel" Text="Let it open pop-ups" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                                <ToggleSwitch x:Name="PopupsToggle" Grid.Column="1" OnContent="" OffContent="" MinWidth="0" Margin="0,0,-12,0"
+                                                              AutomationProperties.LabeledBy="{x:Bind PopupsLabel}" Toggled="OnPopupsToggled" />
+                                            </Grid>
+                                        </StackPanel>
+                                        <StackPanel>
+                                            <Grid ColumnSpacing="12">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock x:Name="SiteMuteLabel" Text="Mute this site" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                                <ToggleSwitch x:Name="SiteMuteToggle" Grid.Column="1" OnContent="" OffContent="" MinWidth="0" Margin="0,0,-12,0"
+                                                              AutomationProperties.LabeledBy="{x:Bind SiteMuteLabel}" Toggled="OnSiteMuteToggled"
+                                                              ToolTipService.ToolTip="Every tab of this site stays silent." />
+                                            </Grid>
+                                        </StackPanel>
                                         <TextBlock Text="Permissions" Style="{StaticResource SettingGroupHeader}" Margin="0,4,0,0" />
                                         <StackPanel x:Name="PermissionsPanel" Spacing="4" />
                                         <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource MutedTextBrush}"

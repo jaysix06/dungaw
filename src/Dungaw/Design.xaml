@@ -62,7 +62,7 @@
             <SolidColorBrush x:Key="SettingCardBrush" Color="#B3FFFFFF" />
             <SolidColorBrush x:Key="SettingCardHoverBrush" Color="#FFFFFFFF" />
             <SolidColorBrush x:Key="SettingCardLineBrush" Color="#14000000" />
-            <SolidColorBrush x:Key="SettingCardFlashBrush" Color="#245B4FE8" />
+            <SolidColorBrush x:Key="SettingCardFlashBrush" Color="#1F2A2A2F" />
             <SolidColorBrush x:Key="SettingIconBrush" Color="#0A000000" />
             <SolidColorBrush x:Key="ShieldSoftBrush" Color="#1F2F7D5B" />
             <SolidColorBrush x:Key="WarningTextBrush" Color="#B5480C" />
@@ -88,7 +88,9 @@
             <SolidColorBrush x:Key="InkPressedBrush" Color="#505057" />
             <!-- The ring around something chosen or in front (a swatch, a split half, a key being recorded). -->
             <SolidColorBrush x:Key="SelectedRingBrush" Color="#8C2A2A2F" />
-            <SolidColorBrush x:Key="FocusLineBrush" Color="#4D000000" />
+            <!-- Behind selected text, which WinUI always writes in white. -->
+            <SolidColorBrush x:Key="SelectedTextBrush" Color="#5A5A62" />
+            <SolidColorBrush x:Key="NoBrush" Color="#00000000" />
             <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="#0A000000" />
             <!-- Ink in WinUI's own controls: their templates look these names up. -->
             <StaticResource x:Key="ToggleSwitchFillOn" ResourceKey="InkBrush" />
@@ -112,7 +114,21 @@
             <StaticResource x:Key="HyperlinkButtonForegroundPointerOver" ResourceKey="MutedTextBrush" />
             <StaticResource x:Key="HyperlinkButtonForegroundPressed" ResourceKey="MutedTextBrush" />
             <!-- A focused text box: a quiet line under it, not a coloured one. -->
-            <StaticResource x:Key="TextControlElevationBorderFocusedBrush" ResourceKey="FocusLineBrush" />
+            <LinearGradientBrush x:Key="TextControlBorderBrushFocused" MappingMode="Absolute" StartPoint="0,0" EndPoint="0,2">
+                <LinearGradientBrush.RelativeTransform>
+                    <ScaleTransform CenterY="0.5" ScaleY="-1" />
+                </LinearGradientBrush.RelativeTransform>
+                <GradientStop Color="#73000000" Offset="1" />
+                <GradientStop Color="#0F000000" Offset="1" />
+            </LinearGradientBrush>
+            <StaticResource x:Key="TextControlSelectionHighlightColor" ResourceKey="SelectedTextBrush" />
+            <StaticResource x:Key="ComboBoxItemPillFillBrush" ResourceKey="NoBrush" />
+            <StaticResource x:Key="CheckBoxCheckBackgroundFillChecked" ResourceKey="InkBrush" />
+            <StaticResource x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" ResourceKey="InkHoverBrush" />
+            <StaticResource x:Key="CheckBoxCheckBackgroundFillCheckedPressed" ResourceKey="InkPressedBrush" />
+            <StaticResource x:Key="CheckBoxCheckBackgroundStrokeChecked" ResourceKey="InkBrush" />
+            <StaticResource x:Key="CheckBoxCheckBackgroundStrokeCheckedPointerOver" ResourceKey="InkHoverBrush" />
+            <StaticResource x:Key="CheckBoxCheckBackgroundStrokeCheckedPressed" ResourceKey="InkPressedBrush" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
             <BitmapImage x:Key="AppIconImage" UriSource="ms-appx:///Assets/Dungaw.png" />
@@ -157,7 +173,7 @@
             <SolidColorBrush x:Key="SettingCardBrush" Color="#0DFFFFFF" />
             <SolidColorBrush x:Key="SettingCardHoverBrush" Color="#17FFFFFF" />
             <SolidColorBrush x:Key="SettingCardLineBrush" Color="#0FFFFFFF" />
-            <SolidColorBrush x:Key="SettingCardFlashBrush" Color="#38A49AFF" />
+            <SolidColorBrush x:Key="SettingCardFlashBrush" Color="#2EFFFFFF" />
             <SolidColorBrush x:Key="SettingIconBrush" Color="#0FFFFFFF" />
             <SolidColorBrush x:Key="ShieldSoftBrush" Color="#296FD0A2" />
             <SolidColorBrush x:Key="WarningTextBrush" Color="#FFB46B" />
@@ -179,7 +195,8 @@
             <SolidColorBrush x:Key="InkHoverBrush" Color="#D6D6DA" />
             <SolidColorBrush x:Key="InkPressedBrush" Color="#BDBDC2" />
             <SolidColorBrush x:Key="SelectedRingBrush" Color="#A6ECECEE" />
-            <SolidColorBrush x:Key="FocusLineBrush" Color="#59FFFFFF" />
+            <SolidColorBrush x:Key="SelectedTextBrush" Color="#5E5E67" />
+            <SolidColorBrush x:Key="NoBrush" Color="#00000000" />
             <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="#0FFFFFFF" />
             <StaticResource x:Key="ToggleSwitchFillOn" ResourceKey="InkBrush" />
             <StaticResource x:Key="ToggleSwitchFillOnPointerOver" ResourceKey="InkHoverBrush" />
@@ -201,7 +218,21 @@
             <StaticResource x:Key="HyperlinkButtonForeground" ResourceKey="TextBrush" />
             <StaticResource x:Key="HyperlinkButtonForegroundPointerOver" ResourceKey="MutedTextBrush" />
             <StaticResource x:Key="HyperlinkButtonForegroundPressed" ResourceKey="MutedTextBrush" />
-            <StaticResource x:Key="TextControlElevationBorderFocusedBrush" ResourceKey="FocusLineBrush" />
+            <LinearGradientBrush x:Key="TextControlBorderBrushFocused" MappingMode="Absolute" StartPoint="0,0" EndPoint="0,2">
+                <LinearGradientBrush.RelativeTransform>
+                    <ScaleTransform CenterY="0.5" ScaleY="-1" />
+                </LinearGradientBrush.RelativeTransform>
+                <GradientStop Color="#8CFFFFFF" Offset="1" />
+                <GradientStop Color="#12FFFFFF" Offset="1" />
+            </LinearGradientBrush>
+            <StaticResource x:Key="TextControlSelectionHighlightColor" ResourceKey="SelectedTextBrush" />
+            <StaticResource x:Key="ComboBoxItemPillFillBrush" ResourceKey="NoBrush" />
+            <StaticResource x:Key="CheckBoxCheckBackgroundFillChecked" ResourceKey="InkBrush" />
+            <StaticResource x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" ResourceKey="InkHoverBrush" />
+            <StaticResource x:Key="CheckBoxCheckBackgroundFillCheckedPressed" ResourceKey="InkPressedBrush" />
+            <StaticResource x:Key="CheckBoxCheckBackgroundStrokeChecked" ResourceKey="InkBrush" />
+            <StaticResource x:Key="CheckBoxCheckBackgroundStrokeCheckedPointerOver" ResourceKey="InkHoverBrush" />
+            <StaticResource x:Key="CheckBoxCheckBackgroundStrokeCheckedPressed" ResourceKey="InkPressedBrush" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 
@@ -261,6 +292,17 @@
         <Setter Property="look:Mica.Card" Value="True" />
     </Style>
 
+    <!-- Menus in the app's font: a menu isn't inside the window's content, so it doesn't
+         inherit it (Look.GlassLook dresses the menus themselves; this is their submenus). -->
+    <Style TargetType="MenuFlyoutPresenter" BasedOn="{StaticResource DefaultMenuFlyoutPresenterStyle}">
+        <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
+    </Style>
+    <!-- The keys beside a menu's items: WinUI's menus look this name up. -->
+    <Style x:Key="CaptionTextBlockStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
     <!-- The list it opens is the panels' solid colour. -->
     <Style TargetType="ComboBox" BasedOn="{StaticResource DefaultComboBoxStyle}">
         <Setter Property="look:Mica.List" Value="True" />

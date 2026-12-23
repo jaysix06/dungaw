@@ -98,9 +98,10 @@ public sealed class PartFile : IDisposable
     static string DriveName(string path) =>
         (System.IO.Path.GetPathRoot(System.IO.Path.GetFullPath(path)) ?? path).TrimEnd('\\', '/');
 
-    /// Disk full, said plainly; anything else as what it is.
-    public static TransferProblem Explain(IOException e, string path)
+    /// Disk full or not allowed, said plainly; anything else as what it is.
+    public static TransferProblem Explain(Exception e, string path)
     {
+        if (e is UnauthorizedAccessException) return new TransferProblem("Dungaw can't write to " + System.IO.Path.GetDirectoryName(path));
         int code = e.HResult & 0xFFFF;
         return code is 112 or 39 // ERROR_DISK_FULL, ERROR_HANDLE_DISK_FULL
             ? new TransferProblem("not enough space on " + DriveName(path))
@@ -110,7 +111,7 @@ public sealed class PartFile : IDisposable
     public async ValueTask WriteAsync(long offset, ReadOnlyMemory<byte> bytes, CancellationToken cancel)
     {
         try { await RandomAccess.WriteAsync(_handle, bytes, offset, cancel).ConfigureAwait(false); }
-        catch (IOException e) { throw Explain(e, Path); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw Explain(e, Path); }
     }
 
     public ValueTask<int> ReadAsync(long offset, Memory<byte> into, CancellationToken cancel) =>
@@ -121,7 +122,7 @@ public sealed class PartFile : IDisposable
     public void Flush()
     {
         try { RandomAccess.FlushToDisk(_handle); }
-        catch (IOException e) { throw Explain(e, Path); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw Explain(e, Path); }
     }
 
     public void Dispose() => _handle.Dispose();
@@ -137,15 +138,32 @@ public sealed class PartFile : IDisposable
     /// still checks it. Gives back the final path.
     public string Finish(string finalPath, string? hostUrl, string? referrerUrl)
     {
-        Flush();
-        Dispose();
-        long length = new FileInfo(Path).Length;
-        if (length != Size) throw new TransferProblem("the downloaded file has the wrong size");
+        try { Flush(); }
+        finally { Dispose(); }
         var target = FileNames.Unique(finalPath);
-        try { File.Move(Path, target); }
-        catch (IOException e) { throw Explain(e, target); }
+        try
+        {
+            if (new FileInfo(Path).Length != Size) throw new TransferProblem("the downloaded file has the wrong size");
+            Rename(Path, target);
+        }
+        // Refused as well as failed: a scanner may be holding the file, or the folder closed to Dungaw.
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw Explain(e, target); }
         MarkFromInternet(target, hostUrl, referrerUrl);
         return target;
+    }
+
+    /// Another program may be reading the file just as it's finished (a virus scanner
+    /// does): given two seconds to let go of it.
+    internal static void Rename(string from, string to)
+    {
+        for (int tries = 1; ; tries++)
+        {
+            try { File.Move(from, to); return; }
+            catch (Exception e) when (tries < 10 && e is (IOException or UnauthorizedAccessException) && File.Exists(from) && !File.Exists(to))
+            {
+                Thread.Sleep(200);
+            }
+        }
     }
 
     /// The Mark of the Web: Zone.Identifier with the Internet zone, and where it

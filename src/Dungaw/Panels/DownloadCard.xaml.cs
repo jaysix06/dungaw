@@ -114,7 +114,8 @@ public sealed partial class DownloadCard : UserControl
         {
             case DownloadState.Completed: End(DownloadState.Completed); break;
             case DownloadState.Interrupted: End(DownloadState.Interrupted); break;
-            case DownloadState.Canceled: Choose(); break;
+            // It had stopped, and carries on (from the Downloads panel): so does the card.
+            case DownloadState.InProgress when _ending is not null: Rest(); Render(); break;
             default: Choose(); break;
         }
     }

@@ -188,7 +188,7 @@ public sealed partial class MainWindow
 
     void SampleGround()
     {
-        if (!LookNow.IsGlass || Root.XamlRoot is not { } xamlRoot) return;
+        if (App.WindowGone || !LookNow.IsGlass || Root.XamlRoot is not { } xamlRoot) return;
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         if (GetForegroundWindow() != hwnd) return;
         double scale = xamlRoot.RasterizationScale;
@@ -380,7 +380,7 @@ public sealed partial class MainWindow
         _sidebarAway.Poke();
     }
 
-    async void SendSidebarAway()
+    void SendSidebarAway()
     {
         // Not while you're typing in its address bar.
         if (AddressHasKeyboard) return;
@@ -392,8 +392,15 @@ public sealed partial class MainWindow
             _sidebarAway?.Poke();
             return;
         }
+        SlideSidebarAway();
+    }
+
+    async void SlideSidebarAway()
+    {
+        _sidebarAway?.Cancel();
         int turn = ++_awayTurn;
         _sidebarLeaving = true;
+        CrashWatch.Step("side going back to the edge");
         await Look.Motion.SlideOut(Sidebar, -24, 0, 170);
         if (turn != _awayTurn) return;
         PutSidebarAway();

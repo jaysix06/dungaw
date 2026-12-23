@@ -127,14 +127,19 @@ public sealed class ShieldService
         return isNew is not null;
     }
 
-    /// Builds the rules again from the enabled lists, off the UI thread.
+    int _build;
+
+    /// Builds the rules again from the enabled lists, off the UI thread. Asked again
+    /// before it's done (lists switched one after the other), only the last one counts:
+    /// an earlier one that finished later would put the older choice back.
     public async Task RebuildAsync()
     {
+        int build = Interlocked.Increment(ref _build);
         _building = true;
         var lists = EnabledLists();
         try
         {
-            _set = await Task.Run(() =>
+            var set = await Task.Run(() =>
             {
                 var texts = lists.Select(l => (Text: _lists.Cached(l), List: l))
                     .Where(t => t.Text is not null)
@@ -142,16 +147,20 @@ public sealed class ShieldService
                 if (texts.Count == 0) texts.Add(new ListText(BuiltinFilters.Text));
                 return FilterSet.FromLists(texts);
             });
+            if (build != Volatile.Read(ref _build)) return;
+            _set = set;
         }
         finally
         {
-            _building = false;
-            // Ready or not, the first pages wait no longer.
-            _firstRules.TrySetResult();
+            if (build == Volatile.Read(ref _build))
+            {
+                _building = false;
+                // Ready or not, the first pages wait no longer.
+                _firstRules.TrySetResult();
+            }
         }
-        // Reading the lists leaves tens of megabytes behind, and a window sitting
-        // idle never collects it: handed back to Windows now, off this thread.
-        _ = Task.Run(() => GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true));
+        // Reading the lists leaves tens of megabytes behind.
+        Tidy.Soon();
         _queue.TryEnqueue(() => Updated?.Invoke());
     }
 

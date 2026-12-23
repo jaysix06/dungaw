@@ -112,6 +112,7 @@ public sealed partial class MainWindow
             if (room > 0 && seen.Add(Bookmarks.Normalize(s.Url))) { rows.Add(Page(s, SuggestionKind.History, GlyphHistory)); room--; }
         rows.AddRange(online.Take(MostSuggestions - rows.Count));
 
+        if (!sender.IsSuggestionListOpen) CrashWatch.Step("suggestions opening");
         sender.ItemsSource = rows;
         sender.IsSuggestionListOpen = AddressHasKeyboard;
         if (MayAskEngine(text, engine) && text != _engineText) (_engineSoon ??= new Debounce(DispatcherQueue, 150, AskEngine)).Poke();

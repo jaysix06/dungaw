@@ -134,7 +134,7 @@ public sealed class WholeDownload(TransferRequest request, string finalPath)
             if (Size > 0 && Received != Size) throw new TransferProblem("the connection broke off");
             if (Size == 0) Size = Received;
             var target = FileNames.Unique(FinalPath);
-            File.Move(PartPath, target);
+            PartFile.Rename(PartPath, target);
             PartFile.MarkFromInternet(target, request.IsPrivate ? null : finalUrl.AbsoluteUri, request.IsPrivate ? null : request.Referrer);
             CompletedPath = target;
             Progress?.Invoke(new TransferProgress(Received, Size, 0));

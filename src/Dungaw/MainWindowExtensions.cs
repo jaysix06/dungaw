@@ -152,7 +152,7 @@ public sealed partial class MainWindow
         engineNote.TextWrapping = TextWrapping.Wrap;
         panel.Children.Add(engineNote);
         flyout.Content = panel;
-        flyout.ShowAt(MoreButton);
+        ShowFrom(flyout, MoreButton);
     }
 
     /// The pinned extensions' buttons beside settings.
@@ -222,7 +222,7 @@ public sealed partial class MainWindow
         };
         flyout.Closed += (_, _) => { if (_extensionPopup == flyout) _extensionPopup = null; };
         _extensionPopup = flyout;
-        flyout.ShowAt(anchor);
+        ShowFrom(flyout, anchor);
         try
         {
             view = await _pages.ExtensionPopupAsync(host, ext.PopupUrl, _space.Profile);

@@ -260,7 +260,7 @@ public sealed partial class MainWindow
             name.Focus(FocusState.Programmatic);
             name.SelectAll();
         };
-        flyout.ShowAt(anchor);
+        ShowFrom(flyout, anchor);
     }
 
     /// In a line, what kind of space it is: private, its own sign-ins, or shared with whom.

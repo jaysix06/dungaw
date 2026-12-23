@@ -8,11 +8,10 @@ using Microsoft.UI.Xaml.Media;
 
 namespace Dungaw.Look;
 
-/// Mica for what opens over the window: panels, flyouts, menus and drop-down
-/// lists. Windows' own MicaBackdrop turns to a flat colour when its window isn't
-/// the one with the keyboard, which a flyout's never is, so this one stays Mica;
-/// and it takes the mode of what it is under, which on glass can differ from the
-/// window's (MainWindow.ChromeTheme).
+/// Mica for what opens over the window: panels, flyouts and menus. Windows' own
+/// MicaBackdrop turns to a flat colour when its window isn't the one with the
+/// keyboard, which a flyout's never is, so this one stays Mica; and it takes the mode
+/// of what it is under, which on glass can differ from the window's (MainWindow.ChromeTheme).
 public sealed partial class MicaGround : SystemBackdrop
 {
     MicaController? _controller;
@@ -48,8 +47,8 @@ public sealed partial class MicaGround : SystemBackdrop
 /// look:Mica.Card="True" (the panels' style sets it): Mica inside the card, over its
 /// solid colour (PanelBrush, which shows until Mica draws, and on a solid window).
 /// It is in the card, not behind it, so it moves and fades with it.
-/// look:Mica.List="True" (on boxes that drop a list down): Mica under a list of
-/// suggestions, the panels' solid colour under a choice's.
+/// look:Mica.List="True" (on boxes that drop a list down): the panels' solid colour
+/// under the list.
 public sealed class Mica
 {
     public static readonly DependencyProperty CardProperty = DependencyProperty.RegisterAttached(
@@ -148,58 +147,17 @@ public sealed class Mica
 
     static double Inside(double corner) => Math.Max(0, corner - 1);
 
+    /// Solid on every ground: WinUI closes Dungaw at once both for Mica laid in such a
+    /// list and for its popup moved to where a backdrop of its own would line up.
     static void DressList(FrameworkElement box)
     {
         if (Paints.TryGetValue(box, out _)) return;
-        if (VisualTree.FindChild<Popup>(box) is not { IsOpen: false, Child: Border list } popup) return;
-        // A choice's list stays solid: its keys reach the box through the popup's place in it.
-        bool mica = box is AutoSuggestBox && HostAtRoot(popup, box);
+        if (VisualTree.FindChild<Popup>(box) is not { Child: Border list }) return;
         Follow(box, () =>
         {
-            bool on = mica && GlassLook.Mica;
-            if (!on) popup.SystemBackdrop = null;
-            else
-            {
-                if (popup.SystemBackdrop is not MicaGround ground) popup.SystemBackdrop = ground = new MicaGround();
-                ground.Theme = box.ActualTheme;
-            }
-            if (mica) list.RequestedTheme = box.ActualTheme;
-            list.Background = on ? Palette.Transparent : Palette.Brush("PanelBrush", box.ActualTheme);
+            if (box is AutoSuggestBox) list.RequestedTheme = box.ActualTheme;
+            list.Background = Palette.Brush("PanelBrush", box.ActualTheme);
         });
-    }
-
-    /// Puts a box's popup at the window's top left corner instead of in the box, and keeps
-    /// it where the box wants it. WinUI draws a popup's backdrop off by as much as the
-    /// popup's parent is from that corner, so in the box its list was left see-through.
-    static bool HostAtRoot(Popup popup, FrameworkElement box)
-    {
-        // A box in a flyout isn't under the window's own content: left as it is.
-        var content = box.XamlRoot?.Content is UserControl window ? window.Content : box.XamlRoot?.Content;
-        if (content is not Panel root || !VisualTree.IsInside(box, root) || popup.Parent is not Panel home) return false;
-        home.Children.Remove(popup);
-        root.Children.Add(popup);
-        // Only a popup in a window of its own can have a backdrop.
-        popup.ShouldConstrainToRootBounds = false;
-        double down = popup.VerticalOffset;
-        bool placing = false;
-        void Place()
-        {
-            if (!box.IsLoaded) return;
-            var at = box.TransformToVisual(root).TransformPoint(new Windows.Foundation.Point(0, 0));
-            placing = true;
-            popup.HorizontalOffset = at.X;
-            popup.VerticalOffset = at.Y + down;
-            placing = false;
-        }
-        // The box says how far below (or above) itself the list goes.
-        popup.RegisterPropertyChangedCallback(Popup.VerticalOffsetProperty, (_, _) =>
-        {
-            if (placing) return;
-            down = popup.VerticalOffset;
-            Place();
-        });
-        popup.RegisterPropertyChangedCallback(Popup.IsOpenProperty, (_, _) => { if (popup.IsOpen) Place(); });
-        return true;
     }
 
     /// A grouped list's headings stay at the top while its rows pass under them, on a

@@ -86,7 +86,43 @@ public sealed partial class DownloadItem : Observable
     public string PauseTip => IsPaused ? "Resume" : "Pause";
     public bool CanCancel => IsActive && !Starting;
     public bool CanPause => IsActive && !Starting && Whole is null;
-    public bool CanOpen => State == DownloadState.Completed && File.Exists(Path);
+    public bool CanOpen => State == DownloadState.Completed && IsThere;
+
+    bool _there = true, _looking;
+    long _lookedAt = long.MinValue / 2;
+
+    /// Whether the file is still where it was saved. Asked while the list is drawn,
+    /// so a file on a network drive is looked for off the UI thread: a drive that has
+    /// gone takes seconds to say so. It counts as there until that's known.
+    bool IsThere
+    {
+        get
+        {
+            if (!IsOnNetwork(Path)) return File.Exists(Path);
+            LookForFile();
+            return _there;
+        }
+    }
+
+    async void LookForFile()
+    {
+        if (_looking || Environment.TickCount64 - _lookedAt < 5000) return;
+        _looking = true;
+        var path = Path;
+        bool there = await Task.Run(() => File.Exists(path));
+        _looking = false;
+        _lookedAt = Environment.TickCount64;
+        if (there == _there || App.WindowGone) return;
+        _there = there;
+        Notify(nameof(Status), nameof(CanOpen));
+    }
+
+    static bool IsOnNetwork(string path)
+    {
+        if (path.StartsWith(@"\\", StringComparison.Ordinal)) return true;
+        try { return path.Length > 2 && path[1] == ':' && new DriveInfo(path[..1]).DriveType == DriveType.Network; }
+        catch (Exception e) when (e is ArgumentException or IOException) { return false; }
+    }
     public bool CanRetry => State is DownloadState.Interrupted or DownloadState.Canceled;
     public bool HasTotal => Total > 0;
 
@@ -137,7 +173,7 @@ public sealed partial class DownloadItem : Observable
                                     + Pace() + (Connections > 0 ? " · " + Words.Count(Connections, "connection") : ""),
         DownloadState.Paused => "Paused · " + (Total > 0 ? $"{Size(Received)} of {Size(Total)}" : Size(Received)),
         DownloadState.Completed => (Total > 0 ? Size(Total) + " · " : "") + Site +
-                                   (File.Exists(Path) ? " · " + Words.Ago(Started, DateTime.UtcNow) : " · deleted"),
+                                   (IsThere ? " · " + Words.Ago(Started, DateTime.UtcNow) : " · deleted"),
         DownloadState.Canceled => "Cancelled · " + Site,
         _ => (Problem is { Length: > 0 } p ? char.ToUpperInvariant(p[0]) + p[1..] : "Stopped before finishing") + " · " + Site,
     };
@@ -233,7 +269,7 @@ public sealed partial class DownloadItem : Observable
     /// its own icon (or the picture itself) once it's finished and on disk.
     public async void LoadIconAsync()
     {
-        if (State == DownloadState.Completed && File.Exists(Path))
+        if (State == DownloadState.Completed && IsThere)
         {
             if (_ownIcon || _ownAsked) return;
             _ownAsked = true;
@@ -300,7 +336,8 @@ public sealed partial class Downloads
     internal void Save()
     {
         try { JsonStore.Save(FilePath, Items.Where(i => !i.IsPrivate).Take(Kept).Select(i => i.ToRecord()).ToList(), DownloadsJson.Default.ListDownloadRecord); }
-        catch (IOException) { }
+        // Held by a virus scanner, say: the next save has it all.
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     /// From a page's DownloadStarting: keep it here instead of Edge's pop-up.
@@ -408,6 +445,21 @@ public sealed partial class Downloads
         ActivityChanged?.Invoke();
     }
 
+    /// The page engine stopped, and what it was downloading with it, without a word
+    /// about them: they'd say they were still coming for good.
+    public void EngineStopped()
+    {
+        var lost = Items.Where(i => i.IsActive && i.Operation is not null && !IsOwn(i)).ToList();
+        foreach (var item in lost)
+        {
+            item.Operation = null;
+            item.State = DownloadState.Interrupted;
+        }
+        if (lost.Count == 0) return;
+        Save();
+        ActivityChanged?.Invoke();
+    }
+
     public void Cancel(DownloadItem item)
     {
         if (IsOwn(item)) { CancelOwn(item); return; }
@@ -460,13 +512,18 @@ public sealed partial class Downloads
     {
         if (IsOwn(item)) return TryResumeOwn(item);
         if (item.Operation is not { CanResume: true } op) return false;
-        op.Resume();
+        // Refused after all: started again instead.
+        try { op.Resume(); }
+        catch (Exception) { return false; }
         return true;
     }
 
     public static void Open(DownloadItem item)
     {
-        if (File.Exists(item.Path)) Process.Start(new ProcessStartInfo(item.Path) { UseShellExecute = true });
+        if (!File.Exists(item.Path)) return;
+        try { Process.Start(new ProcessStartInfo(item.Path) { UseShellExecute = true }); }
+        // No program for this kind of file, or "No" to Windows' question about running it.
+        catch (System.ComponentModel.Win32Exception e) { App.Debug("download not opened: " + e.Message); }
     }
 
     /// A finished download dragged out of Dungaw: the file itself, for another app
