@@ -4,6 +4,29 @@
 // any of the three lists may be left out.
 [
   {
+    "version": "1.1.32",
+    "date": "2026-12-23",
+    "changed": [
+      "Typing in the address bar no longer closes Dungaw. It did since 1.1.30 when suggestions appeared.",
+      "Closing Dungaw from the sidebar that slides out from the window's edge no longer ends in a crash.",
+      "Opening Dungaw right after closing it works. Before, nothing could open, and a link opened at that moment was lost.",
+      "The crash log also has crashes that close Dungaw at once. They are added at the next launch with the last things Dungaw did, never which sites were open.",
+      "If the page engine stops, tabs stay and the page in front opens again. A page that keeps stopping is no longer reloaded forever.",
+      "A tab closed while its page was still being made no longer keeps running unseen.",
+      "A finished download that another program is holding is waited for. If it can't be saved, the download says why and can be tried again.",
+      "Switching filter lists quickly no longer leaves an earlier choice in use.",
+      "Deleting or renaming a bookmark keeps your place in the list.",
+      "The site card lists its switches the way Settings does, and flyouts and menus use Dungaw's font.",
+      "Selected text, focused fields and drop-down lists are neutral instead of Windows' accent colour.",
+      "Opening a panel puts away the slide-out sidebar and the suggestions."
+    ],
+    "optimized": [
+      "The blocker's rules take less memory.",
+      "Memory used while reading the filter lists and the wallpaper is given back when you're not typing or moving the mouse.",
+      "Long Settings pages and What's new open without holding up the window."
+    ]
+  },
+  {
     "version": "1.1.31",
     "date": "2026-12-22",
     "changed": [
